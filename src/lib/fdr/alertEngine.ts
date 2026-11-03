@@ -183,12 +183,14 @@ export async function syncPersistentAlerts(
   let existingCount = 0;
 
   try {
-    // 1. Fetch all currently open/unresolved alerts from Prisma
+    // 1. Fetch all currently open/unresolved alerts from Prisma with relations
     const existingDbAlerts = await prisma.fdrAlert.findMany({
       where: {
         isResolved: false,
         ...(institutionId ? { institutionId } : {}),
       },
+      include: { fdr: true, institution: true },
+      orderBy: { createdAt: "desc" },
     });
 
     // Build lookup set of active (fdrId, alertType) pairs
@@ -206,46 +208,66 @@ export async function syncPersistentAlerts(
       return true;
     });
 
-    // Batch create new alerts in database
-    for (const c of newCandidates) {
-      try {
-        const created = await prisma.fdrAlert.create({
-          data: {
-            fdrId: c.fdrId,
-            institutionId: c.institutionId,
-            alertType: c.alertType,
-            severity: c.severity,
-            title: c.title,
-            description: c.description,
-            isResolved: false,
-          },
-          include: { fdr: true, institution: true },
-        });
+    // If no new candidates need creation, return existing DB alerts immediately (zero extra DB calls)
+    if (newCandidates.length === 0) {
+      const activeAlerts: AlertDto[] = existingDbAlerts.map((a) => ({
+        id: a.id,
+        fdrId: a.fdrId,
+        fdrNumber: a.fdr?.fdrNumber,
+        institutionId: a.institutionId,
+        institutionName: a.institution?.name || "Institution",
+        alertType: a.alertType,
+        severity: a.severity,
+        title: a.title,
+        description: a.description,
+        isResolved: a.isResolved,
+        createdAt: a.createdAt.toISOString(),
+      }));
 
-        // Add to active set to handle duplicates within the candidate batch itself
-        activeAlertKeys.add(constructAlertDeduplicationKey(c.fdrId, c.alertType));
-        createdCount++;
-
-        // Cache in memory
-        inMemoryAlertsVault.set(created.id, {
-          id: created.id,
-          fdrId: created.fdrId,
-          fdrNumber: created.fdr?.fdrNumber || c.fdrNumber,
-          institutionId: created.institutionId,
-          institutionName: created.institution?.name || c.institutionName,
-          alertType: created.alertType,
-          severity: created.severity,
-          title: created.title,
-          description: created.description,
-          isResolved: created.isResolved,
-          createdAt: created.createdAt.toISOString(),
-        });
-      } catch {
-        // Individual insert error or duplicate constraint
-      }
+      return {
+        createdCount: 0,
+        existingCount: existingDbAlerts.length,
+        activeAlerts,
+      };
     }
 
-    // Fetch refreshed active list
+    // Otherwise concurrently create new alerts
+    await Promise.all(
+      newCandidates.map(async (c) => {
+        try {
+          const created = await prisma.fdrAlert.create({
+            data: {
+              fdrId: c.fdrId,
+              institutionId: c.institutionId,
+              alertType: c.alertType,
+              severity: c.severity,
+              title: c.title,
+              description: c.description,
+              isResolved: false,
+            },
+            include: { fdr: true, institution: true },
+          });
+          createdCount++;
+          inMemoryAlertsVault.set(created.id, {
+            id: created.id,
+            fdrId: created.fdrId,
+            fdrNumber: created.fdr?.fdrNumber || c.fdrNumber,
+            institutionId: created.institutionId,
+            institutionName: created.institution?.name || c.institutionName,
+            alertType: created.alertType,
+            severity: created.severity,
+            title: created.title,
+            description: created.description,
+            isResolved: created.isResolved,
+            createdAt: created.createdAt.toISOString(),
+          });
+        } catch {
+          // Individual insert duplicate constraint
+        }
+      })
+    );
+
+    // Refetch active list only if new alerts were added
     const refreshedDbAlerts = await prisma.fdrAlert.findMany({
       where: {
         isResolved: false,

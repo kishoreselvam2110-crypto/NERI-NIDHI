@@ -30,9 +30,9 @@ export default function AdminDashboardPage() {
           <div className="flex items-center gap-2.5">
             <Link
               href="/fdr"
-              className="text-xs font-bold px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white shadow-xs transition-colors flex items-center gap-1.5"
+              className="text-xs font-bold px-3 py-1.5 rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white shadow-xs transition-colors flex items-center gap-1.5"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-teal-300 animate-pulse" />
+              <span className="h-1.5 w-1.5 rounded-full bg-blue-200 animate-pulse" />
               <span>FDR Guardian Control Room →</span>
             </Link>
             <Link

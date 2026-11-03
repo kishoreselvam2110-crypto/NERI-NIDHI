@@ -18,7 +18,7 @@
  * - Resource protection: max 4096px dimensions, 15s execution timeout, bounded memory allocations.
  */
 
-import { PDFParse } from "pdf-parse";
+import { rasterizePdfDocument } from "./pdfRasterizer.ts";
 import { PNG } from "pngjs";
 import jpeg from "jpeg-js";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
@@ -119,6 +119,46 @@ export function decodeImageToRgba(buffer: Buffer, mimeType: string): DecodedImag
 }
 
 /**
+ * Fast nearest-neighbor downscaling for large document scans before CPU-bound pixel processing
+ */
+export function downscaleDecodedImage(image: DecodedImage, maxDimension = 1280): DecodedImage {
+  if (image.width <= maxDimension && image.height <= maxDimension) {
+    return image;
+  }
+
+  const scale = maxDimension / Math.max(image.width, image.height);
+  const targetWidth = Math.max(1, Math.round(image.width * scale));
+  const targetHeight = Math.max(1, Math.round(image.height * scale));
+
+  const targetData = Buffer.alloc(targetWidth * targetHeight * 4);
+  const srcData = image.data;
+  const srcW = image.width;
+  const srcH = image.height;
+
+  for (let y = 0; y < targetHeight; y++) {
+    const srcY = Math.min(srcH - 1, Math.floor(y / scale));
+    const targetRowOffset = y * targetWidth * 4;
+    const srcRowOffset = srcY * srcW * 4;
+    for (let x = 0; x < targetWidth; x++) {
+      const srcX = Math.min(srcW - 1, Math.floor(x / scale));
+      const targetIdx = targetRowOffset + x * 4;
+      const srcIdx = srcRowOffset + srcX * 4;
+      targetData[targetIdx] = srcData[srcIdx];
+      targetData[targetIdx + 1] = srcData[srcIdx + 1];
+      targetData[targetIdx + 2] = srcData[srcIdx + 2];
+      targetData[targetIdx + 3] = srcData[srcIdx + 3];
+    }
+  }
+
+  return {
+    width: targetWidth,
+    height: targetHeight,
+    data: targetData,
+    formatType: image.formatType,
+  };
+}
+
+/**
  * Executes Error Level Analysis (ELA) on an image or PDF document.
  * Decodes original image, creates a controlled JPEG recompression (quality 90),
  * computes channel-by-channel pixel difference, normalizes contrast,
@@ -144,59 +184,50 @@ export async function performErrorLevelAnalysis(
     let hasDigitalText = false;
 
     try {
-      const parser = new PDFParse({ data: buffer });
-      const digitalText = await parser.getText({ first: 1 });
-      if (digitalText.text && digitalText.text.trim().length > 30) {
-        hasDigitalText = true;
-      }
-
-      // Check if rendered screenshot is available for scanned PDFs
-      if (!hasDigitalText) {
-        const screenshot = await parser.getScreenshot({ partial: [1] });
-        if (screenshot && screenshot.pages && screenshot.pages.length > 0) {
-          const firstPage = screenshot.pages[0];
-          if (firstPage.dataUrl && firstPage.dataUrl.includes(",")) {
-            const pngBase64 = firstPage.dataUrl.split(",")[1];
-            rasterBuffer = Buffer.from(pngBase64, "base64");
-          }
-        }
+      const rasterResult = await rasterizePdfDocument(buffer, { maxPages: 1 });
+      if (rasterResult.pages.length > 0) {
+        const page1 = rasterResult.pages[0];
+        hasDigitalText = page1.isDigital;
+        rasterBuffer = page1.imageBuffer;
       }
     } catch {
-      // PDF parsing error
+      // PDF rasterization error
+    }
+
+    if (hasDigitalText) {
+      // Born-digital vector PDF: Pixel Error Level Analysis is not applicable to digital vector typography.
+      // Evaluated via Text-Layout Consistency Forensics instead.
+      const skippedResult: DocumentElaResultDto = {
+        id: `ela_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        documentId,
+        recompressionQuality: quality,
+        averageErrorLevel: 0.0,
+        peakError: 0.0,
+        highDiscrepancyRatio: 0.0,
+        diagnosticStorageKey: null,
+        diagnosticImageUrl: null,
+        formatType: "PDF_VECTOR",
+        status: "SKIPPED",
+        findings: [
+          {
+            id: `elaf_${Date.now()}_1`,
+            severity: "INFO",
+            title: "Vector Typography Document",
+            explanation:
+              "Document contains pure digital vector text streams and font glyphs. Pixel Error Level Analysis is not applicable to digital vector typography. Evaluated via Text-Layout Consistency Forensics instead.",
+            recommendedAction:
+              "Rely on Text-Layout Consistency metrics and digital signature checks.",
+          },
+        ],
+        analyzerVersion: ELA_ANALYZER_VERSION,
+        analyzedAt,
+      };
+      return skippedResult;
     }
 
     if (!rasterBuffer) {
-      if (hasDigitalText) {
-        // Born-digital vector PDF
-        const skippedResult: DocumentElaResultDto = {
-          id: `ela_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-          documentId,
-          recompressionQuality: quality,
-          averageErrorLevel: 0.0,
-          peakError: 0.0,
-          highDiscrepancyRatio: 0.0,
-          diagnosticStorageKey: null,
-          diagnosticImageUrl: null,
-          formatType: "PDF_VECTOR",
-          status: "SKIPPED",
-          findings: [
-            {
-              id: `elaf_${Date.now()}_1`,
-              severity: "INFO",
-              title: "Vector Typography Document",
-              explanation:
-                "Document contains pure digital vector text streams and font glyphs. Pixel Error Level Analysis is not applicable to digital vector typography. Evaluated via Text-Layout Consistency Forensics instead.",
-              recommendedAction:
-                "Rely on Text-Layout Consistency metrics and digital signature checks.",
-            },
-          ],
-          analyzerVersion: ELA_ANALYZER_VERSION,
-          analyzedAt,
-        };
-        return skippedResult;
-      } else {
-        // PDF without rasterizable page
-        const failedResult: DocumentElaResultDto = {
+      // PDF without rasterizable page
+      const failedResult: DocumentElaResultDto = {
           id: `ela_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
           documentId,
           recompressionQuality: quality,
@@ -221,7 +252,6 @@ export async function performErrorLevelAnalysis(
           analyzedAt,
         };
         return failedResult;
-      }
     }
 
     // Run ELA on rendered raster page from PDF
@@ -293,11 +323,13 @@ async function executeElaOnImageBuffer(
  */
 async function executeElaOnDecodedImage(
   documentId: string,
-  decoded: DecodedImage,
+  rawDecoded: DecodedImage,
   quality: number,
   formatType: "JPEG" | "PNG" | "PDF_RASTER",
   fdrId: string
 ): Promise<DocumentElaResultDto & { diagnosticBuffer?: Buffer }> {
+  // Normalize excessive image dimensions (max 1280px) to guarantee sub-second ELA computation and responsive UI
+  const decoded = downscaleDecodedImage(rawDecoded, 1280);
   const { width, height, data: origData } = decoded;
   const numPixels = width * height;
   const analyzedAt = new Date().toISOString();

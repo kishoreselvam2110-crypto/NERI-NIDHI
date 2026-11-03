@@ -1,0 +1,45 @@
+{
+  "manifest_path": "C:\\Users\\Kishore\\OneDrive\\Desktop\\SIH 2026\\ml-prototype\\dataset_manifest.csv",
+  "total_images": 300,
+  "valid_images": 300,
+  "invalid_images": 0,
+  "validation_pass_rate": 100.0,
+  "total_unique_source_docs": 100,
+  "leakage_violations_count": 0,
+  "leakage_violations": [],
+  "tier_distribution": {
+    "C0": 100,
+    "C2": 100,
+    "C4": 100
+  },
+  "image_class_distribution": {
+    "tampered": 225,
+    "authentic": 75
+  },
+  "doc_class_distribution": {
+    "authentic": 25,
+    "tampered": 75
+  },
+  "split_image_distribution": {
+    "test": 45,
+    "train": 210,
+    "val": 45
+  },
+  "split_doc_distribution": {
+    "test": 15,
+    "train": 70,
+    "val": 15
+  },
+  "tamper_type_doc_distribution": {
+    "copy_move": 0,
+    "splice": 52,
+    "text_replace": 0,
+    "inpaint": 23
+  },
+  "tamper_type_region_distribution": {
+    "splice": 171,
+    "inpaint": 411
+  },
+  "avg_regions_per_tampered_doc": 2.59,
+  "errors_sample": []
+}

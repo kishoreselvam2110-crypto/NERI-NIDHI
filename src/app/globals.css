@@ -1,15 +1,82 @@
 @import "tailwindcss";
 
+@theme {
+  /* TailGrids Enterprise Design Tokens */
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* Primary Brand: TailGrids Blue */
+  --color-primary: #3758F9;
+  --color-primary-hover: #2B44C9;
+  --color-primary-active: #1E3BB8;
+  --color-primary-soft: rgba(55, 88, 249, 0.12);
+  --color-primary-border: rgba(55, 88, 249, 0.28);
+
+  /* Semantic State Colors */
+  --color-success: #13C296;
+  --color-success-hover: #0EA881;
+  --color-success-soft: rgba(19, 194, 150, 0.12);
+  --color-success-border: rgba(19, 194, 150, 0.28);
+
+  --color-warning: #F59E0B;
+  --color-warning-hover: #D97706;
+  --color-warning-soft: rgba(245, 158, 11, 0.12);
+  --color-warning-border: rgba(245, 158, 11, 0.28);
+
+  --color-danger: #EF4444;
+  --color-danger-hover: #DC2626;
+  --color-danger-soft: rgba(239, 68, 68, 0.12);
+  --color-danger-border: rgba(239, 68, 68, 0.28);
+
+  --color-info: #3B82F6;
+  --color-info-hover: #2563EB;
+  --color-info-soft: rgba(59, 130, 246, 0.12);
+  --color-info-border: rgba(59, 130, 246, 0.28);
+
+  /* Enterprise Institutional Surfaces & Canvas (Light Institutional Default) */
+  --color-canvas-bg: #F4F7FA;
+  --color-sidebar-bg: #FFFFFF;
+  --color-surface-1: #FFFFFF;
+  --color-surface-2: #F8FAFC;
+  --color-surface-3: #F1F5F9;
+  --color-surface-hover: #F8FAFC;
+
+  /* Restrained Dividers and Framing */
+  --color-border-subtle: #E5E7EB;
+  --color-border-medium: #D1D5DB;
+  --color-border-strong: #9CA3AF;
+
+  /* Typography Colors */
+  --color-text-primary: #111827;
+  --color-text-secondary: #64748B;
+  --color-text-muted: #94A3B8;
+
+  /* Legacy Compat Tokens for Existing Class References */
+  --color-navy-base: #111827;
+  --color-accent-cyan: #3758F9;
+  --color-accent-cyan-hover: #2B44C9;
+  --color-accent-cyan-glow: rgba(55, 88, 249, 0.15);
+  --color-accent-emerald: #10B981;
+  --color-accent-emerald-dim: rgba(16, 185, 129, 0.15);
+  --color-accent-amber: #F59E0B;
+  --color-accent-amber-dim: rgba(245, 158, 11, 0.15);
+  --color-accent-rose: #EF4444;
+  --color-accent-rose-dim: rgba(239, 68, 68, 0.15);
+}
+
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card-bg: #ffffff;
-  --card-border: #e2e8f0;
-  --primary-accent: #0d9488;
-  --primary-hover: #0f766e;
-  --secondary-accent: #0284c7;
-  --amber-warning: #d97706;
-  --rose-alert: #e11d48;
+  --background: #F4F7FA;
+  --foreground: #111827;
+  --surface-1: #FFFFFF;
+  --surface-2: #F8FAFC;
+  --surface-3: #F1F5F9;
+  --card-bg: #FFFFFF;
+  --card-border: #E5E7EB;
+  --primary-accent: #3758F9;
+  --primary-hover: #2B44C9;
+  --secondary-accent: #10B981;
+  --amber-warning: #F59E0B;
+  --rose-alert: #EF4444;
 }
 
 @theme inline {
@@ -17,69 +84,68 @@
   --color-foreground: var(--foreground);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #090e17;
-    --foreground: #f8fafc;
-    --card-bg: #0f172a;
-    --card-border: #1e293b;
-    --primary-accent: #14b8a6;
-    --primary-hover: #0d9488;
-    --secondary-accent: #38bdf8;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", "Helvetica Neue", sans-serif;
+  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: -0.011em;
 }
 
-/* Custom Scrollbar for Sleek Forensic Workspaces */
+/* Custom Scrollbar for TailGrids File Manager & Scrutiny Canvas */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #F4F7FA;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.3);
-  border-radius: 9999px;
+  background: #D1D5DB;
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.5);
+  background: #9CA3AF;
 }
 
-/* Refined Glassmorphism & UI Accents */
-.glass-panel {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.8);
+/* TailGrids Enterprise File Manager Cards & Subtle Borders */
+.forensic-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
-@media (prefers-color-scheme: dark) {
-  .glass-panel {
-    background: rgba(15, 23, 42, 0.8);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(30, 41, 59, 0.7);
-  }
+.forensic-card-elevated {
+  background-color: #FFFFFF;
+  border: 1px solid #D1D5DB;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.07);
 }
 
-/* Tabular numbers for financial sums and metrics */
+.forensic-header {
+  border-bottom: 1px solid #E5E7EB;
+  background-color: #FFFFFF;
+}
+
+/* Tabular Numbers for Currency and Reg Data */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Accessibility: Respect user reduced-motion preferences */
+/* Document Viewer Canvas Pan/Zoom Styles */
+.doc-canvas-grid {
+  background-size: 20px 20px;
+  background-image:
+    linear-gradient(to right, rgba(32, 45, 68, 0.4) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(32, 45, 68, 0.4) 1px, transparent 1px);
+}
+
+/* Accessible animations & reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

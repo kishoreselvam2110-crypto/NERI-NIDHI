@@ -1,0 +1,51 @@
+{
+  "diagnosis": {
+    "script": "ml-prototype/download_500.py",
+    "root_cause": "download_500.py used load_dataset('kriyam-ai/kriyam-tamperflow', split='train', streaming=True). Because the Hugging Face repository is structured as raw files (images/*.png, annotations/*.json) rather than a tabular Parquet dataset with row metadata, the default streaming loader treated it as an ImageFolder yielding only {'image': PILImage}. Calls to row.get('is_authentic') and row.get('id') returned None. str(row.get('is_authentic')).strip().lower() evaluated to 'none', hitting 'else: continue' on every row. Zero samples could ever be saved.",
+    "reproducible_evidence": {
+      "expected_fields": [
+        "id",
+        "is_authentic",
+        "tier",
+        "num_regions",
+        "tamper_types"
+      ],
+      "actual_hf_table_schema": "None (raw git repository containing images/ and annotations/ folders)",
+      "behavior_observed": "100% of rows skipped in streaming loop"
+    }
+  },
+  "annotations_audit": {
+    "total_annotation_files": 1050,
+    "authentic_count": 350,
+    "tampered_count": 700,
+    "schema_violations_count": 0,
+    "schema_violations_sample": [],
+    "doc_tamper_type_counts": {
+      "splice": 203,
+      "inpaint": 525,
+      "text_replace": 89,
+      "copy_move": 65
+    },
+    "total_region_tamper_type_counts": {
+      "splice": 378,
+      "inpaint": 3556,
+      "text_replace": 1218,
+      "copy_move": 363
+    },
+    "avg_regions_per_tampered_doc": 7.88
+  },
+  "images_audit": {
+    "total_image_files": 907,
+    "tier_distribution": {
+      "C0": 302,
+      "C2": 303,
+      "C4": 302
+    },
+    "matched_to_annotation": 907,
+    "unmatched_images_count": 0,
+    "sample_checked": 100,
+    "sample_readable": 100,
+    "dimension_mismatches_count": 0,
+    "dimension_mismatches_sample": []
+  }
+}

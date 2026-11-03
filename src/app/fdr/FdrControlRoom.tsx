@@ -35,6 +35,7 @@ import { InstrumentLifecycleExplorer } from "@/components/fdr/InstrumentLifecycl
 import { ReleaseReadinessView } from "@/components/fdr/ReleaseReadinessView";
 import { EvidenceDiscrepancyWorkbench } from "@/components/fdr/EvidenceDiscrepancyWorkbench";
 import { InstrumentQuickDetailDrawer } from "@/components/fdr/InstrumentQuickDetailDrawer";
+import { RegulatoryCommandCenter } from "@/components/fdr/RegulatoryCommandCenter";
 
 interface FdrControlRoomProps {
   initialData: CommandCenterMetricsDto;
@@ -355,7 +356,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => {
       controller.abort();
-    }, 25000); // 25s timeout safeguard to guarantee the UI never freezes
+    }, 90000); // 90s safety limit for comprehensive deep forensic analysis on high-res files
 
     try {
       const formData = new FormData();
@@ -419,7 +420,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
       const error = err as Error;
       const isTimeout = error.name === "AbortError";
       const errorMessage = isTimeout
-        ? "AI Pipeline Timed Out: Ingestion exceeded 25s safety limit. Please check image resolution and try again."
+        ? "AI Pipeline Timed Out: Ingestion exceeded 90s safety window. Please ensure document resolution and connection are stable and try again."
         : error.message || "Upload failed";
 
       setUploadModal((prev) => ({ ...prev, isUploading: false, error: errorMessage }));
@@ -439,12 +440,17 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
     }).format(val);
   };
 
-  const formatDate = (isoString: string) => {
-    return new Date(isoString).toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
+  const formatDate = (isoString?: string | null) => {
+    if (!isoString) return "N/A";
+    try {
+      return new Date(isoString).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+    } catch {
+      return isoString;
+    }
   };
 
   // Filter instruments based on search and status
@@ -600,10 +606,10 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
       align: "right",
       render: (item) => (
         <div>
-          <span className="font-bold text-slate-900 dark:text-slate-100 font-mono">
+          <span className="font-bold text-[#111827] font-mono tabular-nums">
             {formatCurrency(item.amount)}
           </span>
-          <span className="text-[10px] text-slate-400 block font-mono">
+          <span className="text-[10px] text-[#6B7280] block font-mono">
             @{item.interestRate}% p.a.
           </span>
         </div>
@@ -618,14 +624,14 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         const isCritical = item.daysToMaturity > 0 && item.daysToMaturity <= 30;
         const isWarning = item.daysToMaturity > 30 && item.daysToMaturity <= 60;
 
-        let badgeColor = "text-slate-500";
-        if (isExpired) badgeColor = "text-rose-600 font-bold dark:text-rose-400";
-        else if (isCritical) badgeColor = "text-amber-600 font-bold dark:text-amber-400";
-        else if (isWarning) badgeColor = "text-amber-700 dark:text-amber-300";
+        let badgeColor = "text-[#6B7280]";
+        if (isExpired) badgeColor = "text-rose-700 font-bold";
+        else if (isCritical) badgeColor = "text-amber-700 font-bold";
+        else if (isWarning) badgeColor = "text-amber-600";
 
         return (
           <div className="text-center">
-            <span className="font-mono text-slate-700 dark:text-slate-300 text-xs block">
+            <span className="font-mono text-[#374151] text-xs block">
               {formatDate(item.maturityDate)}
             </span>
             <span className={`text-[10px] font-mono block ${badgeColor}`}>
@@ -645,10 +651,10 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
       align: "center",
       render: (item) => (
         <span
-          className={`text-[10px] font-bold px-2 py-0.5 rounded font-mono ${
+          className={`text-[10px] font-bold px-2 py-0.5 rounded-full font-mono ${
             item.isLienMarked
-              ? "bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-950/60 dark:text-teal-300"
-              : "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
+              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+              : "bg-amber-50 text-amber-700 border border-amber-200"
           }`}
         >
           {item.isLienMarked ? "Confirmed ✓" : "Pending ✗"}
@@ -681,7 +687,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 e.stopPropagation();
                 handleConfirmLien(item);
               }}
-              className="px-2 py-1 text-[11px] font-bold rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60 transition-colors cursor-pointer"
+              className="px-2 py-1 text-[11px] font-bold rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-colors cursor-pointer shadow-xs"
             >
               Verify Lien
             </button>
@@ -693,7 +699,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
               e.stopPropagation();
               router.push(`/fdr?tab=workbench&fdrId=${item.id}`);
             }}
-            className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80 dark:bg-teal-950/60 dark:hover:bg-teal-900 text-teal-800 dark:text-teal-300 dark:border-teal-800/60 transition-colors cursor-pointer"
+            className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-blue-50 hover:bg-blue-100 text-[#3758F9] border border-blue-200 transition-colors cursor-pointer shadow-xs"
             title="Open in Forensic Verification Workbench"
           >
             Workbench 🔬
@@ -705,7 +711,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
               e.stopPropagation();
               router.push(`/fdr?tab=documents&fdrId=${item.id}`);
             }}
-            className="px-2 py-1 text-[11px] font-medium rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="px-2 py-1 text-[11px] font-medium rounded-lg text-[#4B5563] hover:text-[#111827] hover:bg-[#F3F4F6] border border-[#E5E7EB] transition-colors cursor-pointer shadow-xs"
           >
             Dossier
           </button>
@@ -718,6 +724,31 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
     <AppShell
       pageTitle="Regulatory Operations Control Room"
       pageSubtitle="FDR Guardian AI • Master ledger tracking institutional security deposits, bank lien verifications, and statutory maturities"
+      searchQuery={searchQuery}
+      onSearchChange={(q) => {
+        setSearchQuery(q);
+        const params = new URLSearchParams(searchParams.toString());
+        if (q.trim()) {
+          params.set("query", q.trim());
+        } else {
+          params.delete("query");
+        }
+        router.replace(`/fdr?${params.toString()}`);
+      }}
+      alerts={persistentAlerts}
+      unreadAlertsCount={persistentAlerts.filter((a) => !a.isResolved).length}
+      onSelectAlertInstrument={(fdrNum) => {
+        setSearchQuery(fdrNum);
+        const params = new URLSearchParams(searchParams.toString());
+        params.set("query", fdrNum);
+        params.set("tab", "overview");
+        router.push(`/fdr?${params.toString()}`);
+      }}
+      portfolioMetrics={{
+        totalPledgedCapital: data.overview.totalPledgedCapital,
+        activeInstrumentCount: data.overview.activeInstrumentCount,
+        lienConfirmationRate: data.overview.lienConfirmationRate,
+      }}
       contextualActions={
         <>
           <SyncStatusIndicator
@@ -750,7 +781,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 type: "success",
               });
             }}
-            className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <span>↓ Export Ledger Statement</span>
           </button>
@@ -791,35 +822,35 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         )}
 
         {/* Data Source & Regulatory Telemetry Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs text-slate-600 dark:text-slate-400">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#6B7280] font-mono shadow-xs">
           <div className="flex items-center gap-2.5 flex-wrap">
             <span
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold ${
                 data.source === "database"
-                  ? "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300"
-                  : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  : "bg-amber-50 text-amber-700 border border-amber-200"
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  data.source === "database" ? "bg-teal-600" : "bg-amber-600"
+                  data.source === "database" ? "bg-[#10B981]" : "bg-[#F59E0B]"
                 }`}
               />
               {data.source === "database"
                 ? "● LIVE POSTGRESQL REPOSITORY"
                 : "▲ SYNTHETIC DEMO SEED (OFFLINE RECOVERY)"}
             </span>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
-            <span className="font-medium text-slate-700 dark:text-slate-300">
+            <span className="text-[#D1D5DB]">•</span>
+            <span className="font-semibold text-[#111827]">
               Scope: {data.scope.institutionName}
             </span>
-            <span className="text-slate-300 dark:text-slate-700">•</span>
-            <span className="font-mono text-[11px] text-teal-700 dark:text-teal-400 font-medium">
+            <span className="text-[#D1D5DB]">•</span>
+            <span className="font-mono text-[11px] text-[#3758F9] font-medium">
               Controlled Polling: {intervalSeconds}s Interval{" "}
               {isPaused ? "(Paused — Tab Hidden)" : "(Active)"}
             </span>
           </div>
-          <div className="flex items-center gap-3 text-[11px] font-mono text-slate-500">
+          <div className="flex items-center gap-3 text-[11px] font-mono text-[#6B7280]">
             <span>
               Server Event Time:{" "}
               {lastSyncTime
@@ -829,239 +860,116 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           </div>
         </div>
 
-        {/* Operational Metrics Ribbon with Dynamic Change Highlights */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div
-            className={`p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs transition-all duration-700 ${
-              changedFields.has("totalPledgedCapital") || changedFields.has("activeInstrumentCount")
-                ? "ring-2 ring-teal-500 bg-teal-50/40 dark:bg-teal-950/40 scale-[1.01]"
-                : ""
-            }`}
-          >
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-              Total Pledged Capital
-            </span>
-            <span className="text-2xl font-black text-slate-900 dark:text-slate-50 font-mono mt-1 block">
-              {formatCurrency(data.overview.totalPledgedCapital)}
-            </span>
-            <span className="text-[11px] text-teal-600 font-medium mt-0.5 block">
-              {data.overview.activeInstrumentCount} Institutional Deposits
-            </span>
-          </div>
-
-          <div
-            className={`p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs transition-all duration-700 ${
-              changedFields.has("upcomingMaturitiesCount30D")
-                ? "ring-2 ring-amber-500 bg-amber-50/40 dark:bg-amber-950/40 scale-[1.01]"
-                : ""
-            }`}
-          >
-            <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">
-              Maturity Window (30D)
-            </span>
-            <span className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono mt-1 block">
-              {data.overview.upcomingMaturitiesCount30D} Deposit
-              {data.overview.upcomingMaturitiesCount30D === 1 ? "" : "s"}
-            </span>
-            <span className="text-[11px] text-amber-700 dark:text-amber-300 font-medium mt-0.5 block">
-              {data.overview.maturedPendingFollowupCount > 0
-                ? `${data.overview.maturedPendingFollowupCount} overdue for action`
-                : "Next deadline within 30 days"}
-            </span>
-          </div>
-
-          <div
-            className={`p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs transition-all duration-700 ${
-              changedFields.has("lienConfirmationRate")
-                ? "ring-2 ring-teal-500 bg-teal-50/40 dark:bg-teal-950/40 scale-[1.01]"
-                : ""
-            }`}
-          >
-            <span className="text-[11px] font-semibold text-teal-600 dark:text-teal-400 uppercase tracking-wider block">
-              Bank Lien Marked
-            </span>
-            <span className="text-2xl font-black text-teal-700 dark:text-teal-300 font-mono mt-1 block">
-              {data.overview.lienConfirmationRate}%
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
-              {data.instruments.filter((i) => i.isLienMarked).length} of{" "}
-              {data.overview.activeInstrumentCount} confirmed by bank
-            </span>
-          </div>
-
-          <div
-            className={`p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs transition-all duration-700 ${
-              changedFields.has("openReleaseRequestsCount")
-                ? "ring-2 ring-slate-500 bg-slate-50/40 dark:bg-slate-800/40 scale-[1.01]"
-                : ""
-            }`}
-          >
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-              Pending Release Petitions
-            </span>
-            <span className="text-2xl font-black text-slate-900 dark:text-slate-50 font-mono mt-1 block">
-              {data.overview.openReleaseRequestsCount} Request
-              {data.overview.openReleaseRequestsCount === 1 ? "" : "s"}
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
-              {data.openReleaseRequests.length > 0
-                ? `${formatCurrency(
-                    data.openReleaseRequests.reduce((a, b) => a + b.requestedAmount, 0)
-                  )} pending review`
-                : "No active release requests"}
-            </span>
-          </div>
-        </div>
-
-        {/* Primary View Switcher Navigation Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-200/80 dark:border-slate-800/80 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => router.push("/fdr?tab=overview")}
-            className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-              currentTab === "overview" || currentTab === "register"
-                ? "bg-teal-700 text-white font-bold shadow-xs shadow-teal-700/20"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
-            }`}
-          >
-            <span>📋 Master Ledger</span>
-            <span
-              className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${
-                currentTab === "overview" || currentTab === "register"
-                  ? "bg-teal-800 text-teal-100"
-                  : "bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+        {/* Operational Metrics Ribbon for Register & Workflow queues */}
+        {(currentTab === "register" || currentTab === "renewals" || currentTab === "releases" || currentTab === "alerts") && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div
+              className={`p-4 rounded-2xl border border-[#E5E7EB] bg-white shadow-xs transition-all duration-700 ${
+                changedFields.has("totalPledgedCapital") || changedFields.has("activeInstrumentCount")
+                  ? "ring-2 ring-[#3758F9] bg-blue-50/40 scale-[1.01]"
+                  : ""
               }`}
             >
-              {data.instruments.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/fdr?tab=workbench")}
-            className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-              currentTab === "workbench"
-                ? "bg-teal-700 text-white font-bold shadow-xs shadow-teal-700/20"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
-            }`}
-          >
-            <span>🔬 Forensic Workbench</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-cyan-100 dark:bg-cyan-950/80 text-cyan-800 dark:text-cyan-300 font-bold">
-              Live AI
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/fdr?tab=maturity")}
-            className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-              currentTab === "maturity"
-                ? "bg-teal-700 text-white font-bold shadow-xs shadow-teal-700/20"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
-            }`}
-          >
-            <span>📡 Maturity Radar</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 font-bold">
-              {data.overview.upcomingMaturitiesCount30D} Due
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/fdr?tab=documents")}
-            className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-              currentTab === "documents"
-                ? "bg-teal-700 text-white font-bold shadow-xs shadow-teal-700/20"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
-            }`}
-          >
-            <span>📄 Document Dossier</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-              OCR
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/fdr?tab=lifecycle")}
-            className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-              currentTab === "lifecycle"
-                ? "bg-teal-700 text-white font-bold shadow-xs shadow-teal-700/20"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
-            }`}
-          >
-            <span>🔄 Lifecycle Lineage</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/fdr?tab=renewals")}
-            className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-              currentTab === "renewals"
-                ? "bg-teal-700 text-white font-bold shadow-xs shadow-teal-700/20"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
-            }`}
-          >
-            <span>⏳ Renewals</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/fdr?tab=releases")}
-            className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-              currentTab === "releases"
-                ? "bg-teal-700 text-white font-bold shadow-xs shadow-teal-700/20"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
-            }`}
-          >
-            <span>🏛️ Release Approvals</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-              {data.overview.openReleaseRequestsCount}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => router.push("/fdr?tab=alerts")}
-            className={`px-3.5 py-2 rounded-xl transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
-              currentTab === "alerts"
-                ? "bg-teal-700 text-white font-bold shadow-xs shadow-teal-700/20"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/50"
-            }`}
-          >
-            <span>🚨 Alerts</span>
-            {data.criticalAlerts.length > 0 && (
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 font-bold">
-                {data.criticalAlerts.length} Critical
+              <span className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider block font-mono">
+                Total Pledged Capital
               </span>
-            )}
-          </button>
-        </div>
+              <span className="text-2xl font-black text-[#111827] font-mono mt-1 block tabular-nums">
+                {formatCurrency(data.overview.totalPledgedCapital)}
+              </span>
+              <span className="text-[11px] text-[#3758F9] font-medium mt-0.5 block font-mono">
+                {data.overview.activeInstrumentCount} Institutional Deposits
+              </span>
+            </div>
+
+            <div
+              className={`p-4 rounded-2xl border border-[#E5E7EB] bg-white shadow-xs transition-all duration-700 ${
+                changedFields.has("upcomingMaturitiesCount30D")
+                  ? "ring-2 ring-amber-400 bg-amber-50/40 scale-[1.01]"
+                  : ""
+              }`}
+            >
+              <span className="text-[11px] font-semibold text-amber-800 uppercase tracking-wider block font-mono">
+                Maturity Window (30D)
+              </span>
+              <span className="text-2xl font-black text-amber-900 font-mono mt-1 block tabular-nums">
+                {data.overview.upcomingMaturitiesCount30D} Deposit
+                {data.overview.upcomingMaturitiesCount30D === 1 ? "" : "s"}
+              </span>
+              <span className="text-[11px] text-[#6B7280] font-medium mt-0.5 block font-mono">
+                {data.overview.maturedPendingFollowupCount > 0
+                  ? `${data.overview.maturedPendingFollowupCount} overdue for action`
+                  : "Next deadline within 30 days"}
+              </span>
+            </div>
+
+            <div
+              className={`p-4 rounded-2xl border border-[#E5E7EB] bg-white shadow-xs transition-all duration-700 ${
+                changedFields.has("lienConfirmationRate")
+                  ? "ring-2 ring-emerald-400 bg-emerald-50/40 scale-[1.01]"
+                  : ""
+              }`}
+            >
+              <span className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider block font-mono">
+                Bank Lien Marked
+              </span>
+              <span className="text-2xl font-black text-emerald-800 font-mono mt-1 block tabular-nums">
+                {data.overview.lienConfirmationRate}%
+              </span>
+              <span className="text-[11px] text-[#6B7280] font-medium mt-0.5 block font-mono">
+                {data.instruments.filter((i) => i.isLienMarked).length} of{" "}
+                {data.overview.activeInstrumentCount} confirmed by bank
+              </span>
+            </div>
+
+            <div
+              className={`p-4 rounded-2xl border border-[#E5E7EB] bg-white shadow-xs transition-all duration-700 ${
+                changedFields.has("openReleaseRequestsCount")
+                  ? "ring-2 ring-[#3758F9] bg-blue-50/40 scale-[1.01]"
+                  : ""
+              }`}
+            >
+              <span className="text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider block font-mono">
+                Pending Release Petitions
+              </span>
+              <span className="text-2xl font-black text-[#111827] font-mono mt-1 block tabular-nums">
+                {data.overview.openReleaseRequestsCount} Request
+                {data.overview.openReleaseRequestsCount === 1 ? "" : "s"}
+              </span>
+              <span className="text-[11px] text-[#6B7280] font-medium mt-0.5 block font-mono">
+                {data.openReleaseRequests.length > 0
+                  ? `${formatCurrency(
+                      data.openReleaseRequests.reduce((a, b) => a + b.requestedAmount, 0)
+                    )} pending review`
+                  : "No active release requests"}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Critical Alerts Banner (If any) */}
         {data.criticalAlerts.length > 0 && (
-          <div className="p-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/60 dark:bg-rose-950/20 space-y-2">
+          <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50/70 space-y-2 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-rose-800 dark:text-rose-300 flex items-center gap-1.5 font-mono">
-                <span className="h-2 w-2 rounded-full bg-rose-600" />
+              <span className="text-xs font-bold uppercase tracking-wider text-rose-800 flex items-center gap-1.5 font-mono">
+                <span className="h-2 w-2 rounded-full bg-rose-600 animate-pulse" />
                 Critical Statutory Escalations ({data.criticalAlerts.length})
               </span>
               <button
                 type="button"
                 onClick={() => router.push("/fdr?tab=alerts")}
-                className="text-xs font-semibold text-rose-800 dark:text-rose-300 hover:underline"
+                className="text-xs font-semibold text-rose-700 hover:text-rose-900 hover:underline font-mono cursor-pointer"
               >
                 View in Alerts Desk →
               </button>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs font-mono">
               {data.criticalAlerts.slice(0, 2).map((alert) => (
                 <div
                   key={alert.id}
-                  className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-rose-200 dark:border-rose-900/40"
+                  className="p-3 rounded-xl bg-white border border-rose-200 shadow-xs"
                 >
-                  <p className="font-bold text-slate-900 dark:text-slate-100">{alert.title}</p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                  <p className="font-bold text-rose-950">{alert.title}</p>
+                  <p className="text-[11px] text-rose-800 mt-0.5">
                     {alert.description}
                   </p>
                 </div>
@@ -1070,17 +978,29 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           </div>
         )}
 
-        {/* TAB 1: OVERVIEW & MASTER REGISTER */}
-        {(currentTab === "overview" || currentTab === "register") && (
+        {/* PAGE 1: REGULATORY COMMAND CENTER OVERVIEW */}
+        {currentTab === "overview" && (
+          <RegulatoryCommandCenter
+            data={data}
+            onOpenWorkbench={(fdrId) => router.push(`/fdr?tab=workbench&fdrId=${fdrId}`)}
+            onNavigateTab={(tab) => router.push(`/fdr?tab=${tab}`)}
+            formatCurrency={formatCurrency}
+            formatDate={formatDate}
+          />
+        )}
+
+        {/* PAGE 4: MASTER FDR REGISTER */}
+        {currentTab === "register" && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                    Master Security Deposit & FDR Ledger
+                  <h2 className="text-sm font-bold text-[#111827] font-mono flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-[#3758F9]" />
+                    <span>Master Security Deposit &amp; FDR Register</span>
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    Active certificates registered and verified under joint regulatory liens
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Searchable ledger of all institutional fixed deposit receipts, bank liens, and principal sums
                   </p>
                 </div>
 
@@ -1091,13 +1011,13 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                     placeholder="Search certificate, bank, or IFSC..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-teal-500 w-56 font-mono"
+                    className="px-3 py-1.5 text-xs rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#3758F9] focus:bg-white w-60 font-mono"
                   />
 
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500 font-mono"
+                    className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#374151] focus:outline-none focus:border-[#3758F9] font-mono cursor-pointer"
                   >
                     <option value="ALL">All Statuses</option>
                     <option value="ACTION_REQUIRED">Action Required</option>
@@ -1109,21 +1029,21 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                     <option value="PENDING_VERIFICATION">Pending Verification</option>
                   </select>
 
-                  <span className="text-[11px] text-slate-400 font-mono ml-1">
+                  <span className="text-[11px] text-[#6B7280] font-mono ml-1">
                     {filteredInstruments.length} records
                   </span>
                 </div>
               </div>
 
               {/* Quick Filter Command Pills */}
-              <div className="flex items-center gap-1.5 flex-wrap pt-1">
+              <div className="flex items-center gap-1.5 flex-wrap pt-1 font-mono text-xs">
                 <button
                   type="button"
                   onClick={() => setStatusFilter("ALL")}
-                  className={`px-2.5 py-1 text-xs rounded-lg font-mono font-bold transition-all motion-reduce:transition-none cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     statusFilter === "ALL"
-                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-xs"
-                      : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                      ? "bg-[#3758F9] text-white shadow-xs"
+                      : "bg-[#F3F4F6] text-[#4B5563] hover:text-[#111827] border border-[#E5E7EB]"
                   }`}
                 >
                   <span>All</span>
@@ -1133,10 +1053,10 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 <button
                   type="button"
                   onClick={() => setStatusFilter("ACTION_REQUIRED")}
-                  className={`px-2.5 py-1 text-xs rounded-lg font-mono font-bold transition-all motion-reduce:transition-none cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     statusFilter === "ACTION_REQUIRED"
-                      ? "bg-amber-600 text-white shadow-xs"
-                      : "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-100 border border-amber-200 dark:border-amber-900"
+                      ? "bg-amber-500 text-white shadow-xs"
+                      : "bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200"
                   }`}
                 >
                   <span>⚡ Action Required</span>
@@ -1146,10 +1066,10 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 <button
                   type="button"
                   onClick={() => setStatusFilter("DUE_SOON")}
-                  className={`px-2.5 py-1 text-xs rounded-lg font-mono font-bold transition-all motion-reduce:transition-none cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     statusFilter === "DUE_SOON" || statusFilter === "MATURING_SOON"
-                      ? "bg-amber-600 text-white shadow-xs"
-                      : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                      ? "bg-amber-500 text-white shadow-xs"
+                      : "bg-[#F3F4F6] text-[#4B5563] hover:text-[#111827] border border-[#E5E7EB]"
                   }`}
                 >
                   <span>⏳ Due Soon (&lt;60D)</span>
@@ -1159,10 +1079,10 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 <button
                   type="button"
                   onClick={() => setStatusFilter("BLOCKED")}
-                  className={`px-2.5 py-1 text-xs rounded-lg font-mono font-bold transition-all motion-reduce:transition-none cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     statusFilter === "BLOCKED"
                       ? "bg-rose-600 text-white shadow-xs"
-                      : "bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 hover:bg-rose-100 border border-rose-200 dark:border-rose-900"
+                      : "bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200"
                   }`}
                 >
                   <span>⚠ Blocked</span>
@@ -1172,10 +1092,10 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 <button
                   type="button"
                   onClick={() => setStatusFilter("VERIFIED")}
-                  className={`px-2.5 py-1 text-xs rounded-lg font-mono font-bold transition-all motion-reduce:transition-none cursor-pointer flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                     statusFilter === "VERIFIED"
-                      ? "bg-teal-700 text-white shadow-xs"
-                      : "bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 hover:bg-teal-100 border border-teal-200 dark:border-teal-900"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
                   }`}
                 >
                   <span>✓ Verified</span>
@@ -1183,7 +1103,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 </button>
               </div>
 
-              <div className="transition-opacity duration-200 motion-reduce:transition-none">
+              <div className="transition-opacity duration-200">
                 <DataTable
                   columns={tableColumns}
                   data={filteredInstruments}
@@ -1195,10 +1115,10 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
             </div>
 
             {/* Regulatory Safeguard Mandate */}
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex items-start gap-3 text-xs text-slate-600 dark:text-slate-400">
-              <span className="text-teal-600 font-bold text-sm mt-0.5">ℹ</span>
+            <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/60 flex items-start gap-3 text-xs text-blue-900 font-mono shadow-xs">
+              <span className="text-[#3758F9] font-bold text-sm mt-0.5">ℹ</span>
               <div className="leading-relaxed">
-                <strong className="text-slate-800 dark:text-slate-200">
+                <strong className="text-blue-950 font-bold">
                   Regulatory Safeguard Mandate (SIH26265):
                 </strong>{" "}
                 FDR deposits are held jointly between the Regional Officer and the Institution&apos;s
@@ -1240,17 +1160,17 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         {/* TAB 3: RENEWAL & REPLACEMENT */}
         {currentTab === "renewals" && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                    FDR Renewal & Replacement Desk
+                  <h2 className="text-base font-bold text-[#111827]">
+                    FDR Renewal &amp; Replacement Desk
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#6B7280] mt-0.5">
                     Mandated tenure extensions to maintain continuous security deposit lock-in
                   </p>
                 </div>
-                <span className="text-xs font-mono font-bold text-amber-700 dark:text-amber-400 px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800">
+                <span className="text-xs font-mono font-bold text-amber-800 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200">
                   {data.overview.missingRenewalEvidenceCount} Certificates Requiring Renewal
                 </span>
               </div>
@@ -1278,13 +1198,13 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         {/* TAB 5: ALERTS & ESCALATIONS */}
         {currentTab === "alerts" && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                    Statutory Escalations & Deficiencies
+                  <h2 className="text-base font-bold text-[#111827]">
+                    Statutory Escalations &amp; Deficiencies
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#6B7280] mt-0.5">
                     Persistent database-backed compliance alerts with automated deduplication
                   </p>
                 </div>
@@ -1301,7 +1221,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                         });
                       }
                     }}
-                    className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition-colors cursor-pointer"
+                    className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#374151] hover:bg-[#F3F4F6] hover:text-[#111827] transition-colors cursor-pointer shadow-xs"
                   >
                     Resolve All Alerts
                   </button>
@@ -1310,8 +1230,8 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
               <div className="space-y-3">
                 {persistentAlerts.length === 0 ? (
-                  <div className="p-8 text-center text-slate-400 font-mono text-xs">
-                    <span className="text-3xl block mb-2">✓</span>
+                  <div className="p-8 text-center text-[#6B7280] font-mono text-xs bg-[#F8FAFC] rounded-xl border border-[#E5E7EB]">
+                    <span className="text-3xl block mb-2 text-emerald-600">✓</span>
                     All statutory compliance alerts and deficiencies are currently resolved.
                   </div>
                 ) : (
@@ -1320,14 +1240,14 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                       key={alert.id}
                       className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-start justify-between gap-4 ${
                         alert.severity === "CRITICAL"
-                          ? "border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20"
-                          : "border-amber-200 dark:border-amber-900 bg-amber-50/40 dark:bg-amber-950/20"
+                          ? "border-rose-200 bg-rose-50/70"
+                          : "border-amber-200 bg-amber-50/70"
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span
-                            className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                            className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
                               alert.severity === "CRITICAL"
                                 ? "bg-rose-600 text-white"
                                 : "bg-amber-600 text-white"
@@ -1335,14 +1255,14 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                           >
                             {alert.severity}
                           </span>
-                          <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                          <span className="font-bold text-[#111827] text-xs">
                             {alert.title}
                           </span>
                         </div>
-                        <p className="text-xs text-slate-600 dark:text-slate-400">
+                        <p className="text-xs text-[#374151]">
                           {alert.description}
                         </p>
-                        <p className="text-[10px] text-slate-400 font-mono">
+                        <p className="text-[10px] text-[#6B7280] font-mono">
                           Institution: {alert.institutionName} • Detected:{" "}
                           {formatDate(alert.createdAt)}
                         </p>
@@ -1361,7 +1281,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                               });
                             }
                           }}
-                          className="px-2.5 py-1 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                          className="px-2.5 py-1 text-xs font-bold rounded-lg border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F3F4F6] cursor-pointer shadow-xs"
                         >
                           Resolve Alert
                         </button>
@@ -1375,7 +1295,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                               type: "warning",
                             });
                           }}
-                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white cursor-pointer"
+                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white cursor-pointer shadow-xs"
                         >
                           Issue Notice
                         </button>
@@ -1391,39 +1311,39 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         {/* TAB 6: AUDIT TRAIL */}
         {currentTab === "audit" && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  <h2 className="text-base font-bold text-[#111827]">
                     Regulatory Audit Trail Ledger
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#6B7280] mt-0.5">
                     Immutable event log capturing all verification, lien confirmation, and renewal actions
                   </p>
                 </div>
-                <span className="text-xs font-mono text-teal-600 font-bold">
+                <span className="text-xs font-mono text-emerald-700 font-bold bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
                   Cryptographic Integrity Verified ✓
                 </span>
               </div>
 
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs font-mono">
+              <div className="divide-y divide-[#F3F4F6] text-xs font-mono">
                 {data.recentAuditEvents.map((event) => (
                   <div key={event.id} className="py-3 flex items-start justify-between gap-4">
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-teal-700 dark:text-teal-400">
+                        <span className="font-bold text-[#3758F9]">
                           {event.action}
                         </span>
-                        <span className="text-slate-400">•</span>
-                        <span className="text-slate-700 dark:text-slate-300">{event.actorName}</span>
-                        <span className="text-[10px] text-slate-400">({event.actorRole})</span>
+                        <span className="text-[#9CA3AF]">•</span>
+                        <span className="text-[#111827] font-semibold">{event.actorName}</span>
+                        <span className="text-[10px] text-[#6B7280]">({event.actorRole})</span>
                       </div>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[11px] text-[#6B7280]">
                         Target: {event.entityType} ({event.entityId}) •{" "}
                         {event.institutionName || "Central Authority"}
                       </p>
                     </div>
-                    <span className="text-slate-400 shrink-0">
+                    <span className="text-[#6B7280] shrink-0">
                       {new Date(event.createdAt).toLocaleString("en-IN")}
                     </span>
                   </div>
@@ -1441,26 +1361,26 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           );
 
           const tierColorMap = {
-            LOW: "text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800",
-            MEDIUM: "text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800",
-            HIGH: "text-orange-700 dark:text-orange-300 bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-800",
-            CRITICAL: "text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800",
+            LOW: "text-emerald-800 bg-emerald-50 border-emerald-200",
+            MEDIUM: "text-amber-800 bg-amber-50 border-amber-200",
+            HIGH: "text-orange-800 bg-orange-50 border-orange-200",
+            CRITICAL: "text-rose-800 bg-rose-50 border-rose-200",
           };
 
           return (
             <div className="space-y-6">
               {/* Trust Guard Overview & Forensic Risk Score */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xs space-y-6">
+              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-xs space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                      FDR Trust Guard AI • Verification & Explainable Risk Engine
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-300 font-bold">
+                    <h2 className="text-lg font-bold text-[#111827] flex items-center gap-2">
+                      FDR Trust Guard AI • Verification &amp; Explainable Risk Engine
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-[#3758F9] border border-blue-200 font-bold">
                         Phase 3.7
                       </span>
                     </h2>
-                    <p className="text-xs text-slate-500">
-                      Multi-pipeline forensic synthesis (Metadata, Barcode/QR, OCR, ELA, Layout, Seals & Signatures) with decoupled weights
+                    <p className="text-xs text-[#6B7280] mt-0.5">
+                      Multi-pipeline forensic synthesis (Metadata, Barcode/QR, OCR, ELA, Layout, Seals &amp; Signatures) with decoupled weights
                     </p>
                   </div>
 
@@ -1468,10 +1388,10 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                     <button
                       type="button"
                       onClick={() => router.push("/fdr?tab=workbench")}
-                      className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#3758F9] hover:bg-[#2B44C9] text-white flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                     >
                       <span>🔬</span>
-                      <span>Forensic Workbench (Phase 3.9)</span>
+                      <span>Forensic Workbench</span>
                     </button>
 
                     <button
@@ -1484,10 +1404,10 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                           latestResult: null,
                         }))
                       }
-                      className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-indigo-700 hover:bg-indigo-800 text-white flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#F8FAFC] hover:bg-[#F3F4F6] text-[#111827] border border-[#E5E7EB] flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
                     >
                       <span>🏦</span>
-                      <span>Bank Gateway Sandbox (Phase 3.8)</span>
+                      <span>Bank Gateway Sandbox</span>
                     </button>
 
                     {/* Composite Risk Score Badge */}
@@ -1517,49 +1437,49 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
                 {/* 3 Metric Pillars */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="p-4 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20">
-                    <span className="text-xs font-mono font-bold text-teal-800 dark:text-teal-300 block">
+                  <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC]">
+                    <span className="text-xs font-mono font-bold text-emerald-700 block">
                       DUPLICATE SCAN
                     </span>
-                    <span className="text-xl font-black text-teal-800 dark:text-teal-200 mt-1 block">
+                    <span className="text-xl font-black text-[#111827] mt-1 block">
                       0 Collisions
                     </span>
-                    <span className="text-[11px] text-teal-600">
+                    <span className="text-[11px] text-[#6B7280]">
                       No certificate re-use detected across institutions
                     </span>
                   </div>
 
-                  <div className="p-4 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20">
-                    <span className="text-xs font-mono font-bold text-teal-800 dark:text-teal-300 block">
+                  <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC]">
+                    <span className="text-xs font-mono font-bold text-[#3758F9] block">
                       IFSC ROUTING CHECK
                     </span>
-                    <span className="text-xl font-black text-teal-800 dark:text-teal-200 mt-1 block">
+                    <span className="text-xl font-black text-[#111827] mt-1 block">
                       100% Validated
                     </span>
-                    <span className="text-[11px] text-teal-600">
+                    <span className="text-[11px] text-[#6B7280]">
                       All IFSC codes match RBI core settlement routing
                     </span>
                   </div>
 
-                  <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/20">
-                    <span className="text-xs font-mono font-bold text-amber-800 dark:text-amber-300 block">
+                  <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC]">
+                    <span className="text-xs font-mono font-bold text-amber-800 block">
                       UNCONFIRMED LIENS
                     </span>
-                    <span className="text-xl font-black text-amber-800 dark:text-amber-200 mt-1 block">
+                    <span className="text-xl font-black text-amber-900 mt-1 block">
                       {data.instruments.filter((i) => !i.isLienMarked).length} Unverified
                     </span>
-                    <span className="text-[11px] text-amber-600">
+                    <span className="text-[11px] text-[#6B7280]">
                       Awaiting branch endorsement certificate
                     </span>
                   </div>
                 </div>
 
                 {/* Regulatory Disclaimer Banner */}
-                <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 text-xs text-blue-900 dark:text-blue-200 flex items-start gap-3">
+                <div className="p-3.5 rounded-xl border border-blue-200 bg-blue-50/70 text-xs text-blue-900 flex items-start gap-3">
                   <span className="text-base select-none">⚖️</span>
                   <div>
-                    <span className="font-bold block">Statutory Non-Prejudgment & Anti-Forgery Notice:</span>
-                    <p className="text-[11px] text-blue-800/90 dark:text-blue-300/90 mt-0.5 leading-relaxed">
+                    <span className="font-bold text-[#3758F9] block">Statutory Non-Prejudgment &amp; Anti-Forgery Notice:</span>
+                    <p className="text-[11px] text-blue-800 mt-0.5 leading-relaxed">
                       {compositeRisk.disclaimer}
                     </p>
                   </div>
@@ -1567,28 +1487,28 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
               </div>
 
               {/* Unified Forensic Findings & Discrepancies Table */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xs space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                      Unified Forensic Findings & Discrepancy Ledger
-                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    <h3 className="text-base font-bold text-[#111827] flex items-center gap-2">
+                      Unified Forensic Findings &amp; Discrepancy Ledger
+                      <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-[#F3F4F6] text-[#4B5563] border border-[#E5E7EB]">
                         {data.unresolvedDiscrepancies.length} Active
                       </span>
                     </h3>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[#6B7280] mt-0.5">
                       Live discrepancy items synthesized across document forensics, barcode validation, OCR, ELA, and layout analysis
                     </p>
                   </div>
                 </div>
 
                 {data.unresolvedDiscrepancies.length === 0 ? (
-                  <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                  <div className="p-8 text-center rounded-xl border border-dashed border-[#E5E7EB] bg-[#F8FAFC]">
                     <span className="text-2xl block mb-2">🛡️</span>
-                    <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                    <p className="text-sm font-bold text-[#111827]">
                       No Active Forensic Discrepancies Found
                     </p>
-                    <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                    <p className="text-xs text-[#6B7280] mt-1 max-w-md mx-auto">
                       All registered deposits pass automatic screening. Note: &quot;No indicators found&quot; does not imply authentic; direct bank SFMS verification remains statutory requirement.
                     </p>
                   </div>
@@ -1599,34 +1519,34 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                       const severity = finding.severity;
 
                       const categoryBadgeColor: Record<string, string> = {
-                        AMOUNT_MISMATCH: "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800",
-                        QR_REFERENCE_MISMATCH: "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-800",
-                        EXTERNAL_VERIFICATION_MISMATCH: "bg-red-100 dark:bg-red-950/60 text-red-800 dark:text-red-300 border-red-300 dark:border-red-800",
-                        EXTERNAL_VERIFICATION_UNAVAILABLE: "bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800",
-                        SEAL_SIGNATURE_ISSUE: "bg-purple-100 dark:bg-purple-950/60 text-purple-800 dark:text-purple-300 border-purple-300 dark:border-purple-800",
-                        ELA_ANOMALY: "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800",
-                        LAYOUT_INCONSISTENCY: "bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 border-orange-300 dark:border-orange-800",
-                        DATE_INCONSISTENCY: "bg-yellow-100 dark:bg-yellow-950/60 text-yellow-800 dark:text-yellow-300 border-yellow-300 dark:border-yellow-800",
-                        METADATA_REVIEW_INDICATOR: "bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-800",
-                        OCR_UNCERTAINTY: "bg-cyan-100 dark:bg-cyan-950/60 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-800",
-                        GENERAL_DISCREPANCY: "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700",
+                        AMOUNT_MISMATCH: "bg-rose-50 text-rose-700 border-rose-200",
+                        QR_REFERENCE_MISMATCH: "bg-rose-50 text-rose-700 border-rose-200",
+                        EXTERNAL_VERIFICATION_MISMATCH: "bg-rose-50 text-rose-700 border-rose-200",
+                        EXTERNAL_VERIFICATION_UNAVAILABLE: "bg-blue-50 text-blue-700 border-blue-200",
+                        SEAL_SIGNATURE_ISSUE: "bg-purple-50 text-purple-700 border-purple-200",
+                        ELA_ANOMALY: "bg-amber-50 text-amber-700 border-amber-200",
+                        LAYOUT_INCONSISTENCY: "bg-orange-50 text-orange-700 border-orange-200",
+                        DATE_INCONSISTENCY: "bg-yellow-50 text-yellow-800 border-yellow-200",
+                        METADATA_REVIEW_INDICATOR: "bg-indigo-50 text-indigo-700 border-indigo-200",
+                        OCR_UNCERTAINTY: "bg-cyan-50 text-cyan-700 border-cyan-200",
+                        GENERAL_DISCREPANCY: "bg-gray-50 text-gray-700 border-gray-200",
                       };
 
                       return (
                         <div
                           key={finding.id}
-                          className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-2xs space-y-2.5 transition-all hover:border-slate-300 dark:hover:border-slate-700"
+                          className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] shadow-xs space-y-2.5 transition-all hover:border-blue-200"
                         >
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div className="flex items-center gap-2 flex-wrap">
                               {/* Severity Badge */}
                               <span
-                                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
                                   severity === "CRITICAL"
                                     ? "bg-rose-600 text-white"
                                     : severity === "WARNING"
                                     ? "bg-amber-600 text-white"
-                                    : "bg-blue-600 text-white"
+                                    : "bg-[#3758F9] text-white"
                                 }`}
                               >
                                 {severity}
@@ -1634,7 +1554,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
                               {/* Category Badge */}
                               <span
-                                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                                className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
                                   categoryBadgeColor[category] || categoryBadgeColor.GENERAL_DISCREPANCY
                                 }`}
                               >
@@ -1643,14 +1563,14 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
                               {/* Source Analysis */}
                               {finding.sourceAnalysis && (
-                                <span className="text-[10px] font-mono text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                                <span className="text-[10px] font-mono text-[#6B7280] bg-white border border-[#E5E7EB] px-2 py-0.5 rounded-full">
                                   SRC: {finding.sourceAnalysis.replace(/_/g, " ")}
                                 </span>
                               )}
 
                               {/* Rule Key */}
                               {finding.ruleKey && (
-                                <span className="text-[10px] font-mono text-slate-400">
+                                <span className="text-[10px] font-mono text-[#9CA3AF]">
                                   #{finding.ruleKey}
                                 </span>
                               )}
@@ -1668,27 +1588,27 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                                   isSubmitting: false,
                                 })
                               }
-                              className="px-3 py-1 text-xs font-bold rounded-lg border border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900 transition-colors shrink-0 cursor-pointer"
+                              className="px-3 py-1 text-xs font-bold rounded-lg border border-blue-200 bg-blue-50 text-[#3758F9] hover:bg-blue-100 transition-colors shrink-0 cursor-pointer shadow-xs"
                             >
-                              Scrutinize & Resolve →
+                              Scrutinize &amp; Resolve →
                             </button>
                           </div>
 
                           {/* Description */}
-                          <p className="text-xs text-slate-800 dark:text-slate-200 font-medium">
+                          <p className="text-xs text-[#111827] font-medium">
                             {finding.description}
                           </p>
 
                           {/* Recommended Action */}
                           {finding.recommendedAction && (
-                            <div className="text-[11px] text-teal-700 dark:text-teal-400 bg-teal-50/50 dark:bg-teal-950/20 p-2 rounded-lg border border-teal-100 dark:border-teal-900/40">
+                            <div className="text-[11px] text-blue-900 bg-blue-50/80 p-2.5 rounded-lg border border-blue-200">
                               <span className="font-bold">Recommended Regulatory Action: </span>
                               {finding.recommendedAction}
                             </div>
                           )}
 
                           {/* Lineage footer */}
-                          <div className="text-[10px] text-slate-400 font-mono flex items-center justify-between border-t border-slate-100 dark:border-slate-800/80 pt-2">
+                          <div className="text-[10px] text-[#6B7280] font-mono flex items-center justify-between border-t border-[#E5E7EB] pt-2">
                             <span>
                               Instrument: {finding.fdrNumber || "FDR Registry"} • {finding.institutionName || "AICTE Registered"}
                             </span>
@@ -1721,6 +1641,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 error: null,
               }))
             }
+            onNavigateTab={(tab) => router.push(`/fdr?tab=${tab}`)}
           />
         )}
 
@@ -1742,512 +1663,46 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           />
         )}
 
-        {/* TAB 8: DOCUMENT INTELLIGENCE */}
-        {currentTab === "documents" && (
-          <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xs space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                    Document Intelligence & Vault Repository
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Private vault storing authenticated fixed deposit receipt scans, bank confirmation letters, and tripartite agreements
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => router.push("/fdr?tab=workbench")}
-                    className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 hover:bg-teal-100 transition-colors flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>🔬 Launch Forensic Workbench</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUploadModal((prev) => ({ ...prev, isOpen: true, error: null }))}
-                    className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>+ Ingest Document into Vault</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Live Ingested Vault Files Section */}
-              {recentUploads.length > 0 && (
-                <div className="p-4 rounded-xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/40 dark:bg-teal-950/20 space-y-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300 flex items-center gap-1.5 font-mono">
-                    <span className="h-2 w-2 rounded-full bg-teal-600 animate-pulse" />
-                    Private Storage Vault: Recently Ingested Documents ({recentUploads.length})
-                  </span>
-                  <div className="divide-y divide-teal-100 dark:divide-teal-900/40 text-xs">
-                    {recentUploads.map((doc) => (
-                      <div
-                        key={doc.id}
-                        className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-900 dark:text-slate-100 font-mono">
-                              {doc.fileName}
-                            </span>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-teal-100 dark:bg-teal-900 text-teal-800 dark:text-teal-200">
-                              {doc.documentType}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-500 font-mono">
-                            Size: {(doc.fileSizeBytes / 1024).toFixed(1)} KB • MIME: {doc.mimeType} •
-                            SHA-256:{" "}
-                            <span className="text-slate-700 dark:text-slate-300">
-                              {doc.sha256Checksum?.substring(0, 16)}...
-                            </span>
-                          </p>
-
-                          {doc.metadata?.software && (
-                            <p className="text-[10px] text-slate-600 dark:text-slate-400 font-mono">
-                              Detected Tool: <span className="font-semibold text-slate-800 dark:text-slate-200">{doc.metadata.software}</span>
-                              {doc.metadata.cameraMake && ` • Hardware: ${doc.metadata.cameraMake} ${doc.metadata.cameraModel || ""}`}
-                              {doc.metadata.creationDate && ` • Created: ${formatDate(doc.metadata.creationDate)}`}
-                            </p>
-                          )}
-
-                          {doc.metadata?.findings && doc.metadata.findings.length > 0 && (
-                            <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                              {doc.metadata.findings.map((f) => (
-                                <span
-                                  key={f.id}
-                                  className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${
-                                    f.severity === "WARNING"
-                                      ? "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300"
-                                      : "bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400"
-                                  }`}
-                                  title={`${f.explanation} Recommended: ${f.recommendedAction}`}
-                                >
-                                  {f.severity === "WARNING" ? "⚠ " : "ℹ "}{f.title}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-
-                          {doc.extractedData && (
-                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 mt-2 space-y-1.5">
-                              <div className="flex items-center justify-between text-[11px] font-mono">
-                                <span className="font-bold text-slate-800 dark:text-slate-200">
-                                  OCR Engine: {doc.extractedData.ocrEngine || "Tesseract.js"}
-                                </span>
-                                <span className="px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border border-teal-200 text-[10px]">
-                                  Confidence: {(doc.extractedData.confidenceScore * 100).toFixed(0)}%
-                                </span>
-                              </div>
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-mono bg-slate-50 dark:bg-slate-800/40 p-2 rounded text-slate-600 dark:text-slate-300">
-                                <div><span className="text-slate-400 block">Candidate Ref:</span>{doc.extractedData.extractedFdrNumber || "N/A"}</div>
-                                <div><span className="text-slate-400 block">Candidate Sum:</span>{doc.extractedData.extractedAmount ? formatCurrency(doc.extractedData.extractedAmount) : "N/A"}</div>
-                                <div><span className="text-slate-400 block">Candidate Bank:</span>{doc.extractedData.extractedBankName || "N/A"}</div>
-                                <div><span className="text-slate-400 block">Candidate Maturity:</span>{doc.extractedData.extractedMaturityDate ? formatDate(doc.extractedData.extractedMaturityDate) : "N/A"}</div>
-                              </div>
-                              {doc.extractedData.corrections && doc.extractedData.corrections.length > 0 && (
-                                <p className="text-[10px] text-amber-700 dark:text-amber-300 font-mono">
-                                  ✍ {doc.extractedData.corrections.length} manual correction(s) recorded by scrutiny officer.
-                                </p>
-                              )}
-                            </div>
-                          )}
-
-                          {doc.barcodes && doc.barcodes.length > 0 && (
-                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 mt-2 space-y-1.5">
-                              {doc.barcodes.map((bc) => (
-                                <div key={bc.id} className="text-[11px] font-mono bg-slate-50 dark:bg-slate-800/60 p-2 rounded border border-slate-200 dark:border-slate-700">
-                                  <div className="flex items-center justify-between flex-wrap gap-1">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="font-bold text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200">
-                                        [{bc.barcodeType}]
-                                      </span>
-                                      <span className="text-slate-500 text-[10px]">Schema: {bc.schemaType}</span>
-                                    </div>
-                                    <span
-                                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                                        bc.hasMismatch
-                                          ? "bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/60 dark:text-rose-300"
-                                          : bc.validationStatus === "MATCH"
-                                          ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                          : "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-700 dark:text-slate-300"
-                                      }`}
-                                    >
-                                      {bc.hasMismatch
-                                        ? "⚠ Barcode Cross-Validation Mismatch"
-                                        : bc.validationStatus === "MATCH"
-                                        ? "✔ Barcode Fields Match Submission"
-                                        : bc.validationStatus === "NO_CODES"
-                                        ? "No Codes Detected"
-                                        : "ℹ " + bc.validationStatus}
-                                    </span>
-                                  </div>
-
-                                  {bc.comparisons && bc.comparisons.length > 0 && (
-                                    <div className="mt-1.5 space-y-0.5">
-                                      {bc.comparisons.map((c, i) => (
-                                        <div key={i} className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400">
-                                          <span>{c.field}: <span className="font-semibold text-slate-800 dark:text-slate-200">{c.firstValue}</span> (QR) vs <span className="font-semibold text-slate-800 dark:text-slate-200">{c.secondValue}</span> (FDR)</span>
-                                          <span className={c.outcome === "MATCH" ? "text-emerald-600 font-bold" : c.outcome === "MISMATCH" ? "text-rose-600 font-bold" : "text-slate-400"}>
-                                            {c.outcome}
-                                          </span>
-                                        </div>
-                                      ))}
-                                    </div>
-                                  )}
-
-                                  {bc.validationStatus === "MATCH" && (
-                                    <p className="mt-1 text-[9px] text-slate-500 dark:text-slate-400 italic">
-                                      * Matches submitted record. Note: Matching QR payload is not cryptographic proof of bank authenticity. Direct bank confirmation required.
-                                    </p>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          {/* Error Level Analysis (ELA) Diagnostic Section */}
-                          {doc.elaResult && (
-                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 mt-2 space-y-1.5 font-mono text-[11px]">
-                              <div className="flex items-center justify-between flex-wrap gap-1">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                                    ELA Compression Forensics (Q{doc.elaResult.recompressionQuality})
-                                  </span>
-                                  <span className="text-slate-500 text-[10px]">
-                                    Format: {doc.elaResult.formatType}
-                                  </span>
-                                </div>
-                                <div className="flex items-center gap-1.5">
-                                  <span
-                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                                      doc.elaResult.findings.some((f) => f.severity === "WARNING")
-                                        ? "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300"
-                                        : "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                    }`}
-                                  >
-                                    {doc.elaResult.findings.some((f) => f.severity === "WARNING")
-                                      ? "⚠ Localized Variance Detected"
-                                      : doc.elaResult.status === "SKIPPED"
-                                      ? "ℹ Vector Document (ELA Skipped)"
-                                      : "✔ Uniform Compression Profile"}
-                                  </span>
-                                  {doc.elaResult.diagnosticImageUrl && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setElaModalImage({
-                                          isOpen: true,
-                                          url: doc.elaResult!.diagnosticImageUrl!,
-                                          fileName: doc.fileName,
-                                          metrics: `Avg Error: ${doc.elaResult!.averageErrorLevel.toFixed(2)} • Peak: ${doc.elaResult!.peakError.toFixed(2)} • Discrepancy Ratio: ${(doc.elaResult!.highDiscrepancyRatio * 100).toFixed(1)}%`,
-                                        })
-                                      }
-                                      className="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 hover:bg-teal-100 transition-colors cursor-pointer"
-                                    >
-                                      Heatmap View 👁
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-
-                              {doc.elaResult.status === "COMPLETED" && (
-                                <div className="grid grid-cols-3 gap-1.5 text-[10px] bg-slate-50 dark:bg-slate-800/40 p-2 rounded text-slate-600 dark:text-slate-300">
-                                  <div>
-                                    <span className="text-slate-400 block">Average Error:</span>
-                                    {doc.elaResult.averageErrorLevel.toFixed(2)}
-                                  </div>
-                                  <div>
-                                    <span className="text-slate-400 block">Peak Error:</span>
-                                    {doc.elaResult.peakError.toFixed(2)}
-                                  </div>
-                                  <div>
-                                    <span className="text-slate-400 block">Discrepancy Ratio:</span>
-                                    {(doc.elaResult.highDiscrepancyRatio * 100).toFixed(1)}%
-                                  </div>
-                                </div>
-                              )}
-
-                              {doc.elaResult.findings && doc.elaResult.findings.length > 0 && (
-                                <div className="space-y-1">
-                                  {doc.elaResult.findings.map((f) => (
-                                    <p
-                                      key={f.id}
-                                      className={`text-[10px] rounded p-1.5 border ${
-                                        f.severity === "WARNING"
-                                          ? "bg-amber-50/60 text-amber-900 border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900/60"
-                                          : "bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800/40 dark:text-slate-400 dark:border-slate-800"
-                                      }`}
-                                    >
-                                      <span className="font-bold">{f.severity === "WARNING" ? "⚠ " : "ℹ "}{f.title}: </span>
-                                      {f.explanation}
-                                    </p>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Text-Layout Consistency Forensics Section */}
-                          {doc.layoutFindings && doc.layoutFindings.length > 0 && (
-                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 mt-2 space-y-1.5 font-mono text-[11px]">
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-[10px] px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                                  Text-Layout Forensics ({doc.layoutFindings.length})
-                                </span>
-                                <span className="text-[10px] text-slate-500">
-                                  {doc.layoutFindings.filter((lf) => lf.severity === "WARNING").length} warning(s)
-                                </span>
-                              </div>
-
-                              <div className="space-y-1">
-                                {doc.layoutFindings.map((lf) => (
-                                  <div
-                                    key={lf.id}
-                                    className={`p-1.5 rounded border text-[10px] ${
-                                      lf.severity === "WARNING"
-                                        ? "bg-amber-50/60 text-amber-900 border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900/60"
-                                        : "bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800/40 dark:text-slate-400 dark:border-slate-800"
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between font-bold">
-                                      <span>
-                                        {lf.severity === "WARNING" ? "⚠ " : "ℹ "}[{lf.anomalyType}] {lf.observedValue || ""}
-                                      </span>
-                                      <span className="text-[9px] text-slate-400 font-normal">Page {lf.pageNumber}</span>
-                                    </div>
-                                    <p className="mt-0.5 text-slate-600 dark:text-slate-300 font-normal">
-                                      {lf.explanation}
-                                    </p>
-                                    <p className="mt-0.5 text-[9px] text-slate-500 dark:text-slate-400 italic">
-                                      * Recommended action: {lf.recommendedAction}
-                                    </p>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Bank Seal and Signature Candidate Regions */}
-                          {doc.visualRegions && doc.visualRegions.length > 0 && (
-                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 mt-2 space-y-1.5 font-mono text-[11px]">
-                              <div className="flex items-center justify-between flex-wrap gap-1">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-[10px] px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                    Visual Seal & Signature Analysis ({doc.visualRegions.length})
-                                  </span>
-                                  <span className="text-slate-500 text-[10px]">
-                                    Engine: {doc.visualRegions[0]?.detectionMethod || "EXPERIMENTAL_HEURISTIC"}
-                                  </span>
-                                </div>
-                                <span className="text-[10px] text-slate-500">
-                                  {doc.visualRegions.filter((r) => r.detectionStatus === "CANDIDATE_DETECTED").length} candidate(s) detected
-                                </span>
-                              </div>
-
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                                {doc.visualRegions.map((vr) => (
-                                  <div
-                                    key={vr.id}
-                                    className={`p-2 rounded border text-[10px] space-y-1 ${
-                                      vr.detectionStatus === "CANDIDATE_DETECTED"
-                                        ? "bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700"
-                                        : "bg-slate-50/40 dark:bg-slate-900/40 border-dashed border-slate-200 dark:border-slate-800 text-slate-500"
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-bold text-slate-800 dark:text-slate-200">
-                                        {vr.candidateClass === "BANK_SEAL"
-                                          ? "🏦 Bank Seal / Stamp"
-                                          : vr.candidateClass === "BRANCH_MANAGER_SIGNATURE"
-                                          ? "✍ Branch Manager Signature"
-                                          : vr.candidateClass === "AUTHORIZED_SIGNATORY"
-                                          ? "✍ Authorized Signatory"
-                                          : vr.candidateClass === "JOINT_HOLDER_SIGNATURE"
-                                          ? "✍ Joint Holder Signature"
-                                          : "Candidate Visual Mark"}
-                                      </span>
-                                      <span
-                                        className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
-                                          vr.detectionStatus === "CANDIDATE_DETECTED"
-                                            ? "bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200"
-                                            : "bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
-                                        }`}
-                                      >
-                                        {vr.detectionStatus}
-                                      </span>
-                                    </div>
-
-                                    <div className="text-[9px] text-slate-500 space-y-0.5">
-                                      {vr.anchorText && (
-                                        <p>
-                                          Anchor: <span className="text-slate-700 dark:text-slate-300 font-semibold">{vr.anchorText}</span>
-                                        </p>
-                                      )}
-                                      {vr.inkCharacteristics && (
-                                        <p>
-                                          Ink Profile: <span className="text-slate-700 dark:text-slate-300">{vr.inkCharacteristics}</span>
-                                          {vr.confidenceScore && ` (Score: ${(vr.confidenceScore * 100).toFixed(0)}%)`}
-                                        </p>
-                                      )}
-                                      {vr.boundingBox && (
-                                        <p>
-                                          Region: [{vr.boundingBox.x0.toFixed(0)}, {vr.boundingBox.y0.toFixed(0)} to {vr.boundingBox.x1.toFixed(0)}, {vr.boundingBox.y1.toFixed(0)}]
-                                        </p>
-                                      )}
-                                    </div>
-
-                                    <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
-                                      <span className="text-[9px]">
-                                        {vr.isVerifiedByReviewer ? (
-                                          <span className="text-emerald-600 font-bold">✔ Officer Verified</span>
-                                        ) : (
-                                          <span className="text-slate-400 italic">Pending Scrutiny</span>
-                                        )}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={async () => {
-                                          const nextState = !vr.isVerifiedByReviewer;
-                                          try {
-                                            const res = await fetch(
-                                              `/api/fdr/${doc.fdrId}/documents/${doc.id}/visual-regions/${vr.id}`,
-                                              {
-                                                method: "PATCH",
-                                                headers: { "Content-Type": "application/json" },
-                                                body: JSON.stringify({
-                                                  isVerified: nextState,
-                                                  remarks: nextState ? "Verified physical seal/signature presence" : "Unverified",
-                                                }),
-                                              }
-                                            );
-                                            if (res.ok) {
-                                              setRecentUploads((prev) =>
-                                                prev.map((d) =>
-                                                  d.id === doc.id
-                                                    ? {
-                                                        ...d,
-                                                        visualRegions: (d.visualRegions || []).map((r) =>
-                                                          r.id === vr.id
-                                                            ? { ...r, isVerifiedByReviewer: nextState }
-                                                            : r
-                                                        ),
-                                                      }
-                                                    : d
-                                                )
-                                              );
-                                              showToast({
-                                                title: "Review Status Updated",
-                                                message: `${vr.candidateClass} marked as ${nextState ? "Verified" : "Unverified"}.`,
-                                                type: "success",
-                                              });
-                                            }
-                                          } catch {
-                                            // Fallback
-                                          }
-                                        }}
-                                        className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-teal-700 dark:text-teal-300 hover:bg-slate-50 cursor-pointer"
-                                      >
-                                        {vr.isVerifiedByReviewer ? "Revoke Verification" : "Mark Verified ✍"}
-                                      </button>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                        <a
-                          href={doc.fileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3 py-1.5 text-xs font-bold rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-teal-700 dark:text-teal-300 hover:bg-slate-50 transition-colors shrink-0"
-                        >
-                          Download from Vault ↗
-                        </a>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {data.instruments.map((inst) => (
-                  <div key={inst.id} className="py-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-slate-900 dark:text-slate-100 text-xs">
-                        {inst.fdrNumber} • {inst.institutionName}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setUploadModal((prev) => ({
-                              ...prev,
-                              isOpen: true,
-                              fdrId: inst.id,
-                              error: null,
-                            }))
-                          }
-                          className="text-[11px] font-bold text-teal-700 dark:text-teal-400 hover:underline"
-                        >
-                          + Attach File
-                        </button>
-                        {(() => {
-                          const matchingDoc = recentUploads.find((d) => d.fdrId === inst.id && d.extractedData);
-                          const conf = matchingDoc?.extractedData?.confidenceScore
-                            ? Math.round(matchingDoc.extractedData.confidenceScore * 100)
-                            : null;
-                          return (
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border border-teal-200">
-                              {conf !== null ? `Tesseract OCR: ${conf}%` : "OCR Ready"}
-                            </span>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-lg text-slate-600 dark:text-slate-300">
-                      <div>
-                        <span className="text-slate-400 block text-[10px]">Extracted Bank</span>
-                        {inst.bankName}
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block text-[10px]">Extracted IFSC</span>
-                        {inst.ifscCode}
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block text-[10px]">Extracted Sum</span>
-                        {formatCurrency(inst.amount)}
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block text-[10px]">Extracted Maturity</span>
-                        {formatDate(inst.maturityDate)}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+        {/* PAGE 3: DOCUMENT INTELLIGENCE / DISCREPANCY WORKBENCH */}
+        {(currentTab === "documents" || currentTab === "discrepancies") && (
+          <EvidenceDiscrepancyWorkbench
+            instruments={data.instruments}
+            initialFdrId={searchParams.get("fdrId") || data.instruments[0]?.id}
+            documents={recentUploads}
+            bankVerifications={[]}
+            currentRole="Regulatory Scrutiny Officer"
+            onOpenUploadModal={(fdrId) =>
+              setUploadModal((prev) => ({
+                ...prev,
+                isOpen: true,
+                fdrId,
+                error: null,
+              }))
+            }
+            showToast={showToast}
+            onSelectInstrument={(fdrId) =>
+              router.push(`/fdr?tab=${currentTab === "documents" ? "documents" : "discrepancies"}&fdrId=${fdrId}`)
+            }
+          />
         )}
 
         {/* TAB 9: REPORTS */}
         {currentTab === "reports" && (
           <div className="space-y-6">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xs space-y-4">
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Statutory Regulatory Reports & Export Engine
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-xs space-y-4">
+              <h2 className="text-base font-bold text-[#111827]">
+                Statutory Regulatory Reports &amp; Export Engine
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#6B7280] mt-0.5">
                 Generate signed PDF compliance statements for AICTE Regional Directorate and Ministry audit boards
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] space-y-3">
+                  <h3 className="font-bold text-sm text-[#111827]">
                     Comprehensive FDR Portfolio Digest
                   </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                  <p className="text-xs text-[#6B7280]">
                     Complete breakdown of all {data.overview.activeInstrumentCount} registered certificates,
                     principal sums, interest rates, and lien statuses.
                   </p>
@@ -2260,17 +1715,17 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                         type: "success",
                       });
                     }}
-                    className="px-3 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white"
+                    className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white shadow-xs transition-colors cursor-pointer"
                   >
                     Download Digest (PDF)
                   </button>
                 </div>
 
-                <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
-                  <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] space-y-3">
+                  <h3 className="font-bold text-sm text-[#111827]">
                     Statutory Maturity Escalation Brief
                   </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                  <p className="text-xs text-[#6B7280]">
                     Action report for certificates expiring within 30, 60, and 90 days requiring formal renewal notices.
                   </p>
                   <button
@@ -2282,7 +1737,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                         type: "info",
                       });
                     }}
-                    className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                    className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-[#111827] shadow-xs transition-colors cursor-pointer"
                   >
                     Export Schedule (CSV)
                   </button>
@@ -2306,14 +1761,14 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
       {/* Renewal Submission Dialog */}
       {renewalModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+          <div className="bg-white border border-[#E5E7EB] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-[#111827]">
+            <h3 className="text-base font-bold text-[#111827]">
               Submit FDR Renewal Petition
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#6B7280]">
               Certificate:{" "}
-              <strong className="text-slate-700 dark:text-slate-300 font-mono">
+              <strong className="text-[#111827] font-mono">
                 {renewalModal.instrument?.fdrNumber}
               </strong>{" "}
               ({renewalModal.instrument?.institutionName})
@@ -2321,7 +1776,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="font-semibold text-[#374151] block mb-1">
                   Requested Extension Tenure
                 </label>
                 <select
@@ -2332,7 +1787,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                       tenureMonths: Number(e.target.value),
                     }))
                   }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] font-mono focus:border-[#3758F9] focus:bg-white focus:outline-none"
                 >
                   <option value={12}>12 Months (1 Year)</option>
                   <option value={36}>36 Months (3 Years)</option>
@@ -2342,8 +1797,8 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                  Officer Remarks & Bank Confirmation Note
+                <label className="font-semibold text-[#374151] block mb-1">
+                  Officer Remarks &amp; Bank Confirmation Note
                 </label>
                 <textarea
                   rows={3}
@@ -2352,18 +1807,18 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                     setRenewalModal((prev) => ({ ...prev, remarks: e.target.value }))
                   }
                   placeholder="e.g. Branch confirmation received for reinvestment at revised interest rate..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] placeholder:text-[#9CA3AF] focus:border-[#3758F9] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
               <button
                 type="button"
                 onClick={() =>
                   setRenewalModal({ isOpen: false, instrument: null, tenureMonths: 60, remarks: "" })
                 }
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827] cursor-pointer"
               >
                 Cancel
               </button>
@@ -2371,7 +1826,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 type="button"
                 disabled={isPending}
                 onClick={handleRenewalSubmit}
-                className="px-4 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white"
+                className="px-4 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
               >
                 {isPending ? "Submitting..." : "Submit Renewal"}
               </button>
@@ -2382,21 +1837,21 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
       {/* Secure Document Ingestion Upload Dialog */}
       {uploadModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+          <div className="bg-white border border-[#E5E7EB] rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-[#111827]">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                <h3 className="text-base font-bold text-[#111827]">
                   Ingest Document into Private Storage Vault
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#6B7280] mt-0.5">
                   SIH26265 Secure Intake • Multi-tier binary signature and SHA-256 validation
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setUploadModal((prev) => ({ ...prev, isOpen: false, error: null }))}
-                className="text-slate-400 hover:text-slate-600 text-sm font-bold"
+                className="text-[#6B7280] hover:text-[#111827] text-sm font-bold p-1 cursor-pointer"
               >
                 ✕
               </button>
@@ -2404,20 +1859,20 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
             <form onSubmit={handleUploadSubmit} className="space-y-4 text-xs">
               {uploadModal.error && (
-                <div className="p-3 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300">
+                <div className="p-3 rounded-lg border border-rose-200 bg-rose-50 text-rose-800">
                   <p className="font-bold">Ingestion Error</p>
                   <p className="text-[11px] mt-0.5">{uploadModal.error}</p>
                 </div>
               )}
 
               <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="font-semibold text-[#374151] block mb-1">
                   Target Fixed Deposit Instrument
                 </label>
                 <select
                   value={uploadModal.fdrId}
                   onChange={(e) => setUploadModal((prev) => ({ ...prev, fdrId: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] font-mono focus:border-[#3758F9] focus:bg-white focus:outline-none"
                 >
                   {data.instruments.map((inst) => (
                     <option key={inst.id} value={inst.id}>
@@ -2428,7 +1883,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="font-semibold text-[#374151] block mb-1">
                   Document Classification Type
                 </label>
                 <select
@@ -2439,7 +1894,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                       documentType: e.target.value as FdrDocumentType,
                     }))
                   }
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] font-mono focus:border-[#3758F9] focus:bg-white focus:outline-none"
                 >
                   <option value="FDR_CERTIFICATE_SCAN">FDR Certificate Scan (Primary Deposit Proof)</option>
                   <option value="BANK_CONFIRMATION_LETTER">Bank Confirmation Letter (Manager Endorsement)</option>
@@ -2451,7 +1906,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                <label className="font-semibold text-[#374151] block mb-1">
                   Attach Document File (PDF, JPEG, or PNG up to 15 MB)
                 </label>
                 <input
@@ -2469,26 +1924,26 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                       setUploadModal((prev) => ({ ...prev, file: selected, error: null }));
                     }
                   }}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 text-slate-800 dark:text-slate-200 file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100 cursor-pointer"
+                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#374151] file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#3758F9] hover:file:bg-blue-100 cursor-pointer"
                 />
-                <p className="text-[10px] text-slate-500 mt-1">
+                <p className="text-[10px] text-[#6B7280] mt-1">
                   Files are validated via binary signature magic-bytes and stored outside the public root.
                 </p>
               </div>
 
               {uploadModal.isUploading && (
-                <div className="p-3 rounded-xl bg-teal-950/40 border border-teal-500/30 text-xs space-y-1.5 animate-pulse">
+                <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-xs space-y-1.5 animate-pulse">
                   <div className="flex items-center gap-2">
-                    <span className="w-3.5 h-3.5 rounded-full border-2 border-teal-400 border-t-transparent animate-spin"></span>
-                    <span className="font-bold text-teal-300">Executing Parallel Forensic AI Pipeline...</span>
+                    <span className="w-3.5 h-3.5 rounded-full border-2 border-[#3758F9] border-t-transparent animate-spin"></span>
+                    <span className="font-bold text-[#3758F9]">Executing Parallel Forensic AI Pipeline...</span>
                   </div>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                  <p className="text-[11px] text-blue-900 leading-relaxed">
                     Running concurrent OCR text extraction, ELA compression forensics, QR cross-validation, and ML triage classification.
                   </p>
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
                 <button
                   type="button"
                   onClick={() =>
@@ -2499,22 +1954,22 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                       error: null,
                     }))
                   }
-                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={uploadModal.isUploading || !uploadModal.file}
-                  className="px-4 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white disabled:opacity-50 transition-colors flex items-center gap-1.5"
+                  className="px-4 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   {uploadModal.isUploading ? (
                     <>
                       <span className="w-3 h-3 rounded-full border-2 border-white border-t-transparent animate-spin"></span>
-                      <span>Analyzing & Storing...</span>
+                      <span>Analyzing &amp; Storing...</span>
                     </>
                   ) : (
-                    "Upload & Secure Document"
+                    "Upload &amp; Secure Document"
                   )}
                 </button>
               </div>
@@ -2525,25 +1980,25 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
       {/* Bank Verification Sandbox Gateway Modal */}
       {bankVerifyModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-2xl w-full border border-[#E5E7EB] shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto text-[#111827]">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <h3 className="text-sm font-bold text-[#111827] flex items-center gap-2">
                   <span>🏦</span>
                   <span>External Bank Verification Gateway</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold">
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-50 text-[#3758F9] font-bold border border-blue-200">
                     Sandbox Simulation
                   </span>
                 </h3>
-                <p className="text-xs text-slate-500 font-mono">
+                <p className="text-xs text-[#6B7280] font-mono mt-0.5">
                   Independent core banking ledger validation via typed provider boundary
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setBankVerifyModal((prev) => ({ ...prev, isOpen: false }))}
-                className="text-slate-400 hover:text-slate-600 text-lg font-bold px-2 py-1 cursor-pointer"
+                className="text-[#6B7280] hover:text-[#111827] text-lg font-bold px-2 py-1 cursor-pointer"
               >
                 ✕
               </button>
@@ -2552,7 +2007,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
             <form onSubmit={handleBankVerificationSubmit} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block font-bold text-[#374151] mb-1">
                     Select FDR Instrument:
                   </label>
                   <select
@@ -2564,7 +2019,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                         latestResult: null,
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-medium"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] font-medium focus:border-[#3758F9] focus:bg-white focus:outline-none"
                   >
                     {data.instruments.map((i) => (
                       <option key={i.id} value={i.id}>
@@ -2575,7 +2030,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block font-bold text-[#374151] mb-1">
                     Gateway Provider:
                   </label>
                   <select
@@ -2587,7 +2042,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                         latestResult: null,
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-medium"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] font-medium focus:border-[#3758F9] focus:bg-white focus:outline-none"
                   >
                     <option value="SANDBOX_SIMULATED">
                       Sandbox Gateway (Deterministic Fixture Simulation)
@@ -2601,7 +2056,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
               {bankVerifyModal.preferMode === "SANDBOX_SIMULATED" && (
                 <div>
-                  <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block font-bold text-[#374151] mb-1">
                     Demonstration Simulation Scenario:
                   </label>
                   <select
@@ -2612,7 +2067,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                         scenario: e.target.value as any,
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-medium"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] font-medium focus:border-[#3758F9] focus:bg-white focus:outline-none"
                   >
                     <option value="MATCH">
                       MATCH — Core Ledger Confirms Deposit &amp; Active Lien
@@ -2636,14 +2091,14 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 </div>
               )}
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-                <span className="text-[10px] text-slate-400 font-mono">
+              <div className="flex items-center justify-between pt-2 border-t border-[#E5E7EB]">
+                <span className="text-[10px] text-[#6B7280] font-mono">
                   Authorized Role: Scrutiny Officer (Simulated Inquiries Recorded in Audit Log)
                 </span>
                 <button
                   type="submit"
                   disabled={bankVerifyModal.isSubmitting}
-                  className="px-4 py-2 text-xs font-bold rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white disabled:opacity-50 transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white disabled:opacity-50 transition-colors cursor-pointer shadow-xs"
                 >
                   {bankVerifyModal.isSubmitting ? "Querying Gateway..." : "Inquire Bank Gateway →"}
                 </button>
@@ -2652,58 +2107,58 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
             {/* Verification Result Display */}
             {bankVerifyModal.latestResult && (
-              <div className="mt-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-2">
+              <div className="mt-4 p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] space-y-3">
+                <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-700 dark:text-slate-300">
+                    <span className="font-bold text-[#374151]">
                       Outcome:
                     </span>
                     <span
-                      className={`font-mono text-xs font-bold px-2.5 py-0.5 rounded ${
+                      className={`font-mono text-xs font-bold px-2.5 py-0.5 rounded-full ${
                         bankVerifyModal.latestResult.outcome === "SANDBOX_MATCH"
                           ? "bg-emerald-600 text-white"
                           : bankVerifyModal.latestResult.outcome === "NOT_CONFIGURED"
-                          ? "bg-purple-600 text-white"
+                          ? "bg-[#3758F9] text-white"
                           : "bg-rose-600 text-white"
                       }`}
                     >
                       {bankVerifyModal.latestResult.outcome}
                     </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold">
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white border border-[#E5E7EB] text-[#4B5563] font-bold">
                       MODE: {bankVerifyModal.latestResult.verificationMode}
                     </span>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-400">
+                  <span className="text-[10px] font-mono text-[#6B7280]">
                     {bankVerifyModal.latestResult.correlationId}
                   </span>
                 </div>
 
                 {bankVerifyModal.latestResult.comparisons.length > 0 && (
                   <div className="space-y-1.5">
-                    <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 block">
+                    <span className="text-[11px] font-bold text-[#374151] block">
                       Field Comparison Ledger:
                     </span>
-                    <div className="divide-y divide-slate-200 dark:divide-slate-700 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden text-xs">
+                    <div className="divide-y divide-[#F3F4F6] rounded-xl border border-[#E5E7EB] bg-white overflow-hidden text-xs">
                       {bankVerifyModal.latestResult.comparisons.map((c, idx) => (
                         <div key={idx} className="p-2.5 flex items-center justify-between gap-2">
                           <div>
-                            <span className="font-mono font-bold uppercase text-[10px] text-slate-400 block">
+                            <span className="font-mono font-bold uppercase text-[10px] text-[#6B7280] block">
                               {c.field}
                             </span>
-                            <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            <span className="font-semibold text-[#111827]">
                               Submitted: {c.submittedValue}
                             </span>
                             {c.providerValue && (
-                              <span className="text-slate-500 block text-[11px]">
+                              <span className="text-[#6B7280] block text-[11px]">
                                 Verified: {c.providerValue}
                               </span>
                             )}
                           </div>
                           <span
-                            className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded ${
+                            className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-full ${
                               c.isMatch
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                                : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : "bg-rose-50 text-rose-700 border border-rose-200"
                             }`}
                           >
                             {c.isMatch ? "MATCH" : "MISMATCH"}
@@ -2716,7 +2171,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
                 {/* Error/Inconclusive Note */}
                 {(bankVerifyModal.latestResult.error || bankVerifyModal.latestResult.inconclusiveReason) && (
-                  <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 text-rose-900 dark:text-rose-200 text-xs space-y-0.5">
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-0.5">
                     <p className="font-bold">Provider Notice:</p>
                     <p className="text-[11px]">
                       {bankVerifyModal.latestResult.error?.message || bankVerifyModal.latestResult.inconclusiveReason}
@@ -2725,7 +2180,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 )}
 
                 {/* Mandatory Sandbox Disclaimer Banner */}
-                <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-blue-900 dark:text-blue-200 text-[11px] leading-relaxed">
+                <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 text-blue-900 text-[11px] leading-relaxed">
                   <span className="font-bold block">Statutory Non-Authentication Disclaimer:</span>
                   <p className="mt-0.5">{bankVerifyModal.latestResult.disclaimer}</p>
                 </div>
@@ -2734,22 +2189,23 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           </div>
         </div>
       )}
+
       {/* ASSIGN REVIEWER MODAL (PHASE 5.A) */}
       {assignReviewerModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+          <div className="bg-white border border-[#E5E7EB] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150 text-[#111827]">
+            <div className="border-b border-[#E5E7EB] pb-3">
+              <h3 className="text-base font-bold text-[#111827]">
                 Assign Regulatory Scrutiny Officer
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#6B7280] mt-0.5">
                 Assign responsible scrutiny officer for maturity follow-up and forensic review.
               </p>
             </div>
 
             <form onSubmit={handleAssignReviewerSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label className="block text-xs font-bold text-[#374151] mb-1">
                   Assign Officer:
                 </label>
                 <select
@@ -2769,7 +2225,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                       officerRole: selected.role,
                     }));
                   }}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-teal-600"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] focus:border-[#3758F9] focus:bg-white focus:outline-none"
                 >
                   <option value="usr-officer-01">Dr. R. Ramanathan (Regulatory Scrutiny Officer)</option>
                   <option value="usr-officer-02">S. Kulkarni (Finance Committee Member)</option>
@@ -2777,18 +2233,18 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 </select>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E7EB]">
                 <button
                   type="button"
                   onClick={() => setAssignReviewerModal((prev) => ({ ...prev, isOpen: false }))}
-                  className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={assignReviewerModal.isSubmitting}
-                  className="px-4 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white cursor-pointer disabled:opacity-50"
+                  className="px-4 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white cursor-pointer disabled:opacity-50 transition-colors shadow-xs"
                 >
                   {assignReviewerModal.isSubmitting ? "Assigning..." : "Confirm Assignment"}
                 </button>

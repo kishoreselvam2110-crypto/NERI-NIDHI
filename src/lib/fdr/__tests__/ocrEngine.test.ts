@@ -13,11 +13,14 @@ import {
   persistDocumentExtraction,
   recordFieldCorrection,
   extractCandidateFieldsFromText,
+  findFieldBoundingBox,
   getInMemoryExtraction,
   clearInMemoryExtractions,
   REGULATORY_OCR_DISCLAIMER,
   OCR_ENGINE_NAME,
 } from "../ocrEngine.ts";
+import { analyzeTextLayoutConsistency } from "../elaAndLayoutAnalyzer.ts";
+import { detectSealAndSignatureRegions } from "../sealAndSignatureDetector.ts";
 
 describe("FDR OCR Engine - Candidate Field Regex & Heuristic Parsing", () => {
   it("should parse standard Indian banking fields from synthetic text [SYNTHETIC_FIXTURE]", () => {
@@ -189,5 +192,215 @@ describe("FDR OCR Reviewer Corrections & Audit Trail", () => {
 
   it("should include regulatory disclaimer that OCR confidence is not proof of bank authenticity", () => {
     assert.match(REGULATORY_OCR_DISCLAIMER, /must NEVER be interpreted as evidence of document authenticity/i);
+  });
+});
+
+describe("FDR OCR Geometry & Bounding Box Mapping (Phase 2)", () => {
+  const sampleOcrWords = [
+    { text: "STATE", confidence: 99, bbox: { x0: 50, y0: 40, x1: 95, y1: 55 }, page: 1 },
+    { text: "BANK", confidence: 98, bbox: { x0: 100, y0: 40, x1: 140, y1: 55 }, page: 1 },
+    { text: "OF", confidence: 99, bbox: { x0: 145, y0: 40, x1: 165, y1: 55 }, page: 1 },
+    { text: "INDIA", confidence: 99, bbox: { x0: 170, y0: 40, x1: 215, y1: 55 }, page: 1 },
+    { text: "FIXED", confidence: 96, bbox: { x0: 50, y0: 70, x1: 95, y1: 85 }, page: 1 },
+    { text: "DEPOSIT", confidence: 97, bbox: { x0: 100, y0: 70, x1: 160, y1: 85 }, page: 1 },
+    { text: "RECEIPT", confidence: 96, bbox: { x0: 165, y0: 70, x1: 225, y1: 85 }, page: 1 },
+    { text: "FDR", confidence: 97, bbox: { x0: 50, y0: 100, x1: 80, y1: 115 }, page: 1 },
+    { text: "No:", confidence: 95, bbox: { x0: 85, y0: 100, x1: 105, y1: 115 }, page: 1 },
+    { text: "FDR-2026-SBI-88210", confidence: 96, bbox: { x0: 110, y0: 100, x1: 260, y1: 115 }, page: 1 },
+    { text: "Name", confidence: 96, bbox: { x0: 50, y0: 130, x1: 85, y1: 145 }, page: 1 },
+    { text: "of", confidence: 98, bbox: { x0: 90, y0: 130, x1: 105, y1: 145 }, page: 1 },
+    { text: "Institution:", confidence: 96, bbox: { x0: 110, y0: 130, x1: 180, y1: 145 }, page: 1 },
+    { text: "Apex", confidence: 97, bbox: { x0: 185, y0: 130, x1: 220, y1: 145 }, page: 1 },
+    { text: "Institute", confidence: 97, bbox: { x0: 225, y0: 130, x1: 280, y1: 145 }, page: 1 },
+    { text: "of", confidence: 98, bbox: { x0: 285, y0: 130, x1: 300, y1: 145 }, page: 1 },
+    { text: "Technology", confidence: 97, bbox: { x0: 305, y0: 130, x1: 380, y1: 145 }, page: 1 },
+    { text: "Deposit", confidence: 96, bbox: { x0: 50, y0: 160, x1: 100, y1: 175 }, page: 1 },
+    { text: "Amount:", confidence: 96, bbox: { x0: 105, y0: 160, x1: 160, y1: 175 }, page: 1 },
+    { text: "Rs.", confidence: 95, bbox: { x0: 165, y0: 160, x1: 185, y1: 175 }, page: 1 },
+    { text: "25,00,000.00", confidence: 95, bbox: { x0: 190, y0: 160, x1: 275, y1: 175 }, page: 1 },
+    { text: "Date", confidence: 97, bbox: { x0: 50, y0: 190, x1: 80, y1: 205 }, page: 1 },
+    { text: "of", confidence: 98, bbox: { x0: 85, y0: 190, x1: 100, y1: 205 }, page: 1 },
+    { text: "Issue:", confidence: 97, bbox: { x0: 105, y0: 190, x1: 145, y1: 205 }, page: 1 },
+    { text: "15/01/2026", confidence: 96, bbox: { x0: 150, y0: 190, x1: 220, y1: 205 }, page: 1 },
+    { text: "Maturity", confidence: 97, bbox: { x0: 50, y0: 220, x1: 105, y1: 235 }, page: 1 },
+    { text: "Date:", confidence: 97, bbox: { x0: 110, y0: 220, x1: 145, y1: 235 }, page: 1 },
+    { text: "15/01/2031", confidence: 96, bbox: { x0: 150, y0: 220, x1: 220, y1: 235 }, page: 1 },
+    { text: "IFSC", confidence: 98, bbox: { x0: 50, y0: 250, x1: 80, y1: 265 }, page: 1 },
+    { text: "Code:", confidence: 97, bbox: { x0: 85, y0: 250, x1: 120, y1: 265 }, page: 1 },
+    { text: "SBIN0004132", confidence: 98, bbox: { x0: 125, y0: 250, x1: 215, y1: 265 }, page: 1 },
+    { text: "Branch", confidence: 98, bbox: { x0: 50, y0: 320, x1: 95, y1: 335 }, page: 1 },
+    { text: "Manager", confidence: 97, bbox: { x0: 100, y0: 320, x1: 150, y1: 335 }, page: 1 },
+    { text: "Official", confidence: 98, bbox: { x0: 250, y0: 320, x1: 290, y1: 335 }, page: 1 },
+    { text: "Seal", confidence: 98, bbox: { x0: 295, y0: 320, x1: 325, y1: 335 }, page: 1 },
+  ];
+
+  it("should extract candidate fields and populate exact bounding boxes on matched tokens", () => {
+    const text = `
+      STATE BANK OF INDIA
+      FIXED DEPOSIT RECEIPT
+      FDR No: FDR-2026-SBI-88210
+      Name of Institution: Apex Institute of Technology
+      Deposit Amount: Rs. 25,00,000.00
+      Date of Issue: 15/01/2026
+      Maturity Date: 15/01/2031
+      IFSC Code: SBIN0004132
+      Branch Manager
+      Official Seal
+    `;
+
+    const candidates = extractCandidateFieldsFromText(text, 96, 1, sampleOcrWords);
+
+    // 1. Single word field: FDR Number
+    assert.strictEqual(candidates.fdrNumber.value, "FDR-2026-SBI-88210");
+    assert.deepStrictEqual(candidates.fdrNumber.boundingBox, {
+      x0: 110,
+      y0: 100,
+      x1: 260,
+      y1: 115,
+    });
+
+    // 2. Single word field: IFSC
+    assert.strictEqual(candidates.ifsc.value, "SBIN0004132");
+    assert.deepStrictEqual(candidates.ifsc.boundingBox, {
+      x0: 125,
+      y0: 250,
+      x1: 215,
+      y1: 265,
+    });
+
+    // 3. Amount field
+    assert.strictEqual(candidates.amount.value, 2500000);
+    assert.deepStrictEqual(candidates.amount.boundingBox, {
+      x0: 190,
+      y0: 160,
+      x1: 275,
+      y1: 175,
+    });
+
+    // 4. Dates
+    assert.strictEqual(candidates.issueDate.value, "2026-01-15");
+    assert.deepStrictEqual(candidates.issueDate.boundingBox, {
+      x0: 150,
+      y0: 190,
+      x1: 220,
+      y1: 205,
+    });
+    assert.strictEqual(candidates.maturityDate.value, "2031-01-15");
+    assert.deepStrictEqual(candidates.maturityDate.boundingBox, {
+      x0: 150,
+      y0: 220,
+      x1: 220,
+      y1: 235,
+    });
+
+    // 5. Multi-word field: Bank Name ("STATE BANK OF INDIA" spanning across 4 tokens)
+    assert.strictEqual(candidates.bankName.value, "State Bank of India");
+    assert.deepStrictEqual(candidates.bankName.boundingBox, {
+      x0: 50,  // min(50, 100, 145, 170)
+      y0: 40,  // min(40, 40, 40, 40)
+      x1: 215, // max(95, 140, 165, 215)
+      y1: 55,  // max(55, 55, 55, 55)
+    });
+
+    // 6. Multi-word field: Institution Name ("Apex Institute of Technology" spanning 4 tokens)
+    assert.strictEqual(candidates.institutionName.value, "Apex Institute of Technology");
+    assert.deepStrictEqual(candidates.institutionName.boundingBox, {
+      x0: 185, // min(185, 225, 285, 305)
+      y0: 130, // min(130, 130, 130, 130)
+      x1: 380, // max(220, 280, 300, 380)
+      y1: 145, // max(145, 145, 145, 145)
+    });
+  });
+
+  it("should compute enclosing bounding box for multi-word fields correctly", () => {
+    const multiTokens = [
+      { text: "PUNJAB", confidence: 97, bbox: { x0: 30, y0: 50, x1: 90, y1: 70 } },
+      { text: "NATIONAL", confidence: 98, bbox: { x0: 95, y0: 52, x1: 170, y1: 72 } },
+      { text: "BANK", confidence: 97, bbox: { x0: 175, y0: 50, x1: 220, y1: 70 } },
+    ];
+
+    const box = findFieldBoundingBox({
+      field: "bankName",
+      targetValue: "Punjab National Bank",
+      words: multiTokens,
+    });
+
+    assert.deepStrictEqual(box, {
+      x0: 30,
+      y0: 50,
+      x1: 220,
+      y1: 72,
+    });
+  });
+
+  it("should leave boundingBox undefined when field cannot be matched to OCR tokens without inventing coordinates", () => {
+    const sparseTokens = [
+      { text: "CANARA", confidence: 97, bbox: { x0: 20, y0: 40, x1: 80, y1: 55 } },
+      { text: "BANK", confidence: 97, bbox: { x0: 85, y0: 40, x1: 130, y1: 55 } },
+    ];
+
+    const unfindable = findFieldBoundingBox({
+      field: "fdrNumber",
+      targetValue: "FDR-UNKNOWN-99999",
+      words: sparseTokens,
+    });
+
+    assert.strictEqual(unfindable, undefined, "Must strictly not invent false coordinates");
+  });
+
+  it("should handle empty or missing words array gracefully without crashing", () => {
+    const text = "STATE BANK OF INDIA\nFDR No: FDR-2026-SBI-88210";
+    const candidates = extractCandidateFieldsFromText(text, 90, 1, []);
+
+    assert.strictEqual(candidates.fdrNumber.value, "FDR-2026-SBI-88210");
+    assert.strictEqual(candidates.fdrNumber.boundingBox, undefined);
+    assert.strictEqual(candidates.bankName.value, "State Bank of India");
+    assert.strictEqual(candidates.bankName.boundingBox, undefined);
+  });
+
+  it("should pass full OCR word tokens to downstream layout and seal/signature analyzers", async () => {
+    // 1. Verify that full OCR words reach layout analysis and produce line clusters
+    const layoutFindings = await analyzeTextLayoutConsistency(
+      "doc-test-geometry-flow",
+      sampleOcrWords,
+      "image/jpeg"
+    );
+    assert.ok(Array.isArray(layoutFindings), "Layout analysis should execute and return an array");
+
+    // 2. Verify that full OCR words reach seal and signature detection and locate anchors
+    const emptyImageBuf = Buffer.alloc(300 * 200 * 4);
+    const visualFindings = await detectSealAndSignatureRegions(
+      "doc-test-anchor-flow",
+      emptyImageBuf,
+      "image/jpeg",
+      sampleOcrWords
+    );
+
+    // Anchor rules look for "branch manager" and "official seal" in word tokens
+    const branchManagerCandidate = visualFindings.find(
+      (v) => v.candidateClass === "BRANCH_MANAGER_SIGNATURE"
+    );
+    assert.ok(
+      branchManagerCandidate,
+      "Should identify Branch Manager anchor from full OCR word tokens"
+    );
+
+    const bankSealCandidate = visualFindings.find(
+      (v) => v.candidateClass === "BANK_SEAL"
+    );
+    assert.ok(
+      bankSealCandidate,
+      "Should identify Bank Seal anchor from full OCR word tokens"
+    );
+  });
+
+  it("should attach words array with bounding boxes to DocumentOcrExtractionResultDto", async () => {
+    const pdfDoc = await PDFDocument.create();
+    const page = pdfDoc.addPage([600, 400]);
+    page.drawText("STATE BANK OF INDIA\nFDR No: SBI-99999\nAmount: Rs. 50,000", { x: 50, y: 300, size: 12 });
+    const pdfBytes = await pdfDoc.save();
+    const buffer = Buffer.from(pdfBytes);
+    const result = await processDocumentOcr("doc-test-words-prop", buffer, "application/pdf");
+    assert.ok(Array.isArray(result.words), "DocumentOcrExtractionResultDto must include words array property");
   });
 });

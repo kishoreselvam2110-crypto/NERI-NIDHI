@@ -61,26 +61,26 @@ export function InstrumentQuickDetailDrawer({
       role="dialog"
       aria-modal="true"
       aria-label={`Instrument Quick Detail: ${instrument.fdrNumber}`}
-      className="fixed inset-0 z-50 overflow-hidden"
+      className="fixed inset-0 z-50 overflow-hidden select-none"
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-slate-950/40 backdrop-blur-2xs transition-opacity animate-in fade-in duration-200 motion-reduce:animate-none"
+        className="absolute inset-0 bg-black/40 backdrop-blur-xs transition-opacity animate-in fade-in duration-200"
         onClick={onClose}
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10 pointer-events-none">
-        <div className="w-screen max-w-md pointer-events-auto bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200 motion-reduce:animate-none">
+        <div className="w-screen max-w-md pointer-events-auto bg-white border-l border-[#E5E7EB] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
           {/* Header */}
-          <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between bg-slate-50/60 dark:bg-slate-800/40">
+          <div className="p-5 border-b border-[#E5E7EB] flex items-start justify-between bg-[#F8FAFC]">
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-mono font-black text-base text-slate-900 dark:text-slate-100">
+                <span className="font-mono font-black text-base text-[#111827]">
                   {instrument.fdrNumber}
                 </span>
                 <StatusBadge status={instrument.verificationState} size="sm" />
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 font-medium">
+              <p className="text-xs text-[#6B7280] mt-1 font-medium truncate max-w-[280px]">
                 {instrument.institutionName}
               </p>
             </div>
@@ -88,37 +88,37 @@ export function InstrumentQuickDetailDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close drawer"
-              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xl leading-none p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="text-[#6B7280] hover:text-[#111827] text-xl leading-none p-1.5 rounded-lg hover:bg-[#E5E7EB] transition-colors cursor-pointer"
             >
               ×
             </button>
           </div>
 
           {/* Drawer Body */}
-          <div className="p-5 overflow-y-auto space-y-5 flex-1 text-xs">
+          <div className="p-5 overflow-y-auto space-y-4 flex-1 text-xs">
             {/* Financial Telemetry Card */}
-            <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 space-y-3">
-              <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider block">
-                Pledged Principal & Yield
+            <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-3 shadow-xs">
+              <span className="text-[10px] font-mono font-bold text-[#6B7280] uppercase tracking-wider block">
+                Pledged Principal &amp; Yield
               </span>
               <div className="flex items-baseline justify-between">
-                <span className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                <span className="text-2xl font-black font-mono tabular-nums text-[#3758F9]">
                   {formatCurrency(instrument.amount)}
                 </span>
-                <span className="text-xs font-mono font-bold text-teal-700 dark:text-teal-400">
+                <span className="text-xs font-mono font-bold text-emerald-700">
                   @{instrument.interestRate}% p.a.
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 text-[11px]">
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E5E7EB] text-[11px] font-mono">
                 <div>
-                  <span className="text-slate-500 block">Established Date</span>
-                  <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
+                  <span className="text-[#6B7280] block text-[10px] font-bold">ESTABLISHED DATE</span>
+                  <span className="font-semibold text-[#111827]">
                     {formatDate(instrument.issueDate)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">Mandated Maturity</span>
-                  <span className="font-mono font-medium text-slate-800 dark:text-slate-200">
+                  <span className="text-[#6B7280] block text-[10px] font-bold">MANDATED MATURITY</span>
+                  <span className="font-semibold text-[#111827]">
                     {formatDate(instrument.maturityDate)}
                   </span>
                 </div>
@@ -127,38 +127,38 @@ export function InstrumentQuickDetailDrawer({
 
             {/* Issuing Bank & Joint Custody */}
             <div className="space-y-2">
-              <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider block">
-                Issuing Bank & Joint Custody
+              <span className="text-[10px] font-mono font-bold text-[#6B7280] uppercase tracking-wider block">
+                Issuing Bank &amp; Joint Custody
               </span>
-              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] space-y-2 font-mono shadow-xs">
                 <div className="flex items-start justify-between">
                   <div>
-                    <p className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                    <p className="font-bold text-[#111827] text-xs font-sans">
                       {instrument.bankName}
                     </p>
-                    <p className="text-[11px] text-slate-500 font-mono">
+                    <p className="text-[11px] text-[#6B7280]">
                       IFSC: {instrument.ifscCode} • {instrument.branchName}
                     </p>
                   </div>
                   <span
-                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                    className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
                       instrument.isLienMarked
-                        ? "bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-950 dark:text-teal-300"
-                        : "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950 dark:text-amber-300"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-amber-50 text-amber-700 border border-amber-200"
                     }`}
                   >
                     {instrument.isLienMarked ? "Lien Marked ✓" : "Lien Pending ✗"}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  <strong>Joint Holder:</strong> {instrument.jointHolderName || "Regional Officer (AICTE / State Board)"}
+                <p className="text-[11px] text-[#374151]">
+                  <strong>Joint Holder:</strong> {instrument.jointHolderName || "Member Secretary, AICTE"}
                 </p>
 
                 {!instrument.isLienMarked && onConfirmLien && (
                   <button
                     type="button"
                     onClick={() => onConfirmLien(instrument)}
-                    className="w-full mt-1 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 dark:bg-teal-950 dark:hover:bg-teal-900 text-teal-800 dark:text-teal-300 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full mt-1 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     <span>✓ Mark Bank Lien Confirmed</span>
                   </button>
@@ -168,33 +168,33 @@ export function InstrumentQuickDetailDrawer({
 
             {/* Maturity Horizon Status */}
             <div className="space-y-2">
-              <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider block">
-                Maturity Horizon & Renewal Status
+              <span className="text-[10px] font-mono font-bold text-[#6B7280] uppercase tracking-wider block">
+                Maturity Horizon &amp; Renewal Status
               </span>
               <div
-                className={`p-3.5 rounded-xl border ${
+                className={`p-3.5 rounded-xl border font-mono shadow-xs ${
                   isExpired
-                    ? "bg-rose-50/60 border-rose-200 dark:bg-rose-950/20 dark:border-rose-900"
+                    ? "bg-rose-50/70 border-rose-200 text-rose-900"
                     : isCritical
-                    ? "bg-amber-50/60 border-amber-200 dark:bg-amber-950/20 dark:border-amber-900"
+                    ? "bg-amber-50/70 border-amber-200 text-amber-900"
                     : isWarning
-                    ? "bg-amber-50/30 border-amber-200 dark:bg-amber-950/10 dark:border-amber-900"
-                    : "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-800"
+                    ? "bg-yellow-50/70 border-yellow-200 text-yellow-900"
+                    : "bg-[#F8FAFC] border-[#E5E7EB] text-[#374151]"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-900 dark:text-slate-100">
+                  <span className="font-bold text-xs">
                     {isExpired
                       ? `Matured ${Math.abs(instrument.daysToMaturity)} days ago`
                       : `${instrument.daysToMaturity} days remaining`}
                   </span>
-                  <span className="font-mono text-[10px] uppercase font-bold text-slate-500">
-                    Tenure: {instrument.tenureMonths} Months
+                  <span className="text-[10px] uppercase font-bold text-[#6B7280]">
+                    Tenure: {instrument.tenureMonths} Mo
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                <p className="text-[11px] text-[#4B5563] mt-1 font-sans">
                   {isExpired
-                    ? "Statutory tenure has lapsed. Mandatory extension petition or continuous replacement instrument required."
+                    ? "Statutory tenure has lapsed. Mandatory extension petition or replacement instrument required."
                     : isCritical
                     ? "Approaching 30-day statutory expiry window. Prioritize renewal verification."
                     : "Within approved operational validity."}
@@ -206,7 +206,7 @@ export function InstrumentQuickDetailDrawer({
                     <button
                       type="button"
                       onClick={() => onOpenRenewalModal(instrument)}
-                      className="w-full mt-2 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full mt-2 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
                     >
                       <span>↻ Petition FDR Extension</span>
                     </button>
@@ -214,8 +214,8 @@ export function InstrumentQuickDetailDrawer({
               </div>
             </div>
 
-            {/* Invariant & Safeguard Notice */}
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/30 text-[11px] text-slate-500 space-y-1">
+            {/* Statutory Safeguard Notice */}
+            <div className="p-3 rounded-xl border border-blue-200 bg-blue-50/60 text-[11px] font-mono text-blue-900 space-y-1">
               <p>
                 <strong>Statutory Safeguard:</strong> This instrument remains preserved in the immutable audit ledger. Historical replacements are linked via non-overwriting node relationships.
               </p>
@@ -223,14 +223,14 @@ export function InstrumentQuickDetailDrawer({
           </div>
 
           {/* Footer Actions */}
-          <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 flex flex-col gap-2">
+          <div className="p-4 border-t border-[#E5E7EB] bg-[#F8FAFC] flex flex-col gap-2 font-mono">
             <button
               type="button"
               onClick={() => {
                 onClose();
                 onOpenWorkbench(instrument.id);
               }}
-              className="w-full py-2 px-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+              className="w-full py-2 px-3 rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
             >
               <span>🔬 Open in Forensic Workbench</span>
             </button>
@@ -240,9 +240,9 @@ export function InstrumentQuickDetailDrawer({
                 onClose();
                 onOpenLifecycle(instrument.id);
               }}
-              className="w-full py-2 px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-2 px-3 rounded-lg bg-white hover:bg-[#F3F4F6] border border-[#E5E7EB] text-[#111827] font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
             >
-              <span>📊 View Lifecycle Node Graph & Timeline</span>
+              <span>📊 View Lifecycle Node Graph &amp; Timeline</span>
             </button>
           </div>
         </div>

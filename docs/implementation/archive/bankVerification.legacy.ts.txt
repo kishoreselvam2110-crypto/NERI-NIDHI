@@ -1,0 +1,68 @@
+// ARCHIVED LEGACY IMPLEMENTATION: bankVerification.legacy.ts
+// Archived during Phase 3 on 2026-10-29.
+// REASON: Obsolete duplicate prototype that set status: "VERIFIED" on sandbox matches
+// and referenced non-existent Prisma model "bankVerificationLog".
+// The authoritative implementation is src/lib/fdr/bankVerificationProvider.ts.
+// DO NOT EXECUTE OR IMPORT THIS FILE.
+
+// src/lib/fdr/bankVerification.ts
+
+export type VerificationStatus =
+  | 'VERIFIED'
+  | 'MISMATCH'
+  | 'NOT_FOUND'
+  | 'INCONCLUSIVE'
+  | 'UNAVAILABLE'
+  | 'NOT_CONFIGURED';
+
+export interface BankVerificationRequest {
+  instrumentReference: string;
+  issuingBank: string;
+  amount: number;
+  correlationId?: string;
+}
+
+export interface BankVerificationResponse {
+  provider: string;
+  verificationTimestamp: string;
+  status: VerificationStatus;
+  instrumentReference?: string;
+  issuingBank?: string;
+  amount?: number;
+  correlationId?: string;
+  details?: string;
+}
+
+export abstract class BankVerificationProvider {
+  abstract readonly name: string;
+  abstract verify(
+    request: BankVerificationRequest,
+  ): Promise<BankVerificationResponse>;
+}
+
+export class SandboxBankVerificationProvider extends BankVerificationProvider {
+  readonly name = 'sandbox';
+
+  async verify(request: BankVerificationRequest): Promise<BankVerificationResponse> {
+    const ts = new Date().toISOString();
+    const ref = request.instrumentReference.toUpperCase();
+    let status: VerificationStatus = 'INCONCLUSIVE';
+    if (ref.startsWith('SANDBOX-')) {
+      status = 'VERIFIED';
+    } else if (ref.startsWith('MISMATCH-')) {
+      status = 'MISMATCH';
+    } else if (ref.startsWith('NOTFOUND-')) {
+      status = 'NOT_FOUND';
+    }
+    return {
+      provider: this.name,
+      verificationTimestamp: ts,
+      status,
+      instrumentReference: request.instrumentReference,
+      issuingBank: request.issuingBank,
+      amount: request.amount,
+      correlationId: request.correlationId,
+      details: `Sandbox deterministic response: ${status}`,
+    };
+  }
+}

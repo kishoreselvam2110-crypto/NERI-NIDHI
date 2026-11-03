@@ -39,6 +39,7 @@ export function EvidenceDiscrepancyWorkbench({
   const [selectedFdrId, setSelectedFdrId] = useState<string>(
     initialFdrId || instruments[0]?.id || ""
   );
+  const [searchHistoryQuery, setSearchHistoryQuery] = useState("");
 
   const selectedInstrument = useMemo(() => {
     return instruments.find((i) => i.id === selectedFdrId) || instruments[0];
@@ -115,8 +116,8 @@ export function EvidenceDiscrepancyWorkbench({
         fieldName: correctionModal.field.fieldKey,
         correctedValue: correctionModal.correctedValue,
         justification: correctionModal.justification,
-        officerId: "usr-officer",
-        officerName: "Regulatory Scrutiny Officer",
+        officerId: "usr-officer-01",
+        officerName: "Dr. R. Ramanathan",
         officerRole: currentRole || "Regulatory Scrutiny Officer",
       });
 
@@ -147,17 +148,17 @@ export function EvidenceDiscrepancyWorkbench({
   return (
     <div className="space-y-6">
       {/* 1. MANDATED REGULATORY STATUTORY DISCLAIMER */}
-      <div className="p-4 rounded-2xl border border-amber-300 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/20 text-xs text-amber-900 dark:text-amber-200">
-        <div className="flex items-start gap-2.5">
-          <span className="text-lg">⚖️</span>
+      <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/70 text-xs text-amber-950 shadow-xs">
+        <div className="flex items-start gap-3">
+          <span className="text-xl text-amber-600">⚖️</span>
           <div>
-            <h4 className="font-bold uppercase tracking-wider font-mono text-[11px] text-amber-950 dark:text-amber-100">
+            <h4 className="font-bold uppercase tracking-wider font-mono text-[11px] text-amber-900">
               Statutory Evidence Non-Authenticity Disclosures
             </h4>
-            <p className="mt-1 leading-relaxed text-slate-700 dark:text-slate-300">
+            <p className="mt-1 leading-relaxed text-amber-800">
               {OCR_CONFIDENCE_STATUTORY_DISCLAIMER}
             </p>
-            <p className="mt-1 text-[11px] font-mono text-amber-800 dark:text-amber-400">
+            <p className="mt-1 text-[11px] font-mono text-amber-900 font-semibold">
               Rule 14-B AICTE Regulations: Direct bank confirmation (via SFMS or issuing branch letter) is mandatory for legal release.
             </p>
           </div>
@@ -165,190 +166,175 @@ export function EvidenceDiscrepancyWorkbench({
       </div>
 
       {/* 2. INSTRUMENT SELECTION & EVIDENCE OVERVIEW BAR */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 block">
-              Active Scrutiny Dossier
-            </span>
-            <div className="flex items-center gap-3 mt-1 flex-wrap">
-              <select
-                value={selectedFdrId}
-                onChange={(e) => {
-                  setSelectedFdrId(e.target.value);
-                  if (onSelectInstrument) onSelectInstrument(e.target.value);
-                }}
-                className="px-3 py-1.5 text-xs font-mono font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-teal-600"
-              >
-                {instruments.map((inst) => (
-                  <option key={inst.id} value={inst.id}>
-                    {inst.fdrNumber} — {inst.institutionName} (₹{(inst.amount / 100000).toFixed(1)}L)
-                  </option>
-                ))}
-              </select>
-
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                {selectedInstrument?.bankName} ({selectedInstrument?.ifscCode})
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onOpenUploadModal(selectedInstrument.id)}
-              className="px-3 py-1.5 text-xs font-bold rounded-lg border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/50 transition-colors cursor-pointer"
+      <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+        <div>
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#6B7280] block">
+            Active Scrutiny Dossier
+          </span>
+          <div className="flex items-center gap-3 mt-1 flex-wrap">
+            <select
+              value={selectedFdrId}
+              onChange={(e) => {
+                setSelectedFdrId(e.target.value);
+                if (onSelectInstrument) onSelectInstrument(e.target.value);
+              }}
+              className="px-3 py-1.5 text-xs font-mono font-bold rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] focus:outline-none focus:border-[#3758F9] focus:bg-white cursor-pointer"
             >
-              + Ingest Document Scan
-            </button>
+              {instruments.map((inst) => (
+                <option key={inst.id} value={inst.id}>
+                  {inst.fdrNumber} — {inst.institutionName} (₹{(inst.amount / 100000).toFixed(1)}L)
+                </option>
+              ))}
+            </select>
+
+            <span className="text-xs font-mono font-bold text-[#3758F9]">
+              {selectedInstrument?.bankName} ({selectedInstrument?.ifscCode})
+            </span>
           </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenUploadModal(selectedInstrument.id)}
+            className="px-3.5 py-1.5 text-xs font-mono font-bold rounded-lg border border-blue-200 text-[#3758F9] bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer shadow-xs"
+          >
+            + Ingest Document Scan
+          </button>
         </div>
       </div>
 
       {/* 3. SIDE-BY-SIDE EVIDENCE COMPARISON MATRIX */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xs">
-        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div className="bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden shadow-xs">
+        <div className="p-4 border-b border-[#E5E7EB] flex items-center justify-between bg-[#F8FAFC]">
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Triangulated Evidence Comparison Matrix
+            <h3 className="text-sm font-bold text-[#111827] font-mono flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-[#3758F9]" />
+              <span>Triangulated Evidence Comparison Matrix</span>
             </h3>
-            <p className="text-xs text-slate-500">
-              Cross-validating Registry Values vs. OCR Extracted Text vs. Independent Bank Records
+            <p className="text-xs text-[#6B7280] mt-0.5">
+              Cross-validating Registry Values vs. OCR Extracted Text vs. Core Banking Records
             </p>
           </div>
-          <span className="text-xs font-mono font-bold text-slate-500">
-            {discrepancyFields.filter((f) => f.isMismatch).length} Mismatch{discrepancyFields.filter((f) => f.isMismatch).length === 1 ? "" : "es"} Detected
+          <span className="text-xs font-mono font-bold text-amber-800 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200">
+            {discrepancyFields.filter((f) => f.isMismatch).length} Discrepancy Flag{discrepancyFields.filter((f) => f.isMismatch).length === 1 ? "" : "s"}
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <tr className="border-b border-[#E5E7EB] bg-[#F8FAFC] text-[11px] font-mono font-semibold text-[#6B7280] uppercase tracking-wider">
                 <th className="p-3 pl-4">Field Attribute</th>
                 <th className="p-3">Submitted (Registry)</th>
                 <th className="p-3">OCR Extracted (Scan)</th>
                 <th className="p-3">Bank Verified (Gateway)</th>
-                <th className="p-3">Extraction Confidence</th>
-                <th className="p-3">Review Status</th>
+                <th className="p-3">OCR Confidence</th>
+                <th className="p-3">Status</th>
                 <th className="p-3 pr-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-[#F3F4F6]">
               {discrepancyFields.map((field) => (
                 <tr
                   key={field.fieldKey}
-                  className={`transition-colors duration-150 motion-reduce:transition-none ${
+                  className={`transition-colors font-mono ${
                     field.isMismatch
-                      ? "bg-rose-50/40 dark:bg-rose-950/10 hover:bg-rose-50/60"
-                      : "hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                      ? "bg-rose-50/50 hover:bg-rose-50/80"
+                      : "hover:bg-blue-50/40"
                   }`}
                 >
                   <td className="p-3 pl-4">
-                    <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                    <span className="font-bold text-[#111827] block font-sans text-xs">
                       {field.fieldLabel}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {field.documentReference || "No scan attached"}
+                    <span className="text-[10px] text-[#6B7280]">
+                      {field.documentReference || "Scan Attached"}
                     </span>
                   </td>
 
                   {/* Submitted Value */}
-                  <td className="p-3 font-mono font-semibold text-slate-900 dark:text-slate-100">
+                  <td className="p-3 font-semibold text-[#111827]">
                     {field.submittedValue}
                   </td>
 
                   {/* OCR Extracted Value */}
-                  <td className="p-3 font-mono">
+                  <td className="p-3">
                     {field.extractedValue ? (
                       <span
                         className={`font-semibold ${
                           field.isMismatch
-                            ? "text-rose-700 dark:text-rose-300 underline decoration-rose-500 font-bold"
-                            : "text-slate-800 dark:text-slate-200"
+                            ? "text-rose-700 underline decoration-rose-500 font-bold"
+                            : "text-[#111827]"
                         }`}
                       >
                         {field.extractedValue}
                       </span>
                     ) : (
-                      <span className="text-slate-400 italic">Not detected</span>
+                      <span className="text-[#9CA3AF] italic">Not detected</span>
                     )}
 
                     {field.corrections.length > 0 && (
-                      <span className="block text-[9px] font-mono text-teal-600 font-bold mt-0.5">
+                      <span className="block text-[9px] text-[#3758F9] font-bold mt-0.5">
                         ✎ Corrected ({field.corrections.length}x)
                       </span>
                     )}
                   </td>
 
-                  {/* Bank Verified Value */}
-                  <td className="p-3 font-mono">
-                    {field.verifiedValue ? (
-                      <span className="text-teal-700 dark:text-teal-300 font-semibold">
-                        {field.verifiedValue}
+                  {/* Bank Gateway Verified Value */}
+                  <td className="p-3 font-semibold text-emerald-700">
+                    {field.verifiedValue || (
+                      <span className="text-[#9CA3AF] italic font-normal">Pending Inquiry</span>
+                    )}
+                  </td>
+
+                  {/* OCR Confidence */}
+                  <td className="p-3">
+                    {field.extractionConfidence != null ? (() => {
+                      const confPct = Math.round(
+                        field.extractionConfidence > 1
+                          ? field.extractionConfidence
+                          : field.extractionConfidence * 100
+                      );
+                      return (
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
+                            confPct >= 90
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : confPct >= 70
+                              ? "bg-amber-50 text-amber-700 border border-amber-200"
+                              : "bg-rose-50 text-rose-700 border border-rose-200"
+                          }`}
+                        >
+                          {confPct}%
+                        </span>
+                      );
+                    })() : (
+                      <span className="text-[#9CA3AF] text-[10px]">Unrated</span>
+                    )}
+                  </td>
+
+                  {/* Status Badge */}
+                  <td className="p-3">
+                    {field.isMismatch ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        MISMATCH
                       </span>
                     ) : (
-                      <span className="text-slate-400 text-[11px] italic">Pending inquiry</span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        MATCH
+                      </span>
                     )}
                   </td>
 
-                  {/* Extraction Confidence */}
-                  <td className="p-3">
-                    {field.extractionConfidence !== null ? (
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <div className="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                            <div
-                              className={`h-full ${
-                                field.extractionConfidence >= 0.85
-                                  ? "bg-teal-500"
-                                  : field.extractionConfidence >= 0.6
-                                  ? "bg-amber-500"
-                                  : "bg-rose-500"
-                              }`}
-                              style={{ width: `${Math.min(100, field.extractionConfidence * 100)}%` }}
-                            />
-                          </div>
-                          <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                            {(field.extractionConfidence * 100).toFixed(1)}%
-                          </span>
-                        </div>
-                        <span className="text-[9px] text-slate-400 block mt-0.5">
-                          Glyph certainty only
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-slate-400 text-[11px]">—</span>
-                    )}
-                  </td>
-
-                  {/* Review Status */}
-                  <td className="p-3">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                        field.reviewStatus === "MATCH"
-                          ? "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300"
-                          : field.reviewStatus === "MANUALLY_CORRECTED"
-                          ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300"
-                          : "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
-                      }`}
-                    >
-                      {field.reviewStatus === "MATCH"
-                        ? "✓ Matched"
-                        : field.reviewStatus === "MANUALLY_CORRECTED"
-                        ? "✎ Corrected"
-                        : "⚠ Discrepancy"}
-                    </span>
-                  </td>
-
-                  {/* Actions */}
+                  {/* Reviewer Action */}
                   <td className="p-3 pr-4 text-right">
                     <button
                       type="button"
                       onClick={() => handleOpenCorrection(field)}
-                      className="px-2.5 py-1 text-[11px] font-bold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+                      className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-[#F3F4F6] border border-[#E5E7EB] text-[#3758F9] hover:bg-[#E5E7EB] transition-colors cursor-pointer"
                     >
-                      Correct OCR
+                      Correct ✎
                     </button>
                   </td>
                 </tr>
@@ -358,159 +344,123 @@ export function EvidenceDiscrepancyWorkbench({
         </div>
       </div>
 
-      {/* 4. GRANULAR DISCREPANCY CARDS WITH RULE CONTRACT & NEXT STEPS */}
-      <div className="space-y-4">
-        <h3 className="text-sm font-bold font-mono uppercase tracking-wider text-slate-700 dark:text-slate-300">
-          Discrepancy Analysis & Regulatory Prescriptions
-        </h3>
+      {/* 4. SEARCHABLE CORRECTION AUDIT TRAIL */}
+      <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#111827] font-mono flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span>Field Correction History &amp; Immutable Audit Trail</span>
+            </h3>
+            <p className="text-xs text-[#6B7280] mt-0.5">
+              Historical ledger of all manual officer adjustments with justification reasons
+            </p>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {discrepancyFields.map((field) => (
-            <div
-              key={`detail-${field.fieldKey}`}
-              className={`p-4 rounded-2xl border ${
-                field.isMismatch
-                  ? "border-rose-300 dark:border-rose-900 bg-rose-50/30 dark:bg-rose-950/10"
-                  : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-              } shadow-2xs space-y-3`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
-                  {field.fieldLabel}
-                </span>
-                <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
-                    field.isMismatch
-                      ? "bg-rose-600 text-white"
-                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                  }`}
-                >
-                  {field.isMismatch ? "DISCREPANCY DETECTED" : "VERIFIED CONSISTENT"}
-                </span>
-              </div>
-
-              <div className="text-xs space-y-1.5">
-                <div>
-                  <span className="text-slate-400 font-mono text-[10px] block uppercase">
-                    Comparison Rule
-                  </span>
-                  <p className="text-slate-700 dark:text-slate-300">{field.comparisonRule}</p>
-                </div>
-
-                <div>
-                  <span className="text-slate-400 font-mono text-[10px] block uppercase">
-                    Analytical Finding
-                  </span>
-                  <p className="text-slate-700 dark:text-slate-300">{field.explanation}</p>
-                </div>
-
-                <div>
-                  <span className="text-teal-700 dark:text-teal-400 font-mono text-[10px] block uppercase font-bold">
-                    Required Regulatory Next Step
-                  </span>
-                  <p className="text-teal-800 dark:text-teal-300 font-medium">
-                    {field.requiredNextStep}
-                  </p>
-                </div>
-              </div>
-
-              {/* Correction History */}
-              {field.corrections.length > 0 && (
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] space-y-1">
-                  <span className="font-bold font-mono text-teal-700 dark:text-teal-400 block">
-                    Correction Audit History:
-                  </span>
-                  {field.corrections.map((corr) => (
-                    <div key={corr.id} className="text-slate-600 dark:text-slate-400 font-mono">
-                      <span>
-                        • Changed from <s>&apos;{corr.originalValue || "blank"}&apos;</s> to &apos;{corr.correctedValue}&apos; by {corr.correctedByUserName} ({corr.correctedByUserRole})
-                      </span>
-                      <p className="italic text-slate-500 text-[10px]">
-                        Reason: &quot;{corr.justification}&quot;
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
+          <input
+            type="text"
+            placeholder="Search correction audit..."
+            value={searchHistoryQuery}
+            onChange={(e) => setSearchHistoryQuery(e.target.value)}
+            className="px-3 py-1.5 text-xs font-mono rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#3758F9] focus:bg-white w-64"
+          />
         </div>
+
+        {primaryDoc?.extractedData?.corrections && primaryDoc.extractedData.corrections.length > 0 ? (
+          <div className="space-y-2 text-xs font-mono">
+            {primaryDoc.extractedData.corrections
+              .filter(
+                (c) =>
+                  !searchHistoryQuery ||
+                  c.fieldName.toLowerCase().includes(searchHistoryQuery.toLowerCase()) ||
+                  c.justification.toLowerCase().includes(searchHistoryQuery.toLowerCase())
+              )
+              .map((c) => (
+                <div key={c.id} className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <span className="text-[#3758F9] font-bold block">{c.fieldName}</span>
+                    <p className="text-[#374151]">
+                      &quot;{c.originalValue}&quot; → <strong className="text-emerald-700">&quot;{c.correctedValue}&quot;</strong>
+                    </p>
+                    <p className="text-[11px] text-[#6B7280] italic">Reason: {c.justification}</p>
+                  </div>
+                  <div className="text-right text-[10px] text-[#6B7280]">
+                    <span className="font-semibold text-[#111827] block">{c.correctedByUserName} ({c.correctedByUserRole})</span>
+                    <span>{new Date(c.createdAt).toLocaleDateString("en-IN")}</span>
+                  </div>
+                </div>
+              ))}
+          </div>
+        ) : (
+          <p className="text-xs text-[#6B7280] font-mono py-2">
+            No manual corrections recorded for this document. OCR values remain authentic to engine yield.
+          </p>
+        )}
       </div>
 
-      {/* 5. REVIEWER EXTRACTION CORRECTION MODAL */}
-      {correctionModal.isOpen && correctionModal.field && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Correct Extraction: {correctionModal.field.fieldLabel}
+      {/* Field Correction Modal */}
+      {correctionModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-md bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="border-b border-[#E5E7EB] pb-3">
+              <h3 className="text-sm font-bold text-[#111827] font-mono">
+                Scrutiny Correction: {correctionModal.field?.fieldLabel}
               </h3>
-              <p className="text-xs text-slate-500">
-                Authorized scrutiny officer adjustment. Original scanned extraction remains immutable in the audit ledger.
+              <p className="text-xs text-[#6B7280] mt-0.5">
+                Provide certified human correction with mandatory audit rationale.
               </p>
             </div>
 
-            <form onSubmit={handleCorrectionSubmit} className="space-y-4">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono">
-                <span className="text-slate-400 block text-[10px]">ORIGINAL EXTRACTED VALUE:</span>
-                <span className="text-slate-900 dark:text-slate-100 font-bold block mt-0.5">
-                  {correctionModal.field.extractedValue || "NOT DETECTED / BLANK"}
-                </span>
+            <form onSubmit={handleCorrectionSubmit} className="space-y-3 text-xs font-mono">
+              <div>
+                <label className="text-[#6B7280] block mb-1">Original Extraction:</label>
+                <input
+                  type="text"
+                  disabled
+                  value={correctionModal.field?.extractedValue || "Not detected"}
+                  className="w-full px-3 py-1.5 rounded-lg bg-[#F3F4F6] border border-[#E5E7EB] text-[#6B7280]"
+                />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Corrected Value:
-                </label>
+                <label className="text-[#374151] font-bold block mb-1">Corrected Official Value:</label>
                 <input
                   type="text"
                   required
                   value={correctionModal.correctedValue}
-                  onChange={(e) =>
-                    setCorrectionModal((prev) => ({ ...prev, correctedValue: e.target.value }))
-                  }
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-teal-600 font-mono"
+                  onChange={(e) => setCorrectionModal((p) => ({ ...p, correctedValue: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] text-[#111827] focus:outline-none focus:border-[#3758F9] focus:bg-white"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Mandatory Regulatory Justification (Min 10 characters):
+                <label className="text-[#374151] font-bold block mb-1">
+                  Justification <span className="text-rose-600">*</span> (Min 10 characters):
                 </label>
                 <textarea
+                  rows={2}
                   required
-                  rows={3}
                   value={correctionModal.justification}
-                  onChange={(e) =>
-                    setCorrectionModal((prev) => ({ ...prev, justification: e.target.value }))
-                  }
-                  placeholder="Explain why the raw OCR reading was adjusted (e.g. 'Verified against issuing branch letterhead seal; OCR misread numeral 8 as 0')."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-teal-600"
+                  onChange={(e) => setCorrectionModal((p) => ({ ...p, justification: e.target.value }))}
+                  placeholder="Explain why the OCR reading is inaccurate and provide physical citation..."
+                  className="w-full px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] text-[#111827] focus:outline-none focus:border-[#3758F9] focus:bg-white"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
                 <button
                   type="button"
-                  onClick={() =>
-                    setCorrectionModal({
-                      isOpen: false,
-                      field: null,
-                      correctedValue: "",
-                      justification: "",
-                      isSubmitting: false,
-                    })
-                  }
-                  className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 cursor-pointer"
+                  onClick={() => setCorrectionModal((p) => ({ ...p, isOpen: false }))}
+                  className="px-3.5 py-1.5 text-xs text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6] rounded-lg cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={correctionModal.isSubmitting}
-                  className="px-4 py-1.5 text-xs font-bold rounded-lg bg-teal-700 hover:bg-teal-800 text-white cursor-pointer disabled:opacity-50"
+                  className="px-4 py-1.5 text-xs font-mono font-bold rounded-lg bg-[#3758F9] text-white hover:bg-[#2B44C9] disabled:opacity-50 cursor-pointer shadow-xs"
                 >
-                  {correctionModal.isSubmitting ? "Recording Audit..." : "Save Correction"}
+                  {correctionModal.isSubmitting ? "Committing..." : "Commit To Audit Ledger"}
                 </button>
               </div>
             </form>

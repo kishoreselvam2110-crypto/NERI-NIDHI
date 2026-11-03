@@ -50,16 +50,50 @@ export async function getCommandCenterData(
   const currentDate = new Date();
 
   try {
-    // 1. Try querying the real PostgreSQL database via Prisma
-    const instrumentsDb = await prisma.fdrInstrument.findMany({
-      where: institutionId ? { institutionId } : undefined,
-      include: {
-        institution: true,
-        documents: true,
-        alerts: { where: { isResolved: false } },
-      },
-      orderBy: { maturityDate: "asc" },
-    });
+    // 1. Concurrently query real PostgreSQL database via Prisma (Promise.all for high performance)
+    const [
+      instrumentsDb,
+      releaseRequestsDb,
+      alertsDb,
+      riskFindingsDb,
+      auditLogsDb
+    ] = await Promise.all([
+      prisma.fdrInstrument.findMany({
+        where: institutionId ? { institutionId } : undefined,
+        include: {
+          institution: true,
+          documents: true,
+          alerts: { where: { isResolved: false } },
+        },
+        orderBy: { maturityDate: "asc" },
+      }),
+      prisma.fdrReleaseRequest.findMany({
+        where: institutionId ? { institutionId } : undefined,
+        include: { institution: true, fdr: true },
+        orderBy: { submissionDate: "desc" },
+      }),
+      prisma.fdrAlert.findMany({
+        where: {
+          isResolved: false,
+          ...(institutionId ? { institutionId } : {}),
+        },
+        include: { institution: true, fdr: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.fdrRiskFinding.findMany({
+        where: {
+          isResolved: false,
+          ...(institutionId ? { fdr: { institutionId } } : {}),
+        },
+        include: { fdr: { include: { institution: true } } },
+      }),
+      prisma.fdrAuditLog.findMany({
+        where: institutionId ? { institutionId } : undefined,
+        include: { institution: true, fdr: true },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      }),
+    ]);
 
     if (instrumentsDb && instrumentsDb.length > 0) {
       // Map Prisma Decimal and relation types to DTOs
@@ -97,37 +131,6 @@ export async function getCommandCenterData(
           createdAt: inst.createdAt.toISOString(),
           updatedAt: inst.updatedAt.toISOString(),
         };
-      });
-
-      // Query sub-entities from DB
-      const releaseRequestsDb = await prisma.fdrReleaseRequest.findMany({
-        where: institutionId ? { institutionId } : undefined,
-        include: { institution: true, fdr: true },
-        orderBy: { submissionDate: "desc" },
-      });
-
-      const alertsDb = await prisma.fdrAlert.findMany({
-        where: {
-          isResolved: false,
-          ...(institutionId ? { institutionId } : {}),
-        },
-        include: { institution: true, fdr: true },
-        orderBy: { createdAt: "desc" },
-      });
-
-      const riskFindingsDb = await prisma.fdrRiskFinding.findMany({
-        where: {
-          isResolved: false,
-          ...(institutionId ? { fdr: { institutionId } } : {}),
-        },
-        include: { fdr: { include: { institution: true } } },
-      });
-
-      const auditLogsDb = await prisma.fdrAuditLog.findMany({
-        where: institutionId ? { institutionId } : undefined,
-        include: { institution: true, fdr: true },
-        orderBy: { createdAt: "desc" },
-        take: 20,
       });
 
       const releaseRequests: ReleaseRequestDto[] = releaseRequestsDb.map((rel) => ({

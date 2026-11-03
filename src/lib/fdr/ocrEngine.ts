@@ -22,8 +22,16 @@ import { createWorker } from "tesseract.js";
 import { PDFParse } from "pdf-parse";
 import path from "node:path";
 import fs from "node:fs";
+import jpeg from "jpeg-js";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
 import { parseNumericAmount, normalizeDateString } from "./barcodeAnalyzer.ts";
+import { decodeImageToRgba, downscaleDecodedImage } from "./elaAndLayoutAnalyzer.ts";
+import {
+  rasterizePdfDocument,
+  type PdfRasterizationResult,
+  PdfRasterizerError,
+  COORDINATE_SYSTEM_NAME,
+} from "./pdfRasterizer.ts";
 import type {
   DocumentOcrExtractionResultDto,
   ExtractedFieldCandidate,
@@ -102,9 +110,59 @@ async function getSharedWorker(): Promise<Awaited<ReturnType<typeof createWorker
 }
 
 /**
+ * Pre-warms the shared Tesseract WebAssembly worker in the background for instant first-upload latency
+ */
+export function warmupOcrWorker(): void {
+  getSharedWorker().catch(() => {});
+}
+
+/**
+ * Cleanly terminates the shared Tesseract worker (for testing and teardown)
+ */
+export async function terminateOcrWorker(): Promise<void> {
+  if (sharedWorkerInstance) {
+    try {
+      await sharedWorkerInstance.terminate();
+    } catch {
+      // ignore
+    }
+    sharedWorkerInstance = null;
+    sharedWorkerInitPromise = null;
+    isWorkerBusy = false;
+  }
+}
+
+/**
+ * Normalizes oversized scan buffers (e.g. 12-48MP camera images) to optimal 1600px width/height
+ * for fast, accurate Tesseract recognition (<1.5s) without memory or CPU saturation
+ */
+function normalizeImageBufferForOcr(buffer: Buffer): Buffer {
+  const isJpeg = buffer.length > 2 && buffer[0] === 0xff && buffer[1] === 0xd8;
+  const isPng = buffer.length > 8 && buffer[0] === 0x89 && buffer[1] === 0x50;
+  if (!isJpeg && !isPng) return buffer;
+
+  try {
+    const mime = isJpeg ? "image/jpeg" : "image/png";
+    const decoded = decodeImageToRgba(buffer, mime);
+    if (decoded.width > 1800 || decoded.height > 1800) {
+      const scaled = downscaleDecodedImage(decoded, 1600);
+      const encoded = jpeg.encode(
+        { data: Buffer.from(scaled.data), width: scaled.width, height: scaled.height },
+        90
+      );
+      return encoded.data;
+    }
+  } catch {
+    // If normalization fails, proceed safely with original buffer
+  }
+  return buffer;
+}
+
+/**
  * Runs Tesseract OCR with an execution timeout, worker reuse, and guaranteed error isolation
  */
 export async function executeTesseractOcr(imageBuffer: Buffer): Promise<RawOcrOutput> {
+  const optimizedBuffer = normalizeImageBufferForOcr(imageBuffer);
   const useShared = !isWorkerBusy;
   let worker: Awaited<ReturnType<typeof createWorker>> | null = null;
 
@@ -121,7 +179,7 @@ export async function executeTesseractOcr(imageBuffer: Buffer): Promise<RawOcrOu
       worker = await createWorker("eng", 1, getTesseractWorkerOptions());
     }
 
-    const ocrPromise = worker.recognize(imageBuffer);
+    const ocrPromise = worker.recognize(optimizedBuffer);
 
     // Enforce safety timeout
     let timeoutHandle: NodeJS.Timeout | undefined;
@@ -194,68 +252,386 @@ export async function executeTesseractOcr(imageBuffer: Buffer): Promise<RawOcrOu
 }
 
 /**
- * Extracts text from PDF documents using PDFParse text streams and rendered screenshot OCR
+ * Extracts text and geometry from PDF documents using hybrid digital vector extraction and raster OCR
  */
-export async function extractPdfTextAndOcr(pdfBuffer: Buffer): Promise<{
+export async function extractPdfTextAndOcr(
+  pdfBuffer: Buffer,
+  config?: { maxPages?: number; scale?: number }
+): Promise<{
   combinedText: string;
   meanConfidence: number;
   pageCount: number;
   words: RawOcrOutput["words"];
+  pipelineMode: "NATIVE_PDF" | "RASTER_OCR" | "HYBRID_PER_PAGE";
+  nativeText?: string;
+  ocrText?: string;
+  pageDetails?: Array<{
+    pageNumber: number;
+    sourceType: "NATIVE_PDF_TEXT" | "RASTER_OCR" | "HYBRID";
+    width: number;
+    height: number;
+    scale: number;
+    rotation: number;
+    isDigital: boolean;
+    text: string;
+    ocrConfidence?: number;
+    fallbackReason?: string;
+  }>;
+  firstPageRaster?: Buffer;
+  fallbackReason?: string;
 }> {
   let combinedText = "";
   let meanConfidence = 95.0; // Baseline for pure digital vector text
   let pageCount = 1;
   const words: RawOcrOutput["words"] = [];
+  const pageDetails: NonNullable<DocumentOcrExtractionResultDto["pageDetails"]> = [];
+  let nativeTextAccum = "";
+  let ocrTextAccum = "";
+  let firstPageRaster: Buffer | undefined;
 
-  const parser = new PDFParse({ data: pdfBuffer });
   try {
-    const digitalText = await parser.getText({ first: MAX_PDF_PAGES_OCR });
-    pageCount = digitalText.total || 1;
+    const rasterResult = await rasterizePdfDocument(pdfBuffer, {
+      maxPages: config?.maxPages ?? MAX_PDF_PAGES_OCR,
+      scale: config?.scale ?? 1.5,
+    });
 
-    if (digitalText.text && digitalText.text.trim().length > 20) {
-      combinedText = digitalText.text.trim();
-    }
+    pageCount = rasterResult.pageCount;
+    firstPageRaster = rasterResult.pages[0]?.imageBuffer;
 
-    // Render first page to image and perform OCR if digital text is empty or sparse (e.g. scanned PDF)
-    if (!combinedText || combinedText.length < 50) {
-      try {
-        const screenshot = await parser.getScreenshot({ partial: [1] });
-        if (screenshot && screenshot.pages && screenshot.pages.length > 0) {
-          const firstPage = screenshot.pages[0];
-          if (firstPage.dataUrl && firstPage.dataUrl.includes(",")) {
-            const pngBase64 = firstPage.dataUrl.split(",")[1];
-            const pngBuffer = Buffer.from(pngBase64, "base64");
-            const ocrResult = await executeTesseractOcr(pngBuffer);
-            combinedText = ocrResult.text;
-            meanConfidence = ocrResult.meanConfidence;
-            words.push(...ocrResult.words);
+    let totalConfidence = 0;
+    let confidenceCount = 0;
+
+    for (const page of rasterResult.pages) {
+      if (page.isDigital) {
+        // 1. Digital Vector Page: Map native text and viewport word tokens
+        const pageNativeWords = page.nativeWords.map((w) => ({
+          text: w.text,
+          confidence: 98.0, // High certainty for digital font glyphs
+          bbox: w.bbox,
+          page: page.pageNumber,
+          source: "NATIVE_PDF_TEXT" as const,
+        }));
+
+        words.push(...pageNativeWords);
+        combinedText += (combinedText ? "\n\n" : "") + page.nativeText;
+        nativeTextAccum += (nativeTextAccum ? "\n\n" : "") + page.nativeText;
+        totalConfidence += 98.0;
+        confidenceCount++;
+
+        pageDetails.push({
+          pageNumber: page.pageNumber,
+          sourceType: "NATIVE_PDF_TEXT",
+          width: page.width,
+          height: page.height,
+          scale: page.scale,
+          rotation: page.rotation,
+          isDigital: true,
+          text: page.nativeText,
+        });
+
+        // If digital text is relatively sparse (e.g. only 1-2 header lines, rest might be an image stamp)
+        if (page.nativeWords.length < 8 && page.imageBuffer) {
+          try {
+            const ocrResult = await executeTesseractOcr(page.imageBuffer);
+            if (ocrResult.text && ocrResult.text.trim().length > page.nativeText.trim().length) {
+              ocrTextAccum += (ocrTextAccum ? "\n\n" : "") + ocrResult.text;
+              const ocrPageWords = ocrResult.words.map((w) => ({
+                text: w.text,
+                confidence: w.confidence,
+                bbox: w.bbox,
+                page: page.pageNumber,
+                source: "RASTER_OCR" as const,
+              }));
+              words.push(...ocrPageWords);
+            }
+          } catch {
+            // Non-critical augmentation failure
           }
         }
-      } catch {
-        // Fallback to text already acquired
+      } else {
+        // 2. Scanned or Image-Only Page: Run Tesseract on rendered raster page
+        let pageOcrText = "";
+        let pageConfidence = 0.0;
+
+        try {
+          const ocrResult = await executeTesseractOcr(page.imageBuffer);
+          pageOcrText = ocrResult.text;
+          pageConfidence = ocrResult.meanConfidence;
+
+          const pageOcrWords = ocrResult.words.map((w) => ({
+            text: w.text,
+            confidence: w.confidence,
+            bbox: w.bbox,
+            page: page.pageNumber,
+            source: "RASTER_OCR" as const,
+          }));
+
+          words.push(...pageOcrWords);
+          combinedText += (combinedText ? "\n\n" : "") + pageOcrText;
+          ocrTextAccum += (ocrTextAccum ? "\n\n" : "") + pageOcrText;
+          totalConfidence += pageConfidence;
+          confidenceCount++;
+
+          pageDetails.push({
+            pageNumber: page.pageNumber,
+            sourceType: "RASTER_OCR",
+            width: page.width,
+            height: page.height,
+            scale: page.scale,
+            rotation: page.rotation,
+            isDigital: false,
+            text: pageOcrText,
+            ocrConfidence: pageConfidence,
+            fallbackReason: page.fallbackReason,
+          });
+        } catch (err: unknown) {
+          const error = err as Error;
+          pageDetails.push({
+            pageNumber: page.pageNumber,
+            sourceType: "RASTER_OCR",
+            width: page.width,
+            height: page.height,
+            scale: page.scale,
+            rotation: page.rotation,
+            isDigital: false,
+            text: "",
+            fallbackReason: `OCR failed on rendered raster: ${error.message}`,
+          });
+        }
       }
     }
-  } catch {
-    // PDF parse error fallback
-  } finally {
-    try {
-      await parser.destroy();
-    } catch {
-      // Parser cleanup
-    }
-  }
 
-  return {
-    combinedText,
-    meanConfidence,
-    pageCount,
-    words,
-  };
+    meanConfidence =
+      confidenceCount > 0 ? Math.round((totalConfidence / confidenceCount) * 10) / 10 : 0.0;
+
+    const pipelineMode: "NATIVE_PDF" | "RASTER_OCR" | "HYBRID_PER_PAGE" =
+      rasterResult.isMixed
+        ? "HYBRID_PER_PAGE"
+        : rasterResult.hasDigitalContent
+        ? "NATIVE_PDF"
+        : "RASTER_OCR";
+
+    return {
+      combinedText,
+      meanConfidence,
+      pageCount,
+      words,
+      pipelineMode,
+      nativeText: nativeTextAccum || undefined,
+      ocrText: ocrTextAccum || undefined,
+      pageDetails,
+      firstPageRaster,
+    };
+  } catch (err: unknown) {
+    const error = err as Error;
+    return {
+      combinedText: "",
+      meanConfidence: 0.0,
+      pageCount: 1,
+      words: [],
+      pipelineMode: "RASTER_OCR",
+      fallbackReason: error.message,
+    };
+  }
 }
 
 /**
  * Extracts structured FDR candidate fields from extracted document text
  */
+export interface FieldBoundingBoxQuery {
+  field: string;
+  targetValue?: string | number | null;
+  rawValue?: string | null;
+  supportingLine?: string | null;
+  words?: RawOcrOutput["words"];
+}
+
+/**
+ * Maps extracted candidate text to corresponding word bounding boxes from OCR output.
+ * Computes an enclosing bounding rectangle for multi-word fields (e.g. Bank Names).
+ * Strictly leaves bounding box undefined if an extracted field cannot be confidently matched.
+ */
+export function findFieldBoundingBox(
+  query: FieldBoundingBoxQuery
+): { x0: number; y0: number; x1: number; y1: number } | undefined {
+  const { field, targetValue, rawValue, words } = query;
+  if (!words || words.length === 0) return undefined;
+
+  const validWords = words.filter(
+    (w) =>
+      w &&
+      w.bbox &&
+      typeof w.bbox.x0 === "number" &&
+      typeof w.bbox.y0 === "number" &&
+      typeof w.bbox.x1 === "number" &&
+      typeof w.bbox.y1 === "number" &&
+      w.bbox.x1 >= w.bbox.x0 &&
+      w.bbox.y1 >= w.bbox.y0
+  );
+  if (validWords.length === 0) return undefined;
+
+  const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  // 1. Amount matching (handles numeric values, currency symbols, and comma/decimal splits)
+  if (field === "amount" && typeof targetValue === "number" && targetValue > 0) {
+    // 1a. Direct token match via numeric parsing
+    for (const w of validWords) {
+      const parsed = parseNumericAmount(w.text);
+      if (parsed === targetValue) {
+        return { ...w.bbox! };
+      }
+    }
+
+    // 1b. Digit string matching (e.g. "2500000" or "250000000")
+    const targetDigits = String(Math.round(targetValue));
+    for (const w of validWords) {
+      const wDigits = w.text.replace(/[^0-9]/g, "");
+      if (wDigits === targetDigits || wDigits === targetDigits + "00") {
+        return { ...w.bbox! };
+      }
+    }
+
+    // 1c. Multi-word numeric tokens (e.g. ["Rs.", "25,00,000.00"] or ["25,", "00,000"])
+    for (let i = 0; i < validWords.length; i++) {
+      let accumDigits = "";
+      for (let j = i; j < Math.min(validWords.length, i + 4); j++) {
+        accumDigits += validWords[j].text.replace(/[^0-9]/g, "");
+        if (accumDigits === targetDigits || accumDigits === targetDigits + "00") {
+          const matched = validWords
+            .slice(i, j + 1)
+            .filter((w) => w.text.replace(/[^0-9]/g, "").length > 0);
+          if (matched.length > 0) {
+            return {
+              x0: Math.min(...matched.map((w) => w.bbox!.x0)),
+              y0: Math.min(...matched.map((w) => w.bbox!.y0)),
+              x1: Math.max(...matched.map((w) => w.bbox!.x1)),
+              y1: Math.max(...matched.map((w) => w.bbox!.y1)),
+            };
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Date matching (issueDate, maturityDate)
+  if ((field === "issueDate" || field === "maturityDate") && typeof targetValue === "string") {
+    // 2a. Single token matching normalized ISO date
+    for (const w of validWords) {
+      const norm = normalizeDateString(w.text);
+      if (norm === targetValue) {
+        return { ...w.bbox! };
+      }
+    }
+
+    // 2b. Three-token date (e.g. ["15", "01", "2026"] or ["15", "Jan", "2026"])
+    for (let i = 0; i <= validWords.length - 3; i++) {
+      const combined = `${validWords[i].text} ${validWords[i + 1].text} ${validWords[i + 2].text}`;
+      const norm = normalizeDateString(combined);
+      if (norm === targetValue) {
+        const slice = validWords.slice(i, i + 3);
+        return {
+          x0: Math.min(...slice.map((w) => w.bbox!.x0)),
+          y0: Math.min(...slice.map((w) => w.bbox!.y0)),
+          x1: Math.max(...slice.map((w) => w.bbox!.x1)),
+          y1: Math.max(...slice.map((w) => w.bbox!.y1)),
+        };
+      }
+    }
+  }
+
+  // 3. Multi-word phrase matching (e.g. bankName, institutionName)
+  const targetStr = (
+    targetValue !== undefined && targetValue !== null ? String(targetValue) : (rawValue || "")
+  ).trim();
+  if (!targetStr) return undefined;
+
+  const targetTokens = targetStr
+    .split(/\s+/)
+    .map(clean)
+    .filter((t) => t.length > 0);
+
+  if (targetTokens.length > 1) {
+    let bestMatch: { startIndex: number; count: number; score: number } | null = null;
+
+    for (let i = 0; i <= validWords.length - targetTokens.length; i++) {
+      let matchedCount = 0;
+      for (let j = 0; j < targetTokens.length; j++) {
+        const wClean = clean(validWords[i + j].text);
+        if (
+          wClean === targetTokens[j] ||
+          wClean.includes(targetTokens[j]) ||
+          targetTokens[j].includes(wClean)
+        ) {
+          matchedCount++;
+        }
+      }
+
+      if (matchedCount === targetTokens.length) {
+        const matched = validWords.slice(i, i + targetTokens.length);
+        return {
+          x0: Math.min(...matched.map((w) => w.bbox!.x0)),
+          y0: Math.min(...matched.map((w) => w.bbox!.y0)),
+          x1: Math.max(...matched.map((w) => w.bbox!.x1)),
+          y1: Math.max(...matched.map((w) => w.bbox!.y1)),
+        };
+      } else if (matchedCount >= Math.max(2, Math.floor(targetTokens.length * 0.7))) {
+        if (!bestMatch || matchedCount > bestMatch.count) {
+          bestMatch = { startIndex: i, count: matchedCount, score: matchedCount / targetTokens.length };
+        }
+      }
+    }
+
+    if (bestMatch && bestMatch.score >= 0.7) {
+      const matched = validWords.slice(bestMatch.startIndex, bestMatch.startIndex + targetTokens.length);
+      return {
+        x0: Math.min(...matched.map((w) => w.bbox!.x0)),
+        y0: Math.min(...matched.map((w) => w.bbox!.y0)),
+        x1: Math.max(...matched.map((w) => w.bbox!.x1)),
+        y1: Math.max(...matched.map((w) => w.bbox!.y1)),
+      };
+    }
+  }
+
+  // 4. Single-token exact or substring match (e.g. fdrNumber, ifsc)
+  const cleanTarget = clean(targetStr);
+  if (cleanTarget.length >= 3) {
+    // 4a. Exact clean token match
+    for (const w of validWords) {
+      const wClean = clean(w.text);
+      if (wClean === cleanTarget) {
+        return { ...w.bbox! };
+      }
+    }
+
+    // 4b. Substring match for tokens containing the target
+    for (const w of validWords) {
+      const wClean = clean(w.text);
+      if (wClean.includes(cleanTarget) && cleanTarget.length >= 5) {
+        return { ...w.bbox! };
+      }
+    }
+
+    // 4c. Multiple contiguous tokens concatenating to cleanTarget (e.g. "FDR-" "2026-" "SBI-" "88210")
+    for (let i = 0; i < validWords.length; i++) {
+      let accumulated = "";
+      for (let j = i; j < Math.min(validWords.length, i + 6); j++) {
+        accumulated += clean(validWords[j].text);
+        if (accumulated === cleanTarget) {
+          const slice = validWords.slice(i, j + 1);
+          return {
+            x0: Math.min(...slice.map((w) => w.bbox!.x0)),
+            y0: Math.min(...slice.map((w) => w.bbox!.y0)),
+            x1: Math.max(...slice.map((w) => w.bbox!.x1)),
+            y1: Math.max(...slice.map((w) => w.bbox!.y1)),
+          };
+        }
+      }
+    }
+  }
+
+  return undefined;
+}
+
 export function extractCandidateFieldsFromText(
   text: string,
   baseConfidence: number,
@@ -317,6 +693,13 @@ export function extractCandidateFieldsFromText(
           confidence: getWordConfidence(candidateVal),
           sourcePage: pageNumber,
           supportingTextSnippet: line,
+          boundingBox: findFieldBoundingBox({
+            field: "fdrNumber",
+            targetValue: candidateVal,
+            rawValue: rawMatch,
+            supportingLine: line,
+            words,
+          }),
           validationStatus: "CANDIDATE",
         };
         break;
@@ -359,6 +742,13 @@ export function extractCandidateFieldsFromText(
           confidence: getWordConfidence(b.name),
           sourcePage: pageNumber,
           supportingTextSnippet: line,
+          boundingBox: findFieldBoundingBox({
+            field: "bankName",
+            targetValue: b.name,
+            rawValue: line,
+            supportingLine: line,
+            words,
+          }),
           validationStatus: "CANDIDATE",
         };
         break;
@@ -393,6 +783,13 @@ export function extractCandidateFieldsFromText(
           confidence: getWordConfidence(match[1]),
           sourcePage: pageNumber,
           supportingTextSnippet: line,
+          boundingBox: findFieldBoundingBox({
+            field: "amount",
+            targetValue: parsedAmount,
+            rawValue: match[1],
+            supportingLine: line,
+            words,
+          }),
           validationStatus: "CANDIDATE",
         };
         break;
@@ -432,6 +829,13 @@ export function extractCandidateFieldsFromText(
           confidence: getWordConfidence(match[1]),
           sourcePage: pageNumber,
           supportingTextSnippet: line,
+          boundingBox: findFieldBoundingBox({
+            field: "issueDate",
+            targetValue: normDate,
+            rawValue: match[1],
+            supportingLine: line,
+            words,
+          }),
           validationStatus: "CANDIDATE",
         };
         break;
@@ -467,6 +871,13 @@ export function extractCandidateFieldsFromText(
           confidence: getWordConfidence(match[1]),
           sourcePage: pageNumber,
           supportingTextSnippet: line,
+          boundingBox: findFieldBoundingBox({
+            field: "maturityDate",
+            targetValue: normDate,
+            rawValue: match[1],
+            supportingLine: line,
+            words,
+          }),
           validationStatus: "CANDIDATE",
         };
         break;
@@ -496,6 +907,13 @@ export function extractCandidateFieldsFromText(
         confidence: getWordConfidence(match[1]),
         sourcePage: pageNumber,
         supportingTextSnippet: line,
+        boundingBox: findFieldBoundingBox({
+          field: "ifsc",
+          targetValue: match[1].toUpperCase(),
+          rawValue: match[1],
+          supportingLine: line,
+          words,
+        }),
         validationStatus: "CANDIDATE",
       };
       break;
@@ -527,6 +945,13 @@ export function extractCandidateFieldsFromText(
         confidence: getWordConfidence(cleanInst),
         sourcePage: pageNumber,
         supportingTextSnippet: line,
+        boundingBox: findFieldBoundingBox({
+          field: "institutionName",
+          targetValue: cleanInst,
+          rawValue: match[1],
+          supportingLine: line,
+          words,
+        }),
         validationStatus: "CANDIDATE",
       };
       break;
@@ -559,6 +984,10 @@ export async function processDocumentOcr(
   let pageCount = 1;
   let words: RawOcrOutput["words"] = [];
   let status: "COMPLETED" | "PARTIAL" | "FAILED" = "COMPLETED";
+  let pipelineMode: DocumentOcrExtractionResultDto["pipelineMode"] = "IMAGE_OCR";
+  let nativeText: string | undefined;
+  let ocrText: string | undefined;
+  let pageDetails: DocumentOcrExtractionResultDto["pageDetails"];
 
   try {
     if (mimeType === "application/pdf") {
@@ -567,11 +996,17 @@ export async function processDocumentOcr(
       meanConfidence = pdfRes.meanConfidence;
       pageCount = pdfRes.pageCount;
       words = pdfRes.words;
+      pipelineMode = pdfRes.pipelineMode;
+      nativeText = pdfRes.nativeText;
+      ocrText = pdfRes.ocrText;
+      pageDetails = pdfRes.pageDetails;
     } else {
+      pipelineMode = "IMAGE_OCR";
       const ocrRes = await executeTesseractOcr(buffer);
       extractedText = ocrRes.text;
       meanConfidence = ocrRes.meanConfidence;
       words = ocrRes.words;
+      ocrText = ocrRes.text;
     }
   } catch (err: unknown) {
     const error = err as Error;
@@ -610,6 +1045,11 @@ export async function processDocumentOcr(
     status,
     candidates,
     corrections: [],
+    words,
+    pipelineMode,
+    nativeText,
+    ocrText,
+    pageDetails,
     createdAt: new Date().toISOString(),
   };
 
@@ -648,6 +1088,7 @@ export async function persistDocumentExtraction(
       confidence: result.confidenceScore,
       durationMs: result.processingDurationMs,
       pageCount: result.pageCount,
+      words: result.words,
     });
 
     if (existing) {

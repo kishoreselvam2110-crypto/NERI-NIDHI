@@ -26,7 +26,7 @@
  *    • Visual detections NEVER constitute standalone proof of fraud or genuineness.
  */
 
-import { PDFParse } from "pdf-parse";
+import { rasterizePdfDocument } from "./pdfRasterizer.ts";
 import { PNG } from "pngjs";
 import jpeg from "jpeg-js";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
@@ -316,15 +316,9 @@ export async function detectSealAndSignatureRegions(
     }
   } else if (mimeType.includes("pdf")) {
     try {
-      const parser = new PDFParse({ data: buffer });
-      const screenshot = await parser.getScreenshot({ partial: [1] });
-      if (screenshot && screenshot.pages && screenshot.pages.length > 0) {
-        const firstPage = screenshot.pages[0];
-        if (firstPage.dataUrl && firstPage.dataUrl.includes(",")) {
-          const pngBase64 = firstPage.dataUrl.split(",")[1];
-          const pngBuf = Buffer.from(pngBase64, "base64");
-          decodedImage = decodeImageToRgba(pngBuf, "image/png");
-        }
+      const rasterResult = await rasterizePdfDocument(buffer, { maxPages: 1 });
+      if (rasterResult.pages.length > 0 && rasterResult.pages[0].imageBuffer) {
+        decodedImage = decodeImageToRgba(rasterResult.pages[0].imageBuffer, "image/png");
       }
     } catch {
       // PDF screenshot render fallback

@@ -36,6 +36,7 @@ import {
   FdrInstrumentContext,
 } from "@/lib/fdr/riskEngine";
 import { getSyntheticFdrInstruments, getSyntheticDocuments } from "@/lib/fdr/seedData";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import {
   registerUploadedDocument,
   getInMemoryDocuments,
@@ -209,17 +210,31 @@ export async function POST(
 
   // Phase 2: Parallel layout and visual region analysis (dependent on OCR words)
   const phase2Start = Date.now();
-  const candidateWords = Object.values(ocrResult.candidates)
-    .filter((c) => c.boundingBox && c.rawValue)
-    .map((c) => ({
-      text: c.rawValue!,
-      confidence: c.confidence,
-      bbox: c.boundingBox!,
-    }));
+
+  // Connect complete raw OCR word tokens from the engine to downstream analyzers
+  // Fall back to candidate-extracted bounding boxes if raw word tokens are unavailable
+  const rawWords =
+    ocrResult.words && ocrResult.words.length > 0 && ocrResult.words.some((w) => w.bbox)
+      ? ocrResult.words
+          .filter((w) => w.bbox && typeof w.bbox.x0 === "number")
+          .map((w) => ({
+            text: w.text,
+            confidence: w.confidence,
+            bbox: w.bbox!,
+            page: w.page || 1,
+          }))
+      : Object.values(ocrResult.candidates)
+          .filter((c) => c.boundingBox && (c.rawValue || c.value !== null))
+          .map((c) => ({
+            text: (c.rawValue || String(c.value))!,
+            confidence: c.confidence,
+            bbox: c.boundingBox!,
+            page: c.sourcePage || 1,
+          }));
 
   const [layoutFindings, visualRegions] = await Promise.all([
-    analyzeTextLayoutConsistency(documentId, candidateWords, validation.detectedMimeType!),
-    detectSealAndSignatureRegions(documentId, buffer, validation.detectedMimeType!, candidateWords),
+    analyzeTextLayoutConsistency(documentId, rawWords, validation.detectedMimeType!),
+    detectSealAndSignatureRegions(documentId, buffer, validation.detectedMimeType!, rawWords),
   ]);
   const phase2Duration = Date.now() - phase2Start;
 
@@ -410,6 +425,7 @@ export async function POST(
       },
     });
 
+    invalidateSyncCache();
     return NextResponse.json(
       {
         success: true,
@@ -506,6 +522,7 @@ await persistDocumentMetadata(documentId, fdrId, analysis);
 
     registerUploadedDocument(syntheticDoc);
 
+    invalidateSyncCache();
     return NextResponse.json(
       {
         success: true,

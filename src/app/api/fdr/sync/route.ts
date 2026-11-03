@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { getCommandCenterData } from "@/lib/fdr/service";
 import { syncPersistentAlerts, resolveAlert, resolveAllAlerts } from "@/lib/fdr/alertEngine";
+import {
+  getCachedSyncResponse,
+  setCachedSyncResponse,
+  invalidateSyncCache,
+} from "@/lib/fdr/syncCache";
 import type { FdrSyncResponseDto } from "@/lib/fdr/types";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +55,24 @@ export async function GET(req: Request) {
     }
   }
 
+  // Check high-speed micro-cache for rapid repeated queries (e.g. tab switches, concurrent tabs)
+  const cacheKey = requestedInstitutionId || "__ALL__";
+  const cachedPayload = getCachedSyncResponse(cacheKey);
+  if (cachedPayload) {
+    const refreshedPayload = {
+      ...cachedPayload,
+      serverTimestamp: new Date().toISOString(),
+    };
+    return NextResponse.json(refreshedPayload, {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+        "X-Sync-Interval": "30",
+        "X-Cache": "HIT",
+        "X-Server-Time": refreshedPayload.serverTimestamp,
+      },
+    });
+  }
+
   try {
     // 3. Fetch latest metrics snapshot
     const metrics = await getCommandCenterData(requestedInstitutionId);
@@ -83,10 +106,14 @@ export async function GET(req: Request) {
       recentAuditEvents: metrics.recentAuditEvents,
     };
 
+    // Store in micro-cache with 3-second TTL
+    setCachedSyncResponse(cacheKey, responsePayload, 3000);
+
     return NextResponse.json(responsePayload, {
       headers: {
         "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
         "X-Sync-Interval": "30",
+        "X-Cache": "MISS",
         "X-Server-Time": serverTimestamp,
       },
     });
@@ -136,6 +163,7 @@ export async function POST(req: Request) {
         );
       }
 
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         message: "Alert marked as resolved.",
@@ -146,6 +174,7 @@ export async function POST(req: Request) {
     if (action === "RESOLVE_ALL_ALERTS") {
       const targetInstitution = auth.isRegulatoryOfficer ? institutionId : auth.institutionId;
       const res = await resolveAllAlerts(targetInstitution);
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         message: `Resolved ${res.resolvedCount} alerts in scope.`,

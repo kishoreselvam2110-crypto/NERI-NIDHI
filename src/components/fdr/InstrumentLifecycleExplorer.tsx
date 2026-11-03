@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useTransition } from "react";
+import React, { useState, useEffect } from "react";
 import type {
   FdrInstrumentDto,
   InstrumentLifecycleDetailDto,
@@ -32,7 +32,6 @@ export function InstrumentLifecycleExplorer({
   const [detail, setDetail] = useState<InstrumentLifecycleDetailDto | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<"timeline" | "lineage" | "documents" | "obligations">("timeline");
-  const [isPending, startTransition] = useTransition();
 
   const loadLifecycle = async (fdrId: string) => {
     setIsLoading(true);
@@ -85,17 +84,17 @@ export function InstrumentLifecycleExplorer({
   return (
     <div className="space-y-6">
       {/* 1. INSTRUMENT SELECTOR BAR */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
+      <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 shadow-xs">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500 block">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#6B7280] block">
               Instrument Lifecycle Dossier
             </span>
             <div className="flex items-center gap-3 mt-1 flex-wrap">
               <select
                 value={selectedFdrId}
                 onChange={(e) => setSelectedFdrId(e.target.value)}
-                className="px-3 py-1.5 text-xs font-mono font-bold rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-teal-600"
+                className="px-3 py-1.5 text-xs font-mono font-bold rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] focus:outline-none focus:border-[#3758F9] focus:bg-white cursor-pointer"
               >
                 {instruments.map((i) => (
                   <option key={i.id} value={i.id}>
@@ -106,15 +105,15 @@ export function InstrumentLifecycleExplorer({
 
               {inst && (
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded ${
+                  className={`text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full ${
                     inst.administrativeState === "PLEDGED_ACTIVE"
-                      ? "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300"
+                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                       : inst.administrativeState === "MATURED_PENDING_ACTION"
-                      ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
-                      : "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+                      ? "bg-rose-50 text-rose-700 border border-rose-200"
+                      : "bg-[#F3F4F6] text-[#4B5563] border border-[#E5E7EB]"
                   }`}
                 >
-                  {inst.administrativeState}
+                  {inst.administrativeState.replace(/_/g, " ")}
                 </span>
               )}
             </div>
@@ -124,14 +123,14 @@ export function InstrumentLifecycleExplorer({
             <button
               type="button"
               onClick={() => onOpenWorkbench(selectedFdrId)}
-              className="px-3 py-1.5 text-xs font-bold rounded-lg bg-teal-50 hover:bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800 transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-blue-50 hover:bg-blue-100 text-[#3758F9] border border-blue-200 transition-colors cursor-pointer"
             >
               Forensic Workbench 🔬
             </button>
             <button
               type="button"
               onClick={() => onOpenUploadModal(selectedFdrId)}
-              className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] hover:bg-[#F3F4F6] text-[#111827] transition-colors cursor-pointer shadow-xs"
             >
               + Upload Document
             </button>
@@ -140,29 +139,29 @@ export function InstrumentLifecycleExplorer({
       </div>
 
       {isLoading || !detail || !inst ? (
-        <div className="p-16 text-center text-slate-400 font-mono text-xs">
-          <span className="animate-spin text-2xl block mb-2">↻</span>
+        <div className="p-16 text-center text-[#6B7280] font-mono text-xs bg-white rounded-2xl border border-[#E5E7EB]">
+          <span className="animate-spin text-2xl block mb-2 text-[#3758F9]">↻</span>
           Retrieving complete instrument lifecycle and lineage relationships...
         </div>
       ) : (
         <>
           {/* 2. INSTRUMENT OVERVIEW CARD */}
-          <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="p-5 rounded-2xl border border-[#E5E7EB] bg-white shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 font-mono">
+                <h3 className="text-base font-bold text-[#111827] font-mono">
                   {inst.fdrNumber}
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {inst.institutionName} • Pledged in favor of {inst.jointHolderName}
+                <p className="text-xs text-[#6B7280] mt-0.5">
+                  {inst.institutionName} • Pledged in favor of {inst.jointHolderName || "Member Secretary, AICTE"}
                 </p>
               </div>
 
               <div className="text-right">
-                <span className="text-2xl font-black font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                <span className="text-2xl font-black font-mono tabular-nums text-[#3758F9]">
                   {formatCurrency(inst.amount)}
                 </span>
-                <span className="text-[11px] text-slate-500 font-mono block">
+                <span className="text-[11px] text-[#6B7280] font-mono block">
                   {inst.tenureMonths} Months @ {inst.interestRate}% p.a.
                 </span>
               </div>
@@ -170,40 +169,40 @@ export function InstrumentLifecycleExplorer({
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs font-mono">
               <div>
-                <span className="text-slate-400 text-[10px] block uppercase">Issuing Bank</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">
+                <span className="text-[#6B7280] text-[10px] block uppercase font-bold">Issuing Bank</span>
+                <span className="font-bold text-[#111827]">
                   {inst.bankName}
                 </span>
-                <span className="text-[11px] text-slate-500 block">{inst.ifscCode}</span>
+                <span className="text-[11px] text-[#6B7280] block">{inst.ifscCode}</span>
               </div>
 
               <div>
-                <span className="text-slate-400 text-[10px] block uppercase">Branch Location</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">
+                <span className="text-[#6B7280] text-[10px] block uppercase font-bold">Branch Location</span>
+                <span className="font-bold text-[#111827]">
                   {inst.branchName}
                 </span>
               </div>
 
               <div>
-                <span className="text-slate-400 text-[10px] block uppercase">Issue & Maturity</span>
-                <span className="text-slate-700 dark:text-slate-300 block">
+                <span className="text-[#6B7280] text-[10px] block uppercase font-bold">Issue &amp; Maturity</span>
+                <span className="text-[#4B5563] block">
                   Issued: {formatDate(inst.issueDate)}
                 </span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 block">
+                <span className="font-bold text-[#111827] block">
                   Matures: {formatDate(inst.maturityDate)} ({inst.daysToMaturity}d left)
                 </span>
               </div>
 
               <div>
-                <span className="text-slate-400 text-[10px] block uppercase">Lien & Renewal</span>
+                <span className="text-[#6B7280] text-[10px] block uppercase font-bold">Lien &amp; Renewal</span>
                 <span
                   className={`font-bold block ${
-                    inst.isLienMarked ? "text-teal-600" : "text-rose-600"
+                    inst.isLienMarked ? "text-emerald-700" : "text-rose-600"
                   }`}
                 >
                   {inst.isLienMarked ? "✓ Bank Lien Active" : "⚠ Lien Missing"}
                 </span>
-                <span className="text-[11px] text-slate-500 block">
+                <span className="text-[11px] text-[#6B7280] block">
                   State: {inst.renewalState}
                 </span>
               </div>
@@ -211,14 +210,14 @@ export function InstrumentLifecycleExplorer({
           </div>
 
           {/* 3. WORKSPACE SUB-NAVIGATION TABS */}
-          <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 text-xs font-semibold">
+          <div className="flex items-center gap-2 border-b border-[#E5E7EB] pb-2 text-xs font-semibold overflow-x-auto">
             <button
               type="button"
               onClick={() => setActiveTab("timeline")}
-              className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
                 activeTab === "timeline"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  ? "bg-[#3758F9] text-white shadow-xs"
+                  : "text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
               }`}
             >
               Unified Timeline ({detail.timeline.length})
@@ -227,34 +226,34 @@ export function InstrumentLifecycleExplorer({
             <button
               type="button"
               onClick={() => setActiveTab("lineage")}
-              className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
                 activeTab === "lineage"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  ? "bg-[#3758F9] text-white shadow-xs"
+                  : "text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
               }`}
             >
-              Lineage & Replacement Graph ({detail.lineageGraph.nodes.length} Nodes)
+              Lineage &amp; Replacement Graph ({detail.lineageGraph.nodes.length} Nodes)
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab("documents")}
-              className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
                 activeTab === "documents"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  ? "bg-[#3758F9] text-white shadow-xs"
+                  : "text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
               }`}
             >
-              Linked Scans & Vault ({detail.documents.length})
+              Linked Scans &amp; Vault ({detail.documents.length})
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab("obligations")}
-              className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
                 activeTab === "obligations"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  ? "bg-[#3758F9] text-white shadow-xs"
+                  : "text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
               }`}
             >
               Outstanding Obligations ({detail.outstandingObligations.length})
@@ -263,52 +262,52 @@ export function InstrumentLifecycleExplorer({
 
           {/* 4. TAB CONTENT: UNIFIED CHRONOLOGICAL TIMELINE */}
           {activeTab === "timeline" && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+                <h4 className="text-sm font-bold text-[#111827]">
                   Chronological Lifecycle Ledger
                 </h4>
-                <span className="text-xs text-slate-500 font-mono">
-                  Synthesized from Vault, Bank Gateway & Scrutiny Logs
+                <span className="text-xs text-[#6B7280] font-mono">
+                  Synthesized from Vault, Bank Gateway &amp; Scrutiny Logs
                 </span>
               </div>
 
-              <div className="relative pl-6 border-l-2 border-teal-500/30 dark:border-teal-500/20 space-y-6">
+              <div className="relative pl-6 border-l-2 border-blue-200 space-y-6">
                 {detail.timeline.map((event) => (
                   <div key={event.id} className="relative group">
                     {/* Timeline Node Dot */}
                     <div
-                      className={`absolute -left-[31px] top-1.5 h-3.5 w-3.5 rounded-full border-2 border-white dark:border-slate-900 ${
+                      className={`absolute -left-[31px] top-1.5 h-3.5 w-3.5 rounded-full border-2 border-white ${
                         event.severity === "CRITICAL"
-                          ? "bg-rose-600 ring-4 ring-rose-100 dark:ring-rose-950"
+                          ? "bg-rose-500 ring-4 ring-rose-100"
                           : event.severity === "SUCCESS"
-                          ? "bg-teal-600 ring-4 ring-teal-100 dark:ring-teal-950"
+                          ? "bg-emerald-500 ring-4 ring-emerald-100"
                           : event.severity === "WARNING"
-                          ? "bg-amber-600 ring-4 ring-amber-100 dark:ring-amber-950"
-                          : "bg-slate-400"
+                          ? "bg-amber-500 ring-4 ring-amber-100"
+                          : "bg-blue-500 ring-4 ring-blue-100"
                       }`}
                     />
 
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#F3F4F6] text-[#374151] border border-[#E5E7EB]">
                           {event.eventType.replace(/_/g, " ")}
                         </span>
-                        <span className="text-xs font-mono text-slate-400">
+                        <span className="text-xs font-mono text-[#6B7280]">
                           {new Date(event.timestamp).toLocaleString("en-IN")}
                         </span>
                         {event.actorName && (
-                          <span className="text-[10px] font-mono text-teal-600">
+                          <span className="text-[10px] font-mono font-bold text-[#3758F9]">
                             by {event.actorName} ({event.actorRole})
                           </span>
                         )}
                       </div>
 
-                      <h5 className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                      <h5 className="font-bold text-[#111827] text-xs">
                         {event.title}
                       </h5>
 
-                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      <p className="text-xs text-[#6B7280] leading-relaxed">
                         {event.description}
                       </p>
                     </div>
@@ -320,14 +319,22 @@ export function InstrumentLifecycleExplorer({
 
           {/* 5. TAB CONTENT: LINEAGE & REPLACEMENT GRAPH */}
           {activeTab === "lineage" && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs space-y-6">
-              <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Predecessor & Replacement Lineage Graph
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-6">
+              <div className="border-b border-[#E5E7EB] pb-3">
+                <h4 className="text-sm font-bold text-[#111827]">
+                  Predecessor &amp; Replacement Lineage Graph
                 </h4>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#6B7280] mt-0.5">
                   Under statutory mandate, replaced instruments are never overwritten. Historical certificates are preserved immutably.
                 </p>
+              </div>
+
+              {/* Informational banner about capital non-double-counting */}
+              <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 text-xs text-blue-900 flex items-start gap-2">
+                <span className="text-sm">ℹ</span>
+                <div>
+                  <strong>Statutory Lineage Rule:</strong> Superseded predecessor instruments represent retired capital lock-ins. Their principal amounts are archived in the historical ledger and are <em>not double-counted</em> in the active AICTE Security Deposit Fund.
+                </div>
               </div>
 
               {/* Visual Interactive Node Tree */}
@@ -341,22 +348,22 @@ export function InstrumentLifecycleExplorer({
                           setSelectedFdrId(node.id);
                         }
                       }}
-                      className={`p-4 rounded-2xl border-2 transition-all cursor-pointer max-w-xs w-full shadow-md ${
+                      className={`p-4 rounded-2xl border-2 transition-all cursor-pointer max-w-xs w-full shadow-sm ${
                         node.isCurrent
-                          ? "border-teal-600 bg-teal-50/40 dark:bg-teal-950/20 ring-4 ring-teal-600/10"
+                          ? "border-[#3758F9] bg-blue-50/60 ring-4 ring-blue-100"
                           : node.isPredecessor
-                          ? "border-amber-400 bg-amber-50/30 dark:bg-amber-950/10 opacity-80 hover:opacity-100"
-                          : "border-indigo-400 bg-indigo-50/30 dark:bg-indigo-950/10 opacity-80 hover:opacity-100"
+                          ? "border-amber-300 bg-amber-50/60 hover:border-amber-400"
+                          : "border-blue-200 bg-white hover:border-blue-300"
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <span
-                          className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded ${
+                          className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full ${
                             node.isCurrent
-                              ? "bg-teal-700 text-white"
+                              ? "bg-[#3758F9] text-white"
                               : node.isPredecessor
-                              ? "bg-amber-600 text-white"
-                              : "bg-indigo-600 text-white"
+                              ? "bg-amber-100 text-amber-800 border border-amber-300"
+                              : "bg-blue-100 text-blue-800 border border-blue-200"
                           }`}
                         >
                           {node.isCurrent
@@ -365,30 +372,30 @@ export function InstrumentLifecycleExplorer({
                             ? "PREDECESSOR (SUPERSEDED)"
                             : "REPLACEMENT SUCCESSOR"}
                         </span>
-                        <span className="text-[10px] text-slate-400 font-mono">
+                        <span className="text-[10px] text-[#6B7280] font-mono">
                           {node.tenureDates}
                         </span>
                       </div>
 
-                      <h5 className="font-mono font-bold text-sm text-slate-900 dark:text-slate-100 mt-2">
+                      <h5 className="font-mono font-bold text-sm text-[#111827] mt-2">
                         {node.fdrNumber}
                       </h5>
 
-                      <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                      <p className="text-xs text-[#6B7280] mt-1">
                         {node.bankName}
                       </p>
 
-                      <div className="flex items-center justify-between pt-2 mt-2 border-t border-slate-200 dark:border-slate-800 text-xs font-mono">
-                        <span className="font-bold text-slate-900 dark:text-slate-100">
+                      <div className="flex items-center justify-between pt-2 mt-2 border-t border-[#E5E7EB] text-xs font-mono">
+                        <span className="font-bold text-[#111827]">
                           {formatCurrency(node.amount)}
                         </span>
-                        <span className="text-slate-500 text-[10px]">
-                          {node.administrativeState}
+                        <span className="text-[#6B7280] text-[10px]">
+                          {node.administrativeState.replace(/_/g, " ")}
                         </span>
                       </div>
 
                       {!node.isCurrent && (
-                        <span className="text-[10px] text-teal-600 font-bold block text-center mt-2 hover:underline">
+                        <span className="text-[10px] text-[#3758F9] font-bold block text-center mt-2 hover:underline">
                           Inspect Node Dossier →
                         </span>
                       )}
@@ -396,10 +403,10 @@ export function InstrumentLifecycleExplorer({
 
                     {/* Connecting Directed Arrow */}
                     {index < detail.lineageGraph.nodes.length - 1 && (
-                      <div className="flex flex-col items-center justify-center text-slate-400 font-mono text-xs">
-                        <span className="text-lg hidden lg:block">➔</span>
-                        <span className="text-lg block lg:hidden">↓</span>
-                        <span className="text-[9px] text-center font-bold text-teal-600 uppercase">
+                      <div className="flex flex-col items-center justify-center text-[#9CA3AF] font-mono text-xs">
+                        <span className="text-xl hidden lg:block text-[#3758F9]">➔</span>
+                        <span className="text-xl block lg:hidden text-[#3758F9]">↓</span>
+                        <span className="text-[9px] text-center font-bold text-[#3758F9] uppercase tracking-wider">
                           Superseded By
                         </span>
                       </div>
@@ -409,7 +416,7 @@ export function InstrumentLifecycleExplorer({
               </div>
 
               {detail.lineageGraph.nodes.length === 1 && (
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-500 text-center font-mono">
+                <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] text-xs text-[#6B7280] text-center font-mono">
                   This instrument represents an original statutory pledge without prior historical predecessor replacements.
                 </div>
               )}
@@ -418,39 +425,41 @@ export function InstrumentLifecycleExplorer({
 
           {/* 6. TAB CONTENT: LINKED DOCUMENTS */}
           {activeTab === "documents" && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
+                <h4 className="text-sm font-bold text-[#111827]">
                   Secure Vault Documents ({detail.documents.length})
                 </h4>
                 <button
                   type="button"
                   onClick={() => onOpenUploadModal(selectedFdrId)}
-                  className="px-2.5 py-1 text-xs font-bold rounded-lg bg-teal-50 hover:bg-teal-100 dark:bg-teal-950 text-teal-800 dark:text-teal-300 border border-teal-200 cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-bold rounded-lg bg-blue-50 hover:bg-blue-100 text-[#3758F9] border border-blue-200 cursor-pointer shadow-xs"
                 >
                   + Add Document
                 </button>
               </div>
 
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-[#F3F4F6]">
                 {detail.documents.map((doc) => (
                   <div key={doc.id} className="py-3 flex items-center justify-between gap-4 text-xs">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 dark:text-slate-100">
+                        <span className="font-bold text-[#111827]">
                           {doc.fileName}
                         </span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#F3F4F6] text-[#4B5563] border border-[#E5E7EB]">
                           {doc.documentType.replace(/_/g, " ")}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+                      <p className="text-[11px] text-[#6B7280] font-mono mt-0.5">
                         SHA-256: {doc.sha256Checksum || "N/A"} • Size: {(doc.fileSizeBytes / 1024).toFixed(1)} KB
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-teal-600 font-bold">
+                      <span className={`text-[11px] font-mono font-bold ${
+                        doc.isVerified ? "text-emerald-700" : "text-amber-700"
+                      }`}>
                         {doc.isVerified ? "✓ Verified" : "Pending Review"}
                       </span>
                     </div>
@@ -462,18 +471,18 @@ export function InstrumentLifecycleExplorer({
 
           {/* 7. TAB CONTENT: OUTSTANDING OBLIGATIONS */}
           {activeTab === "obligations" && (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xs space-y-4">
-              <div className="border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Regulatory Compliance Checklist & Outstanding Obligations
+            <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="border-b border-[#E5E7EB] pb-3">
+                <h4 className="text-sm font-bold text-[#111827]">
+                  Regulatory Compliance Checklist &amp; Outstanding Obligations
                 </h4>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#6B7280] mt-0.5">
                   Deficiencies that block release petitions or encashment clearances
                 </p>
               </div>
 
               {detail.outstandingObligations.length === 0 ? (
-                <div className="p-8 text-center text-teal-600 font-mono text-xs">
+                <div className="p-8 text-center text-emerald-700 font-mono text-xs bg-emerald-50 rounded-xl border border-emerald-200">
                   <span className="text-3xl block mb-2">✓</span>
                   All statutory obligations, bank liens, and forensic checks are fully satisfied.
                 </div>
@@ -484,14 +493,14 @@ export function InstrumentLifecycleExplorer({
                       key={obl.id}
                       className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 text-xs ${
                         obl.severity === "CRITICAL"
-                          ? "border-rose-300 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20"
-                          : "border-amber-300 dark:border-amber-900 bg-amber-50/40 dark:bg-amber-950/20"
+                          ? "border-rose-200 bg-rose-50/70"
+                          : "border-amber-200 bg-amber-50/70"
                       }`}
                     >
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
                           <span
-                            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                            className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-full ${
                               obl.severity === "CRITICAL"
                                 ? "bg-rose-600 text-white"
                                 : "bg-amber-600 text-white"
@@ -499,12 +508,12 @@ export function InstrumentLifecycleExplorer({
                           >
                             {obl.severity}
                           </span>
-                          <span className="font-bold text-slate-900 dark:text-slate-100">
+                          <span className="font-bold text-[#111827]">
                             {obl.title}
                           </span>
                         </div>
-                        <p className="text-slate-700 dark:text-slate-300">{obl.description}</p>
-                        <p className="text-teal-700 dark:text-teal-400 font-mono text-[11px] font-bold">
+                        <p className="text-[#374151]">{obl.description}</p>
+                        <p className="text-[#3758F9] font-mono text-[11px] font-bold">
                           Required Action: {obl.actionRequired}
                         </p>
                       </div>
@@ -512,7 +521,7 @@ export function InstrumentLifecycleExplorer({
                       <button
                         type="button"
                         onClick={() => onOpenWorkbench(selectedFdrId)}
-                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-200 cursor-pointer shrink-0"
+                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white border border-[#E5E7EB] hover:bg-[#F3F4F6] text-[#111827] cursor-pointer shrink-0 shadow-xs"
                       >
                         Workbench →
                       </button>

@@ -38,9 +38,9 @@ export function ConfirmDialog({
 
   if (!isOpen) return null;
 
-  let confirmBtnClass = "bg-teal-700 hover:bg-teal-800 text-white";
+  let confirmBtnClass = "bg-[#3758F9] hover:bg-[#2B44C9] text-white";
   if (variant === "danger") {
-    confirmBtnClass = "bg-rose-700 hover:bg-rose-800 text-white";
+    confirmBtnClass = "bg-rose-600 hover:bg-rose-700 text-white";
   } else if (variant === "warning") {
     confirmBtnClass = "bg-amber-600 hover:bg-amber-700 text-white";
   }

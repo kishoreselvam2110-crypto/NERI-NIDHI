@@ -125,6 +125,28 @@ export interface DocumentOcrExtractionResultDto {
     ifsc: ExtractedFieldCandidate<string | null>;
   };
   corrections: DocumentFieldCorrectionDto[];
+  words?: Array<{
+    text: string;
+    confidence: number;
+    bbox?: { x0: number; y0: number; x1: number; y1: number };
+    page?: number;
+    source?: "NATIVE_PDF_TEXT" | "RASTER_OCR";
+  }>;
+  pipelineMode?: "NATIVE_PDF" | "RASTER_OCR" | "HYBRID_PER_PAGE" | "IMAGE_OCR";
+  nativeText?: string;
+  ocrText?: string;
+  pageDetails?: Array<{
+    pageNumber: number;
+    sourceType: "NATIVE_PDF_TEXT" | "RASTER_OCR" | "HYBRID";
+    width: number;
+    height: number;
+    scale: number;
+    rotation: number;
+    isDigital: boolean;
+    text: string;
+    ocrConfidence?: number;
+    fallbackReason?: string;
+  }>;
   createdAt: string;
 }
 
@@ -240,6 +262,13 @@ export interface DocumentDto {
     status?: string;
     candidates?: Record<string, ExtractedFieldCandidate<unknown>> | null;
     corrections?: DocumentFieldCorrectionDto[];
+    pageCount?: number;
+    words?: Array<{
+      text: string;
+      confidence: number;
+      bbox?: { x0: number; y0: number; x1: number; y1: number };
+      page?: number;
+    }>;
   } | null;
   metadata?: DocumentMetadataDto | null;
   barcodes?: DocumentBarcodeDto[] | null;
@@ -679,6 +708,8 @@ export type MaturityHorizonFilter =
   | "CRITICAL_30D"
   | "WARNING_60D"
   | "HORIZON_90D"
+  | "HORIZON_180D"
+  | "BEYOND_180D"
   | "HEALTHY_ABOVE_90D";
 
 export interface MaturityFollowUpTask {
