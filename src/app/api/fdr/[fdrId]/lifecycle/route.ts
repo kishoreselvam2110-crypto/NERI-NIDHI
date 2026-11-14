@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
-import { getInstrumentLifecycleDetail } from "@/lib/fdr/lifecycleService";
+import { getInstrumentLifecycleDetail, DatabaseUnavailableError, DocumentNotFoundError } from "@/lib/fdr/lifecycleService";
+import { isDatabaseExpectedOnline } from "@/lib/db";
 
 export async function GET(
   req: Request,
@@ -22,6 +23,17 @@ export async function GET(
     );
   }
 
+  if (!isDatabaseExpectedOnline()) {
+    return NextResponse.json(
+      {
+        error: "DATABASE_UNAVAILABLE",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection failed. Cannot retrieve instrument lifecycle while database is offline.",
+      },
+      { status: 503 }
+    );
+  }
+
   try {
     const detail = await getInstrumentLifecycleDetail(fdrId);
 
@@ -40,6 +52,38 @@ export async function GET(
     });
   } catch (err: unknown) {
     const error = err as Error;
+    const errorCode = typeof err === "object" && err !== null && "code" in err ? String((err as { code: unknown }).code) : undefined;
+
+    if (
+      error instanceof DatabaseUnavailableError ||
+      errorCode === "DATABASE_UNAVAILABLE" ||
+      !isDatabaseExpectedOnline()
+    ) {
+      return NextResponse.json(
+        {
+          error: "DATABASE_UNAVAILABLE",
+          code: "DATABASE_UNAVAILABLE",
+          message: error.message || "Database connection failed. Cannot retrieve instrument lifecycle while database is offline.",
+        },
+        { status: 503 }
+      );
+    }
+
+    if (
+      error instanceof DocumentNotFoundError ||
+      errorCode === "DOCUMENT_NOT_FOUND" ||
+      error.message?.includes("not found")
+    ) {
+      return NextResponse.json(
+        {
+          error: "FDR_NOT_FOUND",
+          code: "FDR_NOT_FOUND",
+          message: error.message || `FDR instrument '${fdrId}' does not exist in database.`,
+        },
+        { status: 404 }
+      );
+    }
+
     return NextResponse.json(
       { error: "Internal Server Error", message: error.message },
       { status: 500 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/db";
+import prisma, { markDatabaseUnreachable } from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { retrieveDocument } from "@/lib/storage/fdrStorage";
 import {
@@ -11,7 +11,6 @@ import {
   OCR_ENGINE_VERSION,
 } from "@/lib/fdr/ocrEngine";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 import type { DocumentOcrExtractionResultDto } from "@/lib/fdr/types";
 
 /**
@@ -111,19 +110,29 @@ export async function GET(
       }
     }
   } catch {
-    // Database offline
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot retrieve authentic OCR records.",
+      },
+      { status: 503 }
+    );
   }
 
   // In-memory fallback
   const inMemDoc = findInMemoryDocument(documentId);
-  if (inMemDoc) {
+  if (inMemDoc && inMemDoc.fdrId === fdrId) {
     storageKey = inMemDoc.storageKey;
     mimeType = inMemDoc.mimeType;
   }
 
-  const syntheticFdr = getSyntheticFdrInstruments().find((i) => i.id === fdrId || i.fdrNumber === fdrId);
-  if (syntheticFdr) {
-    institutionId = syntheticFdr.institutionId;
+  if (!institutionId && !inMemDoc) {
+    return NextResponse.json(
+      { error: "Not Found", code: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' or associated FDR was not found.` },
+      { status: 404 }
+    );
   }
 
   if (institutionId) {
@@ -213,25 +222,28 @@ export async function POST(
       fdrNumber = dbDoc.fdr.fdrNumber;
     }
   } catch {
-    // Database offline
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot execute OCR extraction.",
+      },
+      { status: 503 }
+    );
   }
 
   if (!institutionId) {
     const inMemDoc = findInMemoryDocument(documentId);
-    if (inMemDoc) {
+    if (inMemDoc && inMemDoc.fdrId === fdrId) {
       storageKey = inMemDoc.storageKey;
       mimeType = inMemDoc.mimeType;
-    }
-    const syntheticFdr = getSyntheticFdrInstruments().find((i) => i.id === fdrId || i.fdrNumber === fdrId);
-    if (syntheticFdr) {
-      institutionId = syntheticFdr.institutionId;
-      fdrNumber = syntheticFdr.fdrNumber;
     }
   }
 
   if (!institutionId) {
     return NextResponse.json(
-      { error: "Not Found", message: `Document '${documentId}' or associated FDR was not found.` },
+      { error: "Not Found", code: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' or associated FDR was not found.` },
       { status: 404 }
     );
   }

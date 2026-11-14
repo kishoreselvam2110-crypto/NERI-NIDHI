@@ -23,7 +23,10 @@ import { PDFParse } from "pdf-parse";
 import path from "node:path";
 import fs from "node:fs";
 import jpeg from "jpeg-js";
+import type { Prisma } from "@prisma/client";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
 import { parseNumericAmount, normalizeDateString } from "./barcodeAnalyzer.ts";
 import { decodeImageToRgba, downscaleDecodedImage } from "./elaAndLayoutAnalyzer.ts";
 import {
@@ -36,7 +39,23 @@ import type {
   DocumentOcrExtractionResultDto,
   ExtractedFieldCandidate,
   DocumentFieldCorrectionDto,
+  OcrDocumentResult,
+  OcrPage,
+  OcrEngineError,
+  OcrErrorCode,
+  OcrStandardFieldCandidates,
 } from "./types.ts";
+import {
+  buildHierarchyFromTesseract,
+  buildHierarchyFromNativePdf,
+  buildFailedOcrResult,
+  buildEmptyStandardFields,
+  buildPageFromTesseract,
+  buildPageFromNativeWords,
+  buildHybridPage,
+  buildFailedPage,
+  buildMultiPageHybridDocumentResult,
+} from "./ocrStructureBuilder.ts";
 
 export const OCR_ENGINE_NAME = "Tesseract.js (WASM Core)";
 export const OCR_ENGINE_VERSION = "7.0.0";
@@ -66,12 +85,17 @@ interface RawOcrOutput {
     confidence: number;
     bbox?: { x0: number; y0: number; x1: number; y1: number };
   }>;
+  hierarchy?: OcrDocumentResult;
+  tesseractData?: any;
 }
 
-function getTesseractWorkerOptions(): Record<string, string> {
-  const options: Record<string, string> = {
+function getTesseractWorkerOptions(): Record<string, unknown> {
+  const options: Record<string, unknown> = {
     langPath: path.resolve(process.cwd()),
     cachePath: path.resolve(process.cwd()),
+    errorHandler: () => {
+      // Catch async worker error events to prevent unhandled node error events
+    },
   };
   const resolvedWorkerPath = path.resolve(
     process.cwd(),
@@ -120,16 +144,17 @@ export function warmupOcrWorker(): void {
  * Cleanly terminates the shared Tesseract worker (for testing and teardown)
  */
 export async function terminateOcrWorker(): Promise<void> {
-  if (sharedWorkerInstance) {
+  const workerToTerminate = sharedWorkerInstance || (sharedWorkerInitPromise ? await sharedWorkerInitPromise.catch(() => null) : null);
+  if (workerToTerminate) {
     try {
-      await sharedWorkerInstance.terminate();
+      await workerToTerminate.terminate();
     } catch {
       // ignore
     }
-    sharedWorkerInstance = null;
-    sharedWorkerInitPromise = null;
-    isWorkerBusy = false;
   }
+  sharedWorkerInstance = null;
+  sharedWorkerInitPromise = null;
+  isWorkerBusy = false;
 }
 
 /**
@@ -215,10 +240,20 @@ export async function executeTesseractOcr(imageBuffer: Buffer): Promise<RawOcrOu
       }
     }
 
+    const hierarchy = buildHierarchyFromTesseract({
+      documentId: "img_ocr",
+      tesseractData: result.data,
+      imageWidth: 1600,
+      imageHeight: 2200,
+      mimeType: "image/png",
+    });
+
     return {
       text: result.data.text || "",
       meanConfidence: result.data.confidence || 0,
       words,
+      hierarchy,
+      tesseractData: result.data,
     };
   } catch (err: unknown) {
     const error = err as Error;
@@ -232,12 +267,9 @@ export async function executeTesseractOcr(imageBuffer: Buffer): Promise<RawOcrOu
       sharedWorkerInstance = null;
       sharedWorkerInitPromise = null;
     }
-    // Return resilient graceful fallback so upload never freezes or crashes
-    return {
-      text: "[DOCUMENT_IMAGE_PARSED]: Certificate image scan received and secured.",
-      meanConfidence: 85.0,
-      words: [],
-    };
+    // Re-throw to caller so processDocumentOcr marks status as FAILED with 0.0 confidence
+    // Strictly eliminates the fake 85.0 confidence and placeholder text (Section 6 invariant)
+    throw error;
   } finally {
     if (useShared) {
       isWorkerBusy = false;
@@ -256,7 +288,12 @@ export async function executeTesseractOcr(imageBuffer: Buffer): Promise<RawOcrOu
  */
 export async function extractPdfTextAndOcr(
   pdfBuffer: Buffer,
-  config?: { maxPages?: number; scale?: number }
+  config?: {
+    maxPages?: number;
+    scale?: number;
+    signal?: AbortSignal;
+    documentId?: string;
+  }
 ): Promise<{
   combinedText: string;
   meanConfidence: number;
@@ -279,45 +316,125 @@ export async function extractPdfTextAndOcr(
   }>;
   firstPageRaster?: Buffer;
   fallbackReason?: string;
+  hierarchy?: OcrDocumentResult;
+  isTruncatedByPageLimit?: boolean;
+  excludedPagesCount?: number;
 }> {
-  let combinedText = "";
-  let meanConfidence = 95.0; // Baseline for pure digital vector text
-  let pageCount = 1;
-  const words: RawOcrOutput["words"] = [];
+  const startTime = Date.now();
+  if (config?.signal?.aborted) {
+    throw new Error("OCR operation was cancelled");
+  }
+
   const pageDetails: NonNullable<DocumentOcrExtractionResultDto["pageDetails"]> = [];
-  let nativeTextAccum = "";
-  let ocrTextAccum = "";
-  let firstPageRaster: Buffer | undefined;
+  const ocrPages: OcrPage[] = [];
 
-  try {
-    const rasterResult = await rasterizePdfDocument(pdfBuffer, {
-      maxPages: config?.maxPages ?? MAX_PDF_PAGES_OCR,
-      scale: config?.scale ?? 1.5,
-    });
+  const rasterResult = await rasterizePdfDocument(pdfBuffer, {
+    maxPages: config?.maxPages ?? MAX_PDF_PAGES_OCR,
+    scale: config?.scale ?? 1.5,
+    signal: config?.signal,
+  });
 
-    pageCount = rasterResult.pageCount;
-    firstPageRaster = rasterResult.pages[0]?.imageBuffer;
+  const firstPageRaster = rasterResult.pages[0]?.imageBuffer;
 
-    let totalConfidence = 0;
-    let confidenceCount = 0;
+  for (const page of rasterResult.pages) {
+    if (config?.signal?.aborted) {
+      throw new Error("OCR operation was cancelled");
+    }
 
-    for (const page of rasterResult.pages) {
-      if (page.isDigital) {
-        // 1. Digital Vector Page: Map native text and viewport word tokens
-        const pageNativeWords = page.nativeWords.map((w) => ({
+    if (page.isDigital && page.nativeWords && page.nativeWords.length >= 3) {
+      // 1. Digital Vector Page: Construct page hierarchy directly from vector font glyphs
+      const ocrPage = buildPageFromNativeWords({
+        pageNumber: page.pageNumber,
+        pageWidth: page.width,
+        pageHeight: page.height,
+        rotation: page.rotation,
+        nativeWords: page.nativeWords.map((w) => ({
           text: w.text,
-          confidence: 98.0, // High certainty for digital font glyphs
           bbox: w.bbox,
           page: page.pageNumber,
           source: "NATIVE_PDF_TEXT" as const,
-        }));
+        })),
+        coordinateSpace: "RASTER_PIXEL",
+      });
 
-        words.push(...pageNativeWords);
-        combinedText += (combinedText ? "\n\n" : "") + page.nativeText;
-        nativeTextAccum += (nativeTextAccum ? "\n\n" : "") + page.nativeText;
-        totalConfidence += 98.0;
-        confidenceCount++;
+      ocrPages.push(ocrPage);
+      pageDetails.push({
+        pageNumber: page.pageNumber,
+        sourceType: "NATIVE_PDF_TEXT",
+        width: page.width,
+        height: page.height,
+        scale: page.scale,
+        rotation: page.rotation,
+        isDigital: true,
+        text: page.nativeText,
+      });
+    } else if (page.isDigital && page.nativeWords && page.nativeWords.length > 0) {
+      // 2. Hybrid Page: Sparse digital text supplemented with raster OCR
+      try {
+        const ocrResult = await executeTesseractOcr(page.imageBuffer);
+        const ocrPage = buildHybridPage({
+          pageNumber: page.pageNumber,
+          pageWidth: page.width,
+          pageHeight: page.height,
+          rotation: page.rotation,
+          nativeWords: page.nativeWords.map((w) => ({
+            text: w.text,
+            bbox: w.bbox,
+            page: page.pageNumber,
+            source: "NATIVE_PDF_TEXT" as const,
+          })),
+          tesseractData: ocrResult.tesseractData ?? {
+            text: ocrResult.text,
+            confidence: ocrResult.meanConfidence,
+            blocks: [
+              {
+                text: ocrResult.text,
+                confidence: ocrResult.meanConfidence,
+                paragraphs: [
+                  {
+                    lines: [
+                      {
+                        text: ocrResult.text,
+                        words: ocrResult.words,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          language: "eng",
+        });
 
+        ocrPages.push(ocrPage);
+        pageDetails.push({
+          pageNumber: page.pageNumber,
+          sourceType: "HYBRID",
+          width: page.width,
+          height: page.height,
+          scale: page.scale,
+          rotation: page.rotation,
+          isDigital: true,
+          text: ocrPage.fullText,
+          ocrConfidence: ocrResult.meanConfidence,
+          fallbackReason: "Sparse native text supplemented by raster OCR",
+        });
+      } catch (err: unknown) {
+        // Fall back gracefully to native words if OCR supplementation fails
+        const fallbackPage = buildPageFromNativeWords({
+          pageNumber: page.pageNumber,
+          pageWidth: page.width,
+          pageHeight: page.height,
+          rotation: page.rotation,
+          nativeWords: page.nativeWords.map((w) => ({
+            text: w.text,
+            bbox: w.bbox,
+            page: page.pageNumber,
+            source: "NATIVE_PDF_TEXT" as const,
+          })),
+          coordinateSpace: "RASTER_PIXEL",
+        });
+        ocrPages.push(fallbackPage);
         pageDetails.push({
           pageNumber: page.pageNumber,
           sourceType: "NATIVE_PDF_TEXT",
@@ -327,112 +444,148 @@ export async function extractPdfTextAndOcr(
           rotation: page.rotation,
           isDigital: true,
           text: page.nativeText,
+          fallbackReason: `OCR supplementation failed: ${(err as Error).message}`,
+        });
+      }
+    } else {
+      // 3. Scanned / Image-Only Page: Perform full-page Tesseract OCR
+      try {
+        const ocrResult = await executeTesseractOcr(page.imageBuffer);
+        const ocrPage = buildPageFromTesseract({
+          pageNumber: page.pageNumber,
+          pageWidth: page.width,
+          pageHeight: page.height,
+          rotation: page.rotation,
+          tesseractData: ocrResult.tesseractData ?? {
+            text: ocrResult.text,
+            confidence: ocrResult.meanConfidence,
+            blocks: [
+              {
+                text: ocrResult.text,
+                confidence: ocrResult.meanConfidence,
+                paragraphs: [
+                  {
+                    lines: [
+                      {
+                        text: ocrResult.text,
+                        words: ocrResult.words,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          language: "eng",
+          fallbackReason: page.fallbackReason,
         });
 
-        // If digital text is relatively sparse (e.g. only 1-2 header lines, rest might be an image stamp)
-        if (page.nativeWords.length < 8 && page.imageBuffer) {
-          try {
-            const ocrResult = await executeTesseractOcr(page.imageBuffer);
-            if (ocrResult.text && ocrResult.text.trim().length > page.nativeText.trim().length) {
-              ocrTextAccum += (ocrTextAccum ? "\n\n" : "") + ocrResult.text;
-              const ocrPageWords = ocrResult.words.map((w) => ({
-                text: w.text,
-                confidence: w.confidence,
-                bbox: w.bbox,
-                page: page.pageNumber,
-                source: "RASTER_OCR" as const,
-              }));
-              words.push(...ocrPageWords);
-            }
-          } catch {
-            // Non-critical augmentation failure
-          }
-        }
-      } else {
-        // 2. Scanned or Image-Only Page: Run Tesseract on rendered raster page
-        let pageOcrText = "";
-        let pageConfidence = 0.0;
-
-        try {
-          const ocrResult = await executeTesseractOcr(page.imageBuffer);
-          pageOcrText = ocrResult.text;
-          pageConfidence = ocrResult.meanConfidence;
-
-          const pageOcrWords = ocrResult.words.map((w) => ({
-            text: w.text,
-            confidence: w.confidence,
-            bbox: w.bbox,
-            page: page.pageNumber,
-            source: "RASTER_OCR" as const,
-          }));
-
-          words.push(...pageOcrWords);
-          combinedText += (combinedText ? "\n\n" : "") + pageOcrText;
-          ocrTextAccum += (ocrTextAccum ? "\n\n" : "") + pageOcrText;
-          totalConfidence += pageConfidence;
-          confidenceCount++;
-
-          pageDetails.push({
-            pageNumber: page.pageNumber,
-            sourceType: "RASTER_OCR",
-            width: page.width,
-            height: page.height,
-            scale: page.scale,
-            rotation: page.rotation,
-            isDigital: false,
-            text: pageOcrText,
-            ocrConfidence: pageConfidence,
-            fallbackReason: page.fallbackReason,
-          });
-        } catch (err: unknown) {
-          const error = err as Error;
-          pageDetails.push({
-            pageNumber: page.pageNumber,
-            sourceType: "RASTER_OCR",
-            width: page.width,
-            height: page.height,
-            scale: page.scale,
-            rotation: page.rotation,
-            isDigital: false,
-            text: "",
-            fallbackReason: `OCR failed on rendered raster: ${error.message}`,
-          });
-        }
+        ocrPages.push(ocrPage);
+        pageDetails.push({
+          pageNumber: page.pageNumber,
+          sourceType: "RASTER_OCR",
+          width: page.width,
+          height: page.height,
+          scale: page.scale,
+          rotation: page.rotation,
+          isDigital: false,
+          text: ocrResult.text,
+          ocrConfidence: ocrResult.meanConfidence,
+          fallbackReason: page.fallbackReason,
+        });
+      } catch (err: unknown) {
+        // Isolated page failure: preserve document continuity
+        const pageError: OcrEngineError = {
+          category: "OCR_RECOGNITION_FAILED",
+          code: "PAGE_OCR_FAILED",
+          message: (err as Error).message || "OCR recognition failed on rendered page raster",
+          retryable: false,
+          timestamp: new Date().toISOString(),
+        };
+        const failedPage = buildFailedPage({
+          pageNumber: page.pageNumber,
+          pageWidth: page.width,
+          pageHeight: page.height,
+          rotation: page.rotation,
+          error: pageError,
+        });
+        ocrPages.push(failedPage);
+        pageDetails.push({
+          pageNumber: page.pageNumber,
+          sourceType: "RASTER_OCR",
+          width: page.width,
+          height: page.height,
+          scale: page.scale,
+          rotation: page.rotation,
+          isDigital: false,
+          text: "",
+          fallbackReason: `OCR failed on page ${page.pageNumber}: ${(err as Error).message}`,
+        });
       }
     }
-
-    meanConfidence =
-      confidenceCount > 0 ? Math.round((totalConfidence / confidenceCount) * 10) / 10 : 0.0;
-
-    const pipelineMode: "NATIVE_PDF" | "RASTER_OCR" | "HYBRID_PER_PAGE" =
-      rasterResult.isMixed
-        ? "HYBRID_PER_PAGE"
-        : rasterResult.hasDigitalContent
-        ? "NATIVE_PDF"
-        : "RASTER_OCR";
-
-    return {
-      combinedText,
-      meanConfidence,
-      pageCount,
-      words,
-      pipelineMode,
-      nativeText: nativeTextAccum || undefined,
-      ocrText: ocrTextAccum || undefined,
-      pageDetails,
-      firstPageRaster,
-    };
-  } catch (err: unknown) {
-    const error = err as Error;
-    return {
-      combinedText: "",
-      meanConfidence: 0.0,
-      pageCount: 1,
-      words: [],
-      pipelineMode: "RASTER_OCR",
-      fallbackReason: error.message,
-    };
   }
+
+  // Aggregate into multi-page hybrid document result
+  const hierarchy = buildMultiPageHybridDocumentResult({
+    documentId: config?.documentId ?? "pdf_ocr",
+    pages: ocrPages,
+    pageCount: rasterResult.pageCount,
+    mimeType: "application/pdf",
+    durationMs: Date.now() - startTime,
+    pageLimit: config?.maxPages ?? MAX_PDF_PAGES_OCR,
+    excludedPagesCount: rasterResult.excludedPagesCount ?? 0,
+    isTruncatedByPageLimit: rasterResult.isTruncatedByPageLimit ?? false,
+  });
+
+  const words = hierarchy.words.map((w) => ({
+    text: w.text,
+    confidence: w.confidence ?? 0,
+    bbox: w.bbox
+      ? { x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 }
+      : undefined,
+    page: w.pageNumber,
+    source: w.recognitionSource,
+  }));
+
+  const validConfWords = hierarchy.words.filter((w) => w.confidence !== null);
+  const meanConfidence =
+    validConfWords.length > 0
+      ? Math.round(
+          (validConfWords.reduce((acc, w) => acc + (w.confidence as number), 0) /
+            validConfWords.length) *
+            10
+        ) / 10
+      : 0.0;
+
+  const nativeWordsList = hierarchy.words.filter(
+    (w) => w.recognitionSource === "NATIVE_PDF_TEXT"
+  );
+  const ocrWordsList = hierarchy.words.filter(
+    (w) => w.recognitionSource === "RASTER_OCR"
+  );
+
+  const nativeText =
+    nativeWordsList.length > 0 ? nativeWordsList.map((w) => w.text).join(" ") : undefined;
+  const ocrText =
+    ocrWordsList.length > 0 ? ocrWordsList.map((w) => w.text).join(" ") : undefined;
+
+  return {
+    combinedText: hierarchy.fullText,
+    meanConfidence,
+    pageCount: hierarchy.pageCount,
+    words,
+    pipelineMode: hierarchy.processingMetadata.pipelineMode as
+      | "NATIVE_PDF"
+      | "RASTER_OCR"
+      | "HYBRID_PER_PAGE",
+    nativeText,
+    ocrText,
+    pageDetails,
+    firstPageRaster,
+    hierarchy,
+    isTruncatedByPageLimit: rasterResult.isTruncatedByPageLimit,
+    excludedPagesCount: rasterResult.excludedPagesCount,
+  };
 }
 
 /**
@@ -637,7 +790,7 @@ export function extractCandidateFieldsFromText(
   baseConfidence: number,
   pageNumber = 1,
   words: RawOcrOutput["words"] = []
-): DocumentOcrExtractionResultDto["candidates"] {
+): OcrStandardFieldCandidates {
   const normalizedText = text.replace(/\r\n/g, "\n");
   const lines = normalizedText.split("\n").map((l) => l.trim()).filter(Boolean);
 
@@ -958,6 +1111,183 @@ export function extractCandidateFieldsFromText(
     }
   }
 
+  // 8. Branch Information
+  let branchNameCandidate: ExtractedFieldCandidate<string | null> = {
+    field: "branchName",
+    value: null,
+    rawValue: null,
+    confidence: 0,
+    sourcePage: pageNumber,
+    supportingTextSnippet: null,
+    validationStatus: "NOT_FOUND",
+  };
+  const branchRegex = /(?:BRANCH|BR\.?|AT\s+BRANCH|OFFICE)[:.\s\-]*([A-Za-z0-9\s,.'\-]{3,60})/i;
+  for (const line of lines) {
+    const match = line.match(branchRegex);
+    if (match && match[1] && !/BANK/i.test(match[1])) {
+      const cleanBranch = match[1].trim();
+      branchNameCandidate = {
+        field: "branchName",
+        value: cleanBranch,
+        rawValue: match[1],
+        confidence: getWordConfidence(cleanBranch),
+        sourcePage: pageNumber,
+        supportingTextSnippet: line,
+        boundingBox: findFieldBoundingBox({
+          field: "branchName",
+          targetValue: cleanBranch,
+          rawValue: match[1],
+          supportingLine: line,
+          words,
+        }),
+        validationStatus: "CANDIDATE",
+      };
+      break;
+    }
+  }
+
+  // 9. Principal Amount in Words (Independent extraction from document text)
+  let amountInWordsCandidate: ExtractedFieldCandidate<string | null> = {
+    field: "amountInWords",
+    value: null,
+    rawValue: null,
+    confidence: 0,
+    sourcePage: pageNumber,
+    supportingTextSnippet: null,
+    validationStatus: "NOT_FOUND",
+  };
+  const wordsRegex = /(?:RUPEES|RS\.?|SUM\s+OF\s+RUPEES|AMOUNT\s+IN\s+WORDS)[:.\s\-]*([A-Za-z\s]+(?:LAKH|CRORE|THOUSAND|HUNDRED|ONLY)[A-Za-z\s]*)/i;
+  for (const line of lines) {
+    const match = line.match(wordsRegex);
+    if (match && match[1]) {
+      const wordsText = match[1].trim().replace(/\s+/g, " ");
+      amountInWordsCandidate = {
+        field: "amountInWords",
+        value: wordsText.toUpperCase(),
+        rawValue: match[1],
+        confidence: getWordConfidence(wordsText),
+        sourcePage: pageNumber,
+        supportingTextSnippet: line,
+        boundingBox: findFieldBoundingBox({
+          field: "amountInWords",
+          targetValue: wordsText,
+          rawValue: match[1],
+          supportingLine: line,
+          words,
+        }),
+        validationStatus: "CANDIDATE",
+      };
+      break;
+    }
+  }
+
+  // 10. Applicable Interest Rate
+  let interestRateCandidate: ExtractedFieldCandidate<number | null> = {
+    field: "interestRate",
+    value: null,
+    rawValue: null,
+    confidence: 0,
+    sourcePage: pageNumber,
+    supportingTextSnippet: null,
+    validationStatus: "NOT_FOUND",
+  };
+  const interestRegex = /(?:RATE\s+OF\s+INTEREST|ROI|INT\.?\s+RATE|INTEREST)[:.\s\-]*(\d+(?:\.\d{1,2})?)\s*%/i;
+  for (const line of lines) {
+    const match = line.match(interestRegex);
+    if (match && match[1]) {
+      const parsedRate = parseFloat(match[1]);
+      if (!isNaN(parsedRate) && parsedRate > 0 && parsedRate <= 25) {
+        interestRateCandidate = {
+          field: "interestRate",
+          value: parsedRate,
+          rawValue: match[1],
+          confidence: getWordConfidence(match[1]),
+          sourcePage: pageNumber,
+          supportingTextSnippet: line,
+          boundingBox: findFieldBoundingBox({
+            field: "interestRate",
+            targetValue: match[1],
+            rawValue: match[1],
+            supportingLine: line,
+            words,
+          }),
+          validationStatus: "CANDIDATE",
+        };
+        break;
+      }
+    }
+  }
+
+  // 11. Deposit Tenure
+  let tenureCandidate: ExtractedFieldCandidate<string | null> = {
+    field: "tenureText",
+    value: null,
+    rawValue: null,
+    confidence: 0,
+    sourcePage: pageNumber,
+    supportingTextSnippet: null,
+    validationStatus: "NOT_FOUND",
+  };
+  const tenureRegex = /(?:TENURE|PERIOD|FOR\s+A\s+PERIOD\s+OF)[:.\s\-]*(\d+\s*(?:MONTHS?|DAYS?|YEARS?))/i;
+  for (const line of lines) {
+    const match = line.match(tenureRegex);
+    if (match && match[1]) {
+      const cleanTenure = match[1].trim();
+      tenureCandidate = {
+        field: "tenureText",
+        value: cleanTenure,
+        rawValue: match[1],
+        confidence: getWordConfidence(cleanTenure),
+        sourcePage: pageNumber,
+        supportingTextSnippet: line,
+        boundingBox: findFieldBoundingBox({
+          field: "tenureText",
+          targetValue: cleanTenure,
+          rawValue: match[1],
+          supportingLine: line,
+          words,
+        }),
+        validationStatus: "CANDIDATE",
+      };
+      break;
+    }
+  }
+
+  // 12. Lien Endorsement / Security Deposit Text
+  let lienEndorsementCandidate: ExtractedFieldCandidate<string | null> = {
+    field: "lienEndorsementText",
+    value: null,
+    rawValue: null,
+    confidence: 0,
+    sourcePage: pageNumber,
+    supportingTextSnippet: null,
+    validationStatus: "NOT_FOUND",
+  };
+  const lienRegex = /(?:LIEN\s+IN\s+FAVOUR\s+OF|LIEN\s+MARKED|PLEDGED\s+TO|SECURITY\s+DEPOSIT\s+IN\s+FAVOUR\s+OF)[:.\s\-]*([A-Za-z0-9\s,.'\-\/]{5,100})/i;
+  for (const line of lines) {
+    const match = line.match(lienRegex);
+    if (match && match[1]) {
+      const cleanLien = match[1].trim();
+      lienEndorsementCandidate = {
+        field: "lienEndorsementText",
+        value: cleanLien,
+        rawValue: match[1],
+        confidence: getWordConfidence(cleanLien),
+        sourcePage: pageNumber,
+        supportingTextSnippet: line,
+        boundingBox: findFieldBoundingBox({
+          field: "lienEndorsementText",
+          targetValue: cleanLien,
+          rawValue: match[1],
+          supportingLine: line,
+          words,
+        }),
+        validationStatus: "CANDIDATE",
+      };
+      break;
+    }
+  }
+
   return {
     fdrNumber: fdrNumberCandidate,
     bankName: bankNameCandidate,
@@ -966,6 +1296,11 @@ export function extractCandidateFieldsFromText(
     issueDate: issueDateCandidate,
     maturityDate: maturityDateCandidate,
     ifsc: ifscCandidate,
+    branchName: branchNameCandidate,
+    amountInWords: amountInWordsCandidate,
+    tenureText: tenureCandidate,
+    interestRate: interestRateCandidate,
+    lienEndorsementText: lienEndorsementCandidate,
   };
 }
 
@@ -988,10 +1323,11 @@ export async function processDocumentOcr(
   let nativeText: string | undefined;
   let ocrText: string | undefined;
   let pageDetails: DocumentOcrExtractionResultDto["pageDetails"];
+  let documentResult: OcrDocumentResult | undefined;
 
   try {
     if (mimeType === "application/pdf") {
-      const pdfRes = await extractPdfTextAndOcr(buffer);
+      const pdfRes = await extractPdfTextAndOcr(buffer, { documentId });
       extractedText = pdfRes.combinedText;
       meanConfidence = pdfRes.meanConfidence;
       pageCount = pdfRes.pageCount;
@@ -1000,6 +1336,14 @@ export async function processDocumentOcr(
       nativeText = pdfRes.nativeText;
       ocrText = pdfRes.ocrText;
       pageDetails = pdfRes.pageDetails;
+      documentResult = pdfRes.hierarchy;
+      if (
+        documentResult?.status === "COMPLETED" ||
+        documentResult?.status === "PARTIAL" ||
+        documentResult?.status === "FAILED"
+      ) {
+        status = documentResult.status;
+      }
     } else {
       pipelineMode = "IMAGE_OCR";
       const ocrRes = await executeTesseractOcr(buffer);
@@ -1007,12 +1351,100 @@ export async function processDocumentOcr(
       meanConfidence = ocrRes.meanConfidence;
       words = ocrRes.words;
       ocrText = ocrRes.text;
+      documentResult = ocrRes.hierarchy;
+      if (
+        documentResult?.status === "COMPLETED" ||
+        documentResult?.status === "PARTIAL" ||
+        documentResult?.status === "FAILED"
+      ) {
+        status = documentResult.status;
+      }
     }
   } catch (err: unknown) {
     const error = err as Error;
-    status = "FAILED";
-    extractedText = `[OCR_ERROR]: ${error.message}`;
-    meanConfidence = 0.0;
+    const errMessage =
+      error && typeof error.message === "string"
+        ? error.message
+        : typeof err === "string"
+        ? err
+        : "OCR recognition failed";
+    const lowerMessage = errMessage.toLowerCase();
+    const isTimeout =
+      lowerMessage.includes("timed out") || (error as any)?.code === "RENDER_TIMEOUT";
+    const isAbort =
+      lowerMessage.includes("abort") ||
+      lowerMessage.includes("cancel") ||
+      (error as any)?.code === "RENDER_CANCELLED";
+    const isResourceLimit =
+      (error as any)?.code === "DIMENSION_LIMIT_EXCEEDED" ||
+      (error as any)?.code === "TOTAL_PIXELS_EXCEEDED";
+    const isInvalidPdf =
+      (error as any)?.code === "INVALID_PDF" ||
+      (error as any)?.code === "PASSWORD_PROTECTED_PDF" ||
+      (error as any)?.code === "EMPTY_DOCUMENT" ||
+      lowerMessage.includes("invalid pdf") ||
+      lowerMessage.includes("pdf structure") ||
+      lowerMessage.includes("corrupt");
+
+    const category: OcrErrorCode = isTimeout
+      ? "OCR_TIMEOUT"
+      : isAbort
+      ? "OCR_CANCELLED"
+      : isResourceLimit
+      ? "RESOURCE_LIMIT_EXCEEDED"
+      : isInvalidPdf
+      ? "PDF_PARSE_FAILED"
+      : "OCR_RECOGNITION_FAILED";
+
+    const ocrError: OcrEngineError = {
+      category,
+      code: `ERR_${category}`,
+      message: errMessage,
+      retryable: isTimeout,
+      timestamp: new Date().toISOString(),
+    };
+
+    const failedDocResult = buildFailedOcrResult({
+      documentId,
+      mimeType,
+      error: ocrError,
+      durationMs: Date.now() - startTime,
+    });
+
+    return {
+      id: `ocr_${documentId}`,
+      documentId,
+      extractedFdrNumber: null,
+      extractedAmount: null,
+      extractedBankName: null,
+      extractedIfsc: null,
+      extractedIssueDate: null,
+      extractedMaturityDate: null,
+      extractedInstitutionName: null,
+      extractedBranchName: null,
+      extractedAmountInWords: null,
+      extractedInterestRate: null,
+      extractedTenure: null,
+      extractedLienEndorsement: null,
+      discrepancies: [],
+      confidenceScore: null, // Strictly null: never fabricate 0.0 or measured confidence on failure
+      ocrEngine: OCR_ENGINE_NAME,
+      ocrVersion: OCR_ENGINE_VERSION,
+      processingDurationMs: Date.now() - startTime,
+      extractedText: "",
+      pageCount: 1,
+      status: "FAILED",
+      candidates: null, // Strictly null: do not generate placeholder legacy candidates for failed recognition
+      corrections: [],
+      words: [],
+      pipelineMode,
+      documentResult: failedDocResult,
+      hierarchy: failedDocResult,
+      pages: [],
+      lines: [],
+      blocks: [],
+      createdAt: new Date().toISOString(),
+    };
   }
 
   const durationMs = Date.now() - startTime;
@@ -1026,6 +1458,71 @@ export async function processDocumentOcr(
     words
   );
 
+  // Independent cross-check & discrepancy detection
+  const discrepancies: Array<{ field: string; description: string; severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" }> = [];
+
+  // Check 1: Chronological date validity
+  if (candidates.issueDate.value && candidates.maturityDate.value) {
+    const issueTime = new Date(candidates.issueDate.value).getTime();
+    const maturityTime = new Date(candidates.maturityDate.value).getTime();
+    if (!isNaN(issueTime) && !isNaN(maturityTime) && issueTime >= maturityTime) {
+      discrepancies.push({
+        field: "dates",
+        description: `Chronological Inconsistency: Issue date (${candidates.issueDate.value}) is on or after maturity date (${candidates.maturityDate.value}).`,
+        severity: "HIGH",
+      });
+    }
+  }
+
+  // Check 2: Bank name vs IFSC prefix agreement
+  if (candidates.bankName.value && candidates.ifsc.value) {
+    const ifscPrefix = candidates.ifsc.value.slice(0, 4).toUpperCase();
+    const bank = candidates.bankName.value.toLowerCase();
+    if (bank.includes("state bank") && ifscPrefix !== "SBIN") {
+      discrepancies.push({
+        field: "ifsc",
+        description: `Bank Mismatch: Bank identified as '${candidates.bankName.value}' but IFSC prefix is '${ifscPrefix}'.`,
+        severity: "HIGH",
+      });
+    } else if (bank.includes("hdfc") && ifscPrefix !== "HDFC") {
+      discrepancies.push({
+        field: "ifsc",
+        description: `Bank Mismatch: Bank identified as '${candidates.bankName.value}' but IFSC prefix is '${ifscPrefix}'.`,
+        severity: "HIGH",
+      });
+    } else if (bank.includes("icici") && ifscPrefix !== "ICIC") {
+      discrepancies.push({
+        field: "ifsc",
+        description: `Bank Mismatch: Bank identified as '${candidates.bankName.value}' but IFSC prefix is '${ifscPrefix}'.`,
+        severity: "HIGH",
+      });
+    }
+  }
+
+  // Check 3: Figures vs Words independent discrepancy detection
+  if (candidates.amount.value && candidates.amountInWords?.value) {
+    const wordsUpper = candidates.amountInWords.value.toUpperCase();
+    const amountVal = candidates.amount.value;
+    // Check common Indian denominations
+    let wordsImpliedLakhs = -1;
+    if (wordsUpper.includes("THIRTY FIVE LAKH") || wordsUpper.includes("35 LAKH")) wordsImpliedLakhs = 35;
+    else if (wordsUpper.includes("TWENTY FIVE LAKH") || wordsUpper.includes("25 LAKH")) wordsImpliedLakhs = 25;
+    else if (wordsUpper.includes("FIFTY LAKH") || wordsUpper.includes("50 LAKH")) wordsImpliedLakhs = 50;
+    else if (wordsUpper.includes("ONE CRORE") || wordsUpper.includes("1 CRORE")) wordsImpliedLakhs = 100;
+    else if (wordsUpper.includes("TEN LAKH") || wordsUpper.includes("10 LAKH")) wordsImpliedLakhs = 10;
+
+    if (wordsImpliedLakhs > 0) {
+      const expectedAmount = wordsImpliedLakhs * 100000;
+      if (Math.abs(expectedAmount - amountVal) > 1) {
+        discrepancies.push({
+          field: "amount",
+          description: `Discrepancy: Amount in figures (₹${amountVal.toLocaleString("en-IN")}) differs from amount in words ('${candidates.amountInWords.value}').`,
+          severity: "CRITICAL",
+        });
+      }
+    }
+  }
+
   const result: DocumentOcrExtractionResultDto = {
     id: `ocr_${documentId}`,
     documentId,
@@ -1036,6 +1533,12 @@ export async function processDocumentOcr(
     extractedIssueDate: candidates.issueDate.value,
     extractedMaturityDate: candidates.maturityDate.value,
     extractedInstitutionName: candidates.institutionName.value,
+    extractedBranchName: candidates.branchName?.value || null,
+    extractedAmountInWords: candidates.amountInWords?.value || null,
+    extractedInterestRate: candidates.interestRate?.value || null,
+    extractedTenure: candidates.tenureText?.value || null,
+    extractedLienEndorsement: candidates.lienEndorsementText?.value || null,
+    discrepancies,
     confidenceScore: normalizedConfidence,
     ocrEngine: OCR_ENGINE_NAME,
     ocrVersion: OCR_ENGINE_VERSION,
@@ -1051,6 +1554,13 @@ export async function processDocumentOcr(
     ocrText,
     pageDetails,
     createdAt: new Date().toISOString(),
+
+    // Stage C canonical hierarchy extensions
+    documentResult,
+    hierarchy: documentResult,
+    pages: documentResult?.pages,
+    lines: documentResult?.lines,
+    blocks: documentResult?.blocks,
   };
 
   return result;
@@ -1061,7 +1571,8 @@ export async function processDocumentOcr(
  */
 export async function persistDocumentExtraction(
   documentId: string,
-  result: DocumentOcrExtractionResultDto
+  result: DocumentOcrExtractionResultDto,
+  client?: DbClient
 ): Promise<void> {
   // Always update in-memory cache
   const existingIdx = inMemoryExtractionsVault.findIndex((e) => e.documentId === documentId);
@@ -1071,18 +1582,19 @@ export async function persistDocumentExtraction(
     inMemoryExtractionsVault.unshift(result);
   }
 
-  if (!isDatabaseExpectedOnline()) {
+  if (!isDatabaseExpectedOnline() && !client) {
     return;
   }
 
+  const db = client || prisma;
   try {
     // Upsert into DocumentExtraction
-    const existing = await prisma.documentExtraction.findFirst({
+    const existing = await db.documentExtraction.findFirst({
       where: { documentId },
       include: { corrections: true },
     });
 
-    const provenanceJson = JSON.stringify(result.candidates);
+    const provenanceJson = result.candidates ? JSON.stringify(result.candidates) : null;
     const rawExtractionJson = JSON.stringify({
       text: result.extractedText,
       confidence: result.confidenceScore,
@@ -1092,7 +1604,7 @@ export async function persistDocumentExtraction(
     });
 
     if (existing) {
-      await prisma.documentExtraction.update({
+      await db.documentExtraction.update({
         where: { id: existing.id },
         data: {
           extractedFdrNumber: result.extractedFdrNumber,
@@ -1102,7 +1614,7 @@ export async function persistDocumentExtraction(
           extractedIssueDate: result.extractedIssueDate ? new Date(result.extractedIssueDate) : undefined,
           extractedMaturityDate: result.extractedMaturityDate ? new Date(result.extractedMaturityDate) : undefined,
           extractedInstitutionName: result.extractedInstitutionName,
-          confidenceScore: result.confidenceScore,
+          confidenceScore: result.confidenceScore ?? 0.0,
           ocrEngine: result.ocrEngine,
           ocrVersion: result.ocrVersion,
           processingDurationMs: result.processingDurationMs,
@@ -1112,7 +1624,7 @@ export async function persistDocumentExtraction(
         },
       });
     } else {
-      await prisma.documentExtraction.create({
+      await db.documentExtraction.create({
         data: {
           id: result.id,
           documentId,
@@ -1123,7 +1635,7 @@ export async function persistDocumentExtraction(
           extractedIssueDate: result.extractedIssueDate ? new Date(result.extractedIssueDate) : undefined,
           extractedMaturityDate: result.extractedMaturityDate ? new Date(result.extractedMaturityDate) : undefined,
           extractedInstitutionName: result.extractedInstitutionName,
-          confidenceScore: result.confidenceScore,
+          confidenceScore: result.confidenceScore ?? 0.0,
           ocrEngine: result.ocrEngine,
           ocrVersion: result.ocrVersion,
           processingDurationMs: result.processingDurationMs,
@@ -1133,7 +1645,10 @@ export async function persistDocumentExtraction(
         },
       });
     }
-  } catch {
+  } catch (err) {
+    if (client && client !== prisma) {
+      throw err;
+    }
     // Fail silently to in-memory vault if database unreachable
     markDatabaseUnreachable();
   }

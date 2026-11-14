@@ -29,7 +29,10 @@
 import { rasterizePdfDocument } from "./pdfRasterizer.ts";
 import { PNG } from "pngjs";
 import jpeg from "jpeg-js";
+import type { Prisma } from "@prisma/client";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
 import { decodeImageToRgba, type DecodedImage } from "./elaAndLayoutAnalyzer.ts";
 import type {
   DocumentVisualRegionDto,
@@ -440,23 +443,25 @@ export async function detectSealAndSignatureRegions(
 export async function persistDocumentVisualRegions(
   documentId: string,
   fdrId: string,
-  regions: DocumentVisualRegionDto[]
+  regions: DocumentVisualRegionDto[],
+  client?: DbClient
 ): Promise<void> {
   // Always update in-memory cache
   inMemoryVisualRegionsVault.set(documentId, regions);
 
-  if (!isDatabaseExpectedOnline()) {
+  if (!isDatabaseExpectedOnline() && !client) {
     return;
   }
 
+  const db = client || prisma;
   try {
     // Delete existing records for document to guarantee idempotency
-    await prisma.documentVisualRegion.deleteMany({
+    await db.documentVisualRegion.deleteMany({
       where: { documentId },
     });
 
     for (const r of regions) {
-      await prisma.documentVisualRegion.create({
+      await db.documentVisualRegion.create({
         data: {
           id: r.id,
           documentId,
@@ -478,7 +483,10 @@ export async function persistDocumentVisualRegions(
         },
       });
     }
-  } catch {
+  } catch (err) {
+    if (client && client !== prisma) {
+      throw err;
+    }
     // Database offline fallback
     markDatabaseUnreachable();
   }

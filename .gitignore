@@ -62,3 +62,5 @@ ml-prototype/data/
 ml-prototype/outputs/
 ml-prototype/runs/
 ml-prototype/logs/
+ml-prototype/ocr/data/
+ml-prototype/ocr/evaluation/

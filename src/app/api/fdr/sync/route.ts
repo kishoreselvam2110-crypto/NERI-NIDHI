@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { getCommandCenterData } from "@/lib/fdr/service";
+import { isDatabaseExpectedOnline } from "@/lib/db";
+import { DatabaseUnavailableError } from "@/lib/fdr/errors";
 import { syncPersistentAlerts, resolveAlert, resolveAllAlerts } from "@/lib/fdr/alertEngine";
 import {
   getCachedSyncResponse,
@@ -53,6 +55,19 @@ export async function GET(req: Request) {
         { status: 403 }
       );
     }
+  }
+
+  // Check database availability before performing live synchronization
+  if (!isDatabaseExpectedOnline()) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "DATABASE_UNAVAILABLE",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection failed. Live synchronization unavailable while database is offline.",
+      },
+      { status: 503 }
+    );
   }
 
   // Check high-speed micro-cache for rapid repeated queries (e.g. tab switches, concurrent tabs)
@@ -119,6 +134,24 @@ export async function GET(req: Request) {
     });
   } catch (err: unknown) {
     const error = err as Error;
+    const errorCode = typeof err === "object" && err !== null && "code" in err ? String((err as { code: unknown }).code) : undefined;
+    if (
+      error instanceof DatabaseUnavailableError ||
+      errorCode === "DATABASE_UNAVAILABLE" ||
+      !isDatabaseExpectedOnline() ||
+      error.message?.includes("database") ||
+      error.message?.includes("Prisma")
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "DATABASE_UNAVAILABLE",
+          code: "DATABASE_UNAVAILABLE",
+          message: "Database connection failed. Live synchronization unavailable while database is offline.",
+        },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       {
         success: false,

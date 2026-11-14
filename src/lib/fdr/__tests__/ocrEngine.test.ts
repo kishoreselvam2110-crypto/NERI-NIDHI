@@ -93,7 +93,7 @@ describe("FDR OCR Pipeline - End-to-End Extraction on Synthetic PDF", () => {
 
     assert.strictEqual(result.status, "COMPLETED");
     assert.strictEqual(result.ocrEngine, OCR_ENGINE_NAME);
-    assert.ok(result.confidenceScore >= 0.7, `Expected confidence >= 0.7, got ${result.confidenceScore}`);
+    assert.ok(result.confidenceScore !== null && result.confidenceScore >= 0.7, `Expected confidence >= 0.7, got ${result.confidenceScore}`);
     assert.strictEqual(result.extractedFdrNumber, "PNB-2026-FD-99410");
     assert.strictEqual(result.extractedAmount, 1500000);
     assert.strictEqual(result.extractedBankName, "Punjab National Bank");
@@ -107,10 +107,25 @@ describe("FDR OCR Pipeline - End-to-End Extraction on Synthetic PDF", () => {
 
     const result = await processDocumentOcr("doc-test-corrupt", corruptBuffer, "application/pdf");
 
-    // Recovers safely without crashing
-    assert.ok(result.status === "COMPLETED" || result.status === "FAILED");
+    // Recovers safely without crashing with explicit FAILED status
+    assert.strictEqual(result.status, "FAILED");
+    assert.strictEqual(result.confidenceScore, null, "Failed recognition must have null confidenceScore");
+    assert.strictEqual(result.candidates, null, "Failed recognition must not generate placeholder legacy candidates");
     assert.strictEqual(result.extractedFdrNumber, null);
     assert.strictEqual(result.extractedAmount, null);
+    assert.strictEqual(result.extractedText, "");
+    assert.strictEqual(result.words?.length, 0);
+  });
+
+  it("should guarantee that unsuccessful recognition produces strictly null confidence and zero candidate placeholders", async () => {
+    const invalidImageBuffer = Buffer.from("NOT_AN_IMAGE");
+    const result = await processDocumentOcr("doc-test-img-fail", invalidImageBuffer, "image/png");
+
+    assert.strictEqual(result.status, "FAILED");
+    assert.strictEqual(result.confidenceScore, null, "Confidence must be null, never 0.0 or a fabricated number");
+    assert.strictEqual(result.candidates, null, "Candidates must be null, never placeholder candidates");
+    assert.strictEqual(result.extractedText, "");
+    assert.ok(result.documentResult?.error, "Must attach typed OcrEngineError");
   });
 });
 

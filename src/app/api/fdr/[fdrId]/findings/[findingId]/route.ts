@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/db";
+import prisma, { markDatabaseUnreachable } from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { resolveRiskFinding, calculateCompositeFdrRisk } from "@/lib/fdr/riskEngine";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 import type { RiskFindingDto, RiskFindingCategory, RiskFindingSourceAnalysis, RiskFindingResolutionState } from "@/lib/fdr/types";
 
 /**
@@ -35,12 +34,22 @@ export async function PATCH(
       fdrInstitutionId = finding.fdr.institutionId;
     }
   } catch {
-    // Database offline
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot update risk finding.",
+      },
+      { status: 503 }
+    );
   }
 
   if (!fdrInstitutionId) {
-    const synthFdr = getSyntheticFdrInstruments().find((f) => f.id === fdrId);
-    fdrInstitutionId = synthFdr?.institutionId || "inst-synth-001";
+    return NextResponse.json(
+      { error: "Not Found", code: "FINDING_NOT_FOUND", message: `Risk finding '${findingId}' or associated FDR was not found.` },
+      { status: 404 }
+    );
   }
 
   const authCheck = verifyFdrAccess(auth, fdrInstitutionId);

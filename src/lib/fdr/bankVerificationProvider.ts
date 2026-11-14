@@ -39,52 +39,12 @@ interface SyntheticBankFixture {
   nature: "MATCH" | "AMOUNT_MISMATCH" | "NOT_FOUND" | "INCONCLUSIVE";
 }
 
-const SYNTHETIC_BANK_FIXTURES: Record<string, SyntheticBankFixture> = {
-  // Instrument 1: Standard Verified Deposit
-  "FDR-2021-SBI-88210": {
-    fdrNumber: "FDR-2021-SBI-88210",
-    expectedBankName: "State Bank of India",
-    coreLedgerAmount: 3500000,
-    accountStatus: "ACTIVE_PLEDGED",
-    isLienMarked: true,
-    lienConfirmedAt: "2021-08-15T10:00:00Z",
-    tenureMonths: 60,
-    nature: "MATCH",
-  },
-  // Instrument 2: Healthy deposit
-  "FDR-2022-PNB-44102": {
-    fdrNumber: "FDR-2022-PNB-44102",
-    expectedBankName: "Punjab National Bank",
-    coreLedgerAmount: 2500000,
-    accountStatus: "ACTIVE_PLEDGED",
-    isLienMarked: true,
-    lienConfirmedAt: "2022-11-20T11:30:00Z",
-    tenureMonths: 36,
-    nature: "MATCH",
-  },
-  // Instrument 3: Amount Mismatch (Ledger has ₹1,50,000 vs submitted ₹15,00,000)
-  "FDR-2023-CAN-11923": {
-    fdrNumber: "FDR-2023-CAN-11923",
-    expectedBankName: "Canara Bank",
-    coreLedgerAmount: 150000, // Deficit!
-    accountStatus: "ACTIVE_PLEDGED",
-    isLienMarked: false,
-    lienConfirmedAt: "",
-    tenureMonths: 60,
-    nature: "AMOUNT_MISMATCH",
-  },
-  // Instrument 4: Closed / Non-existent instrument
-  "FDR-2024-HDF-90114": {
-    fdrNumber: "FDR-2024-HDF-90114",
-    expectedBankName: "HDFC Bank",
-    coreLedgerAmount: 0,
-    accountStatus: "NOT_FOUND",
-    isLienMarked: false,
-    lienConfirmedAt: "",
-    tenureMonths: 0,
-    nature: "NOT_FOUND",
-  },
-};
+/**
+ * HISTORICAL QUARANTINE: Synthetic demonstration fixtures are permanently deactivated.
+ * Under strict real-data-only compliance policy, no simulated or fabricated bank records
+ * can be matched or returned.
+ */
+const SYNTHETIC_BANK_FIXTURES: Record<string, SyntheticBankFixture> = {};
 
 /**
  * Deterministic Sandbox Bank Verification Provider
@@ -92,7 +52,7 @@ const SYNTHETIC_BANK_FIXTURES: Record<string, SyntheticBankFixture> = {
  */
 export class SandboxBankVerificationProvider implements BankVerificationProvider {
   readonly providerKey = "SANDBOX_GATEWAY";
-  readonly providerName = "FDR Guardian AI Deterministic Sandbox Gateway [SIMULATION]";
+  readonly providerName = "FDR Guardian AI Deterministic Sandbox Gateway [QUARANTINED - DISABLED]";
   readonly mode: BankVerificationMode = "SANDBOX_SIMULATED";
 
   async getStatus(): Promise<BankVerificationProviderStatusDto> {
@@ -100,15 +60,15 @@ export class SandboxBankVerificationProvider implements BankVerificationProvider
       providerKey: this.providerKey,
       providerName: this.providerName,
       mode: this.mode,
-      isConfigured: true,
-      status: "ONLINE",
+      isConfigured: false,
+      status: "OFFLINE",
       supportedFeatures: {
-        referenceValidation: true,
-        amountComparison: true,
-        issuingBankComparison: true,
-        lienConfirmation: true,
+        referenceValidation: false,
+        amountComparison: false,
+        issuingBankComparison: false,
+        lienConfirmation: false,
       },
-      disclaimer: BANK_VERIFICATION_SANDBOX_DISCLAIMER,
+      disclaimer: "QUARANTINED: Sandbox fixtures are disabled under strict real-data-only policy. No simulated outcomes or mock matches are permitted.",
     };
   }
 
@@ -116,210 +76,29 @@ export class SandboxBankVerificationProvider implements BankVerificationProvider
     params: BankVerificationRequestParams
   ): Promise<BankVerificationResponseDto> {
     const startTime = Date.now();
-    const correlationId = `req_corr_sbx_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    const correlationId = `req_corr_sbx_disabled_${Date.now()}`;
+    const { fdrNumber, amount, bankName, ifscCode } = params;
 
-    const { fdrNumber, amount, bankName, ifscCode, simulationScenario } = params;
-
-    // Handle explicit simulation scenarios
-    const scenario = simulationScenario || this.resolveScenarioFromReference(fdrNumber);
-
-    // Simulated Timeout Handling
-    if (scenario === "TIMEOUT") {
-      const durationMs = Date.now() - startTime + 50;
-      return {
-        id: `bvr_${Date.now()}`,
-        correlationId,
-        fdrId: params.fdrId,
-        providerKey: this.providerKey,
-        providerName: this.providerName,
-        verificationMode: "SANDBOX_SIMULATED",
-        outcome: "UNAVAILABLE",
-        status: "TIMEOUT",
-        requestedFields: { fdrNumber, amount, bankName, ifscCode },
-        verifiedFields: null,
-        comparisons: [],
-        disclaimer: BANK_VERIFICATION_SANDBOX_DISCLAIMER,
-        inconclusiveReason: "Simulated core banking gateway did not respond within 3000ms SLA window.",
-        error: {
-          code: "PROVIDER_TIMEOUT",
-          message: "Simulated sandbox provider connection timed out. No response received from bank endpoint.",
-        },
-        durationMs,
-        timestamp: new Date().toISOString(),
-        requestedBy: {
-          userId: params.officerUserId,
-          name: params.officerName,
-          role: params.officerRole,
-        },
-      };
-    }
-
-    // Simulated Provider Unavailable Handling
-    if (scenario === "UNAVAILABLE") {
-      const durationMs = Date.now() - startTime + 10;
-      return {
-        id: `bvr_${Date.now()}`,
-        correlationId,
-        fdrId: params.fdrId,
-        providerKey: this.providerKey,
-        providerName: this.providerName,
-        verificationMode: "SANDBOX_SIMULATED",
-        outcome: "UNAVAILABLE",
-        status: "UNAVAILABLE",
-        requestedFields: { fdrNumber, amount, bankName, ifscCode },
-        verifiedFields: null,
-        comparisons: [],
-        disclaimer: BANK_VERIFICATION_SANDBOX_DISCLAIMER,
-        inconclusiveReason: "Simulated core banking provider is undergoing scheduled maintenance.",
-        error: {
-          code: "SERVICE_UNAVAILABLE",
-          message: "Simulated banking provider gateway is offline for inter-bank batch reconciliation.",
-        },
-        durationMs,
-        timestamp: new Date().toISOString(),
-        requestedBy: {
-          userId: params.officerUserId,
-          name: params.officerName,
-          role: params.officerRole,
-        },
-      };
-    }
-
-    // Simulated Inconclusive Handling
-    if (scenario === "INCONCLUSIVE") {
-      const durationMs = Date.now() - startTime + 15;
-      return {
-        id: `bvr_${Date.now()}`,
-        correlationId,
-        fdrId: params.fdrId,
-        providerKey: this.providerKey,
-        providerName: this.providerName,
-        verificationMode: "SANDBOX_SIMULATED",
-        outcome: "INCONCLUSIVE",
-        status: "COMPLETED",
-        requestedFields: { fdrNumber, amount, bankName, ifscCode },
-        verifiedFields: {
-          fdrNumber,
-          amount: null,
-          bankName: null,
-          accountStatus: null,
-          isLienMarked: false,
-          lienConfirmedAt: null,
-        },
-        comparisons: [
-          {
-            field: "fdrNumber",
-            submittedValue: fdrNumber,
-            providerValue: fdrNumber,
-            isMatch: true,
-            notes: "Certificate reference indexed in legacy ledger; digital balance inquiry unavailable.",
-          },
-        ],
-        disclaimer: BANK_VERIFICATION_SANDBOX_DISCLAIMER,
-        inconclusiveReason: "Branch record requires manual physical officer confirmation; core ledger query returned partial record.",
-        durationMs,
-        timestamp: new Date().toISOString(),
-        requestedBy: {
-          userId: params.officerUserId,
-          name: params.officerName,
-          role: params.officerRole,
-        },
-      };
-    }
-
-    // Lookup fixture or compute synthetic outcome
-    const fixture = SYNTHETIC_BANK_FIXTURES[fdrNumber];
-
-    let outcome: BankVerificationOutcome;
-    let verifiedAmount: number | null;
-    let verifiedBank: string | null;
-    let verifiedAccountStatus: "ACTIVE_PLEDGED" | "CLOSED" | "NOT_FOUND" | "FROZEN" | null;
-    let isLienMarked: boolean;
-
-    if (scenario === "NOT_FOUND" || (fixture && fixture.nature === "NOT_FOUND")) {
-      outcome = "SANDBOX_NOT_FOUND";
-      verifiedAmount = null;
-      verifiedBank = null;
-      verifiedAccountStatus = "NOT_FOUND";
-      isLienMarked = false;
-    } else if (scenario === "AMOUNT_MISMATCH" || (fixture && fixture.nature === "AMOUNT_MISMATCH")) {
-      outcome = "SANDBOX_MISMATCH";
-      verifiedAmount = (fixture && fixture.nature === "AMOUNT_MISMATCH") ? fixture.coreLedgerAmount : Math.round(amount * 0.1);
-      verifiedBank = fixture ? fixture.expectedBankName : bankName;
-      verifiedAccountStatus = "ACTIVE_PLEDGED";
-      isLienMarked = false;
-    } else {
-      // Default: Match scenario
-      outcome = "SANDBOX_MATCH";
-      verifiedAmount = fixture ? fixture.coreLedgerAmount : amount;
-      verifiedBank = fixture ? fixture.expectedBankName : bankName;
-      verifiedAccountStatus = "ACTIVE_PLEDGED";
-      isLienMarked = true;
-    }
-
-    // Build structured comparison records
-    const comparisons: BankVerificationComparisonItem[] = [
-      {
-        field: "fdrNumber",
-        submittedValue: fdrNumber,
-        providerValue: outcome === "SANDBOX_NOT_FOUND" ? null : fdrNumber,
-        isMatch: outcome !== "SANDBOX_NOT_FOUND",
-        notes: outcome === "SANDBOX_NOT_FOUND" ? "Certificate not located on simulated bank register" : "Exact match on certificate reference",
-      },
-      {
-        field: "amount",
-        submittedValue: `₹${amount.toLocaleString("en-IN")}`,
-        providerValue: verifiedAmount !== null ? `₹${verifiedAmount.toLocaleString("en-IN")}` : null,
-        isMatch: verifiedAmount !== null && Math.abs(verifiedAmount - amount) < 1,
-        notes:
-          verifiedAmount !== null && Math.abs(verifiedAmount - amount) < 1
-            ? "Pledged deposit amount confirmed on core balance ledger"
-            : `Discrepancy detected: Requested ₹${amount.toLocaleString("en-IN")} vs Verified ${verifiedAmount ? `₹${verifiedAmount.toLocaleString("en-IN")}` : "NULL"}`,
-      },
-      {
-        field: "issuingBank",
-        submittedValue: bankName,
-        providerValue: verifiedBank,
-        isMatch: verifiedBank !== null && (verifiedBank.toLowerCase().includes(bankName.toLowerCase()) || bankName.toLowerCase().includes(verifiedBank.toLowerCase())),
-        notes: "Issuing bank corporate entity validated",
-      },
-    ];
-
-    if (ifscCode) {
-      comparisons.push({
-        field: "ifscCode",
-        submittedValue: ifscCode,
-        providerValue: ifscCode,
-        isMatch: true,
-        notes: "RBI core routing settlement IFSC verified",
-      });
-    }
-
-    const durationMs = Date.now() - startTime + 8;
-
+    // Strict containment: Never return SANDBOX_MATCH. Always return UNAVAILABLE.
     return {
-      id: `bvr_${Date.now()}`,
+      id: `bvr_disabled_${Date.now()}`,
       correlationId,
       fdrId: params.fdrId,
       providerKey: this.providerKey,
       providerName: this.providerName,
       verificationMode: "SANDBOX_SIMULATED",
-      outcome,
-      status: "COMPLETED",
+      outcome: "UNAVAILABLE",
+      status: "UNAVAILABLE",
       requestedFields: { fdrNumber, amount, bankName, ifscCode },
-      verifiedFields: {
-        fdrNumber: outcome === "SANDBOX_NOT_FOUND" ? null : fdrNumber,
-        amount: verifiedAmount,
-        bankName: verifiedBank,
-        accountStatus: verifiedAccountStatus,
-        isLienMarked,
-        lienConfirmedAt: isLienMarked ? new Date().toISOString() : null,
+      verifiedFields: null,
+      comparisons: [],
+      disclaimer: "QUARANTINED: Sandbox bank verification fixtures are permanently disabled under strict real-data-only compliance policy. Only authentic, authorized external banking provider connections may verify genuine FDR records.",
+      inconclusiveReason: "Sandbox simulated fixtures are quarantined and disabled under real-data-only policy. Live bank credentials required.",
+      error: {
+        code: "SANDBOX_DISABLED",
+        message: "Sandbox bank verification simulation is disabled under regulatory real-data-only containment policy. No simulated outcomes or fake matches permitted.",
       },
-      comparisons,
-      disclaimer: BANK_VERIFICATION_SANDBOX_DISCLAIMER,
-      inconclusiveReason: null,
-      error: null,
-      durationMs,
+      durationMs: Date.now() - startTime,
       timestamp: new Date().toISOString(),
       requestedBy: {
         userId: params.officerUserId,
@@ -328,23 +107,8 @@ export class SandboxBankVerificationProvider implements BankVerificationProvider
       },
     };
   }
-
-  private resolveScenarioFromReference(ref: string): "MATCH" | "AMOUNT_MISMATCH" | "NOT_FOUND" | "INCONCLUSIVE" | "UNAVAILABLE" | "TIMEOUT" {
-    const upper = ref.toUpperCase();
-    if (upper.includes("TIMEOUT")) return "TIMEOUT";
-    if (upper.includes("UNAVAILABLE") || upper.includes("DOWN")) return "UNAVAILABLE";
-    if (upper.includes("INCONCLUSIVE") || upper.includes("PARTIAL")) return "INCONCLUSIVE";
-    if (upper.includes("NOTFOUND") || upper.includes("UNKNOWN")) return "NOT_FOUND";
-    if (upper.includes("MISMATCH") || upper.includes("DEFICIT")) return "AMOUNT_MISMATCH";
-    return "MATCH";
-  }
 }
 
-/**
- * Production Adapter Boundary (Unconfigured Placeholder)
- * Demonstrates how a real authorized provider (e.g. SFMS Gateway or RBI Open Banking)
- * would connect in the future, while strictly returning NOT_CONFIGURED today.
- */
 export class UnconfiguredProductionBankProvider implements BankVerificationProvider {
   readonly providerKey = "PRODUCTION_SFMS_GATEWAY";
   readonly providerName = "RBI / SFMS Structured Financial Messaging System [LIVE - UNCONFIGURED]";
@@ -363,7 +127,7 @@ export class UnconfiguredProductionBankProvider implements BankVerificationProvi
         issuingBankComparison: false,
         lienConfirmation: false,
       },
-      disclaimer: "No official production SFMS or Open Banking API credentials configured. Platform operates exclusively under Sandbox simulation mode.",
+      disclaimer: "No official production SFMS or Open Banking API credentials configured. Live verification is currently unconfigured; simulated sandbox verifications are strictly disabled under real-data-only compliance policy.",
     };
   }
 
@@ -409,7 +173,7 @@ export class UnconfiguredProductionBankProvider implements BankVerificationProvi
  * Factory / Registry to obtain the active Bank Verification Provider
  */
 export function getBankVerificationProvider(
-  preferMode: BankVerificationMode = "SANDBOX_SIMULATED"
+  preferMode: BankVerificationMode = "PRODUCTION_LIVE"
 ): BankVerificationProvider {
   if (preferMode === "PRODUCTION_LIVE") {
     return new UnconfiguredProductionBankProvider();
@@ -458,7 +222,7 @@ export async function executeBankVerificationRequest(
   }
 
   // 3. Obtain provider and execute verification
-  const provider = providerOverride || getBankVerificationProvider("SANDBOX_SIMULATED");
+  const provider = providerOverride || getBankVerificationProvider("PRODUCTION_LIVE");
   const response = await provider.verifyInstrument(params);
 
   // 4. Persist to PostgreSQL (or in-memory registry fallback)

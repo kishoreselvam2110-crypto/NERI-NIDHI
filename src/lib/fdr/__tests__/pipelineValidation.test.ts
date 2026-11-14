@@ -156,10 +156,10 @@ describe("Phase 4: End-to-End Document Pipeline Validation", () => {
     assert.equal(ocrResult.documentId, docId);
     assert.ok(ocrResult.extractedText.includes("STATE BANK OF INDIA"));
     assert.ok(ocrResult.extractedText.includes("FDR-2021-SBI-88210"));
-    assert.ok(ocrResult.confidenceScore > 0.7);
+    assert.ok(ocrResult.confidenceScore !== null && ocrResult.confidenceScore > 0.7);
 
     // Verify candidate field extraction & bounding box coordinates
-    const candidates = ocrResult.candidates;
+    const candidates = ocrResult.candidates!;
     assert.ok(candidates.fdrNumber);
     assert.equal(candidates.fdrNumber.validationStatus, "CANDIDATE");
     assert.equal(candidates.fdrNumber.value, "FDR-2021-SBI-88210");
@@ -330,9 +330,9 @@ describe("Phase 4: End-to-End Document Pipeline Validation", () => {
     // OCR on corrupted buffer should handle error gracefully without throwing uncaught exceptions
     const ocrResult = await processDocumentOcr(docId, corruptBuffer, "application/pdf");
     assert.ok(ocrResult);
-    // Extracted candidates must NOT claim authentic values
-    assert.equal(ocrResult.candidates.fdrNumber.validationStatus, "NOT_FOUND");
-    assert.equal(ocrResult.candidates.amount.validationStatus, "NOT_FOUND");
+    assert.strictEqual(ocrResult.status, "FAILED");
+    assert.strictEqual(ocrResult.confidenceScore, null);
+    assert.strictEqual(ocrResult.candidates, null);
 
     // ELA on corrupted buffer should return FAILED status or handle error gracefully
     const elaResult = await performErrorLevelAnalysis(docId, corruptBuffer, "application/pdf");

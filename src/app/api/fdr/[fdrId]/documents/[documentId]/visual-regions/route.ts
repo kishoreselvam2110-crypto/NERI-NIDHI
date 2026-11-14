@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/db";
+import prisma, { markDatabaseUnreachable } from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { retrieveDocument } from "@/lib/storage/fdrStorage";
 import {
@@ -10,7 +10,6 @@ import {
 } from "@/lib/fdr/sealAndSignatureDetector";
 import { getInMemoryExtraction } from "@/lib/fdr/ocrEngine";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 import { SEAL_SIGNATURE_REGULATORY_DISCLAIMER } from "@/lib/fdr/types";
 import type { DocumentVisualRegionDto } from "@/lib/fdr/types";
 
@@ -86,14 +85,21 @@ export async function GET(
       };
     }
   } catch {
-    // Database offline
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot retrieve authentic visual regions.",
+      },
+      { status: 503 }
+    );
   }
 
   // Fallback: check in-memory uploaded documents
   if (!docRecord) {
     const inMemDoc = findInMemoryDocument(documentId);
-    if (inMemDoc) {
-      const syntheticFdr = getSyntheticFdrInstruments().find((f) => f.id === inMemDoc.fdrId);
+    if (inMemDoc && inMemDoc.fdrId === fdrId) {
       const inMemRegions = getInMemoryVisualRegions(documentId);
       docRecord = {
         id: inMemDoc.id,
@@ -101,9 +107,6 @@ export async function GET(
         fileName: inMemDoc.fileName,
         mimeType: inMemDoc.mimeType,
         storageKey: inMemDoc.storageKey,
-        fdr: syntheticFdr
-          ? { institutionId: syntheticFdr.institutionId, fdrNumber: syntheticFdr.fdrNumber }
-          : { institutionId: "inst-synth-001", fdrNumber: inMemDoc.fdrId },
         visualRegions: inMemRegions || null,
       };
     }
@@ -111,7 +114,7 @@ export async function GET(
 
   if (!docRecord) {
     return NextResponse.json(
-      { error: "Not Found", message: `Document '${documentId}' does not exist.` },
+      { error: "Not Found", code: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' does not exist.` },
       { status: 404 }
     );
   }
@@ -162,7 +165,7 @@ export async function GET(
       if (c.rawValue && c.boundingBox) {
         ocrWords.push({
           text: c.rawValue,
-          confidence: c.confidence,
+          confidence: c.confidence ?? 0,
           bbox: c.boundingBox,
         });
       }

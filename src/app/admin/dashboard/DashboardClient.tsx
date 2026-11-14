@@ -51,178 +51,54 @@ export interface DashboardApplication {
   };
 }
 
-const SEED_APPLICATIONS: DashboardApplication[] = [
-  {
-    id: "app-2026-001",
-    institutionId: "inst-001",
-    currentStatus: "submitted",
-    terChargesPaid: true,
-    submissionDate: "2026-10-25T14:30:00Z",
-    institution: {
-      id: "inst-001",
-      name: "Apex Institute of Science & Technology",
-      trustName: "Shri Vidya Educational Trust",
-      landAreaAcres: 12.5,
-      contactEmail: "admin@apexinstitute.edu.in",
-      category: "Engineering & Technology",
-      totalIntake: 240,
-      facilities: [
-        { id: "f-1", roomType: "Classroom", areaSqM: 200, seatingCapacity: 60, isBarrierFree: true },
-        { id: "f-2", roomType: "Classroom", areaSqM: 200, seatingCapacity: 60, isBarrierFree: true },
-        { id: "f-3", roomType: "Laboratory", areaSqM: 250, seatingCapacity: 35, isBarrierFree: true },
-        { id: "f-4", roomType: "Seminar Hall", areaSqM: 180, seatingCapacity: 150, isBarrierFree: false },
-        { id: "f-5", roomType: "Admin Office", areaSqM: 90, seatingCapacity: 15, isBarrierFree: true },
-        { id: "f-6", roomType: "Faculty Room", areaSqM: 140, seatingCapacity: 25, isBarrierFree: true },
-      ],
-      faculties: [
-        { id: "fm-1", panNumber: "ABCDE1234F", fullName: "Dr. R. Ramanathan", cadre: "Professor", qualification: "Ph.D" },
-        { id: "fm-2", panNumber: "BCDEF2345G", fullName: "Dr. S. Kulkarni", cadre: "Professor", qualification: "Ph.D" },
-        { id: "fm-3", panNumber: "CDEFG3456H", fullName: "A. Sengupta", cadre: "Associate Professor", qualification: "M.Tech" },
-        { id: "fm-4", panNumber: "DEFGH4567J", fullName: "M. Jayaraman", cadre: "Associate Professor", qualification: "Ph.D" },
-        { id: "fm-5", panNumber: "EFGHI5678K", fullName: "P. Deshmukh", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-6", panNumber: "FGHIJ6789L", fullName: "V. Sharma", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-7", panNumber: "GHIJK7890M", fullName: "K. Narayanan", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-8", panNumber: "HIJKL8901N", fullName: "R. Agarwal", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-9", panNumber: "IJKLM9012P", fullName: "N. Banerjee", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-10", panNumber: "JKLMN0123Q", fullName: "T. Swaminathan", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-11", panNumber: "KLMNO1234R", fullName: "H. Patel", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-12", panNumber: "LMNOP2345S", fullName: "S. Venkatesh", cadre: "Assistant Professor", qualification: "Ph.D" },
-      ],
-    },
-    inspectionNotes: {
-      profile: { status: "pending", remarks: "" },
-      infrastructure: { status: "pending", remarks: "" },
-      facultyFSR: { status: "pending", remarks: "" },
-      terCharges: { status: "verified", remarks: "Receipt verified through payment gateway." },
-      overallRemarks: "",
-    },
-  },
-  {
-    id: "app-2026-002",
-    institutionId: "inst-002",
-    currentStatus: "under_scrutiny",
-    terChargesPaid: true,
-    submissionDate: "2026-10-24T10:15:00Z",
-    institution: {
-      id: "inst-002",
-      name: "Bharat College of Engineering & Research",
-      trustName: "Bharat Rural Education Society",
-      landAreaAcres: 6.8,
-      contactEmail: "principal@bharatcollege.ac.in",
-      category: "Engineering & Technology",
-      totalIntake: 300,
-      facilities: [
-        { id: "f-21", roomType: "Classroom", areaSqM: 180, seatingCapacity: 60, isBarrierFree: true },
-        { id: "f-22", roomType: "Classroom", areaSqM: 180, seatingCapacity: 60, isBarrierFree: true },
-        { id: "f-23", roomType: "Laboratory", areaSqM: 200, seatingCapacity: 30, isBarrierFree: false },
-        { id: "f-24", roomType: "Admin Office", areaSqM: 80, seatingCapacity: 10, isBarrierFree: true },
-        { id: "f-25", roomType: "Faculty Room", areaSqM: 90, seatingCapacity: 15, isBarrierFree: true },
-      ],
-      faculties: [
-        { id: "fm-21", panNumber: "MNPQR1234A", fullName: "Dr. K. Joshi", cadre: "Professor", qualification: "Ph.D" },
-        { id: "fm-22", panNumber: "NPQRS2345B", fullName: "S. Rao", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-23", panNumber: "PQRST3456C", fullName: "A. Verma", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-24", panNumber: "QRSTU4567D", fullName: "D. Roy", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-25", panNumber: "RSTUV5678E", fullName: "N. Gupta", cadre: "Assistant Professor", qualification: "M.Tech" },
-      ],
-    },
-    inspectionNotes: {
-      profile: { status: "verified", remarks: "Land title and revenue deed verified." },
-      infrastructure: { status: "deficient", remarks: "Total built-up area is 730 sq.m, below the 1000 sq.m threshold." },
-      facultyFSR: { status: "deficient", remarks: "5 faculty for 300 intake gives 1:60 ratio, severely violating 1:20 norm." },
-      terCharges: { status: "verified", remarks: "Fee paid in full." },
-      overallRemarks: "Application flagged with infrastructure and faculty deficiencies.",
-    },
-  },
-  {
-    id: "app-2026-003",
-    institutionId: "inst-003",
-    currentStatus: "verified",
-    terChargesPaid: true,
-    submissionDate: "2026-10-22T09:00:00Z",
-    institution: {
-      id: "inst-003",
-      name: "National Academy of Technology",
-      trustName: "National Foundation for Education",
-      landAreaAcres: 15.0,
-      contactEmail: "dean@nat.org.in",
-      category: "Management & Tech",
-      totalIntake: 180,
-      facilities: [
-        { id: "f-31", roomType: "Classroom", areaSqM: 250, seatingCapacity: 70, isBarrierFree: true },
-        { id: "f-32", roomType: "Classroom", areaSqM: 250, seatingCapacity: 70, isBarrierFree: true },
-        { id: "f-33", roomType: "Laboratory", areaSqM: 300, seatingCapacity: 45, isBarrierFree: true },
-        { id: "f-34", roomType: "Seminar Hall", areaSqM: 220, seatingCapacity: 200, isBarrierFree: true },
-        { id: "f-35", roomType: "Admin Office", areaSqM: 100, seatingCapacity: 20, isBarrierFree: true },
-        { id: "f-36", roomType: "Faculty Room", areaSqM: 150, seatingCapacity: 30, isBarrierFree: true },
-      ],
-      faculties: [
-        { id: "fm-31", panNumber: "STUVW1234F", fullName: "Dr. A. Mehra", cadre: "Professor", qualification: "Ph.D" },
-        { id: "fm-32", panNumber: "TUVWX2345G", fullName: "Dr. G. Sundaram", cadre: "Professor", qualification: "Ph.D" },
-        { id: "fm-33", panNumber: "UVWXY3456H", fullName: "R. Kapoor", cadre: "Associate Professor", qualification: "Ph.D" },
-        { id: "fm-34", panNumber: "VWXYZ4567J", fullName: "V. Nair", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-35", panNumber: "WXYZA5678K", fullName: "T. Chawla", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-36", panNumber: "XYZAB6789L", fullName: "P. Mukherjee", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-37", panNumber: "YZABC7890M", fullName: "B. Pillai", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-38", panNumber: "ZABCD8901N", fullName: "M. Bhatia", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-39", panNumber: "ABCDE9012P", fullName: "L. Fernandez", cadre: "Assistant Professor", qualification: "M.Tech" },
-        { id: "fm-310", panNumber: "BCDEF0123Q", fullName: "S. Trivedi", cadre: "Assistant Professor", qualification: "M.Tech" },
-      ],
-    },
-    inspectionNotes: {
-      profile: { status: "verified", remarks: "All documents in order." },
-      infrastructure: { status: "verified", remarks: "1270 sq.m valid built-up area exceeds threshold." },
-      facultyFSR: { status: "verified", remarks: "10 faculty for 180 intake satisfies 1:18 ratio (compliant)." },
-      terCharges: { status: "verified", remarks: "Verified." },
-      overallRemarks: "All norms cleared. Recommended for letter of approval.",
-    },
-  },
-];
+export interface DashboardClientProps {
+  initialApplications?: DashboardApplication[];
+}
 
-export function DashboardClient() {
-  const [applications, setApplications] = useState<DashboardApplication[]>(SEED_APPLICATIONS);
-  const [selectedAppId, setSelectedAppId] = useState<string>(SEED_APPLICATIONS[0].id);
+export function DashboardClient({ initialApplications = [] }: DashboardClientProps) {
+  const [applications, setApplications] = useState<DashboardApplication[]>(initialApplications);
+  const [selectedAppId, setSelectedAppId] = useState<string>(initialApplications[0]?.id || "");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [dataGridTab, setDataGridTab] = useState<"facilities" | "faculty" | "norms">("facilities");
   const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const selectedApp = applications.find((app) => app.id === selectedAppId) || applications[0];
+  const selectedApp = applications.find((app) => app.id === selectedAppId) || applications[0] || null;
 
   // Officer Scrutiny form state for currently selected application
   const [profileStatus, setProfileStatus] = useState<"verified" | "deficient" | "pending">(
-    selectedApp.inspectionNotes?.profile.status || "pending"
+    selectedApp?.inspectionNotes?.profile.status || "pending"
   );
   const [profileRemarks, setProfileRemarks] = useState<string>(
-    selectedApp.inspectionNotes?.profile.remarks || ""
+    selectedApp?.inspectionNotes?.profile.remarks || ""
   );
 
   const [infraStatus, setInfraStatus] = useState<"verified" | "deficient" | "pending">(
-    selectedApp.inspectionNotes?.infrastructure.status || "pending"
+    selectedApp?.inspectionNotes?.infrastructure.status || "pending"
   );
   const [infraRemarks, setInfraRemarks] = useState<string>(
-    selectedApp.inspectionNotes?.infrastructure.remarks || ""
+    selectedApp?.inspectionNotes?.infrastructure.remarks || ""
   );
 
   const [facultyStatus, setFacultyStatus] = useState<"verified" | "deficient" | "pending">(
-    selectedApp.inspectionNotes?.facultyFSR.status || "pending"
+    selectedApp?.inspectionNotes?.facultyFSR.status || "pending"
   );
   const [facultyRemarks, setFacultyRemarks] = useState<string>(
-    selectedApp.inspectionNotes?.facultyFSR.remarks || ""
+    selectedApp?.inspectionNotes?.facultyFSR.remarks || ""
   );
 
   const [terStatus, setTerStatus] = useState<"verified" | "deficient" | "pending">(
-    selectedApp.inspectionNotes?.terCharges.status || "verified"
+    selectedApp?.inspectionNotes?.terCharges.status || "verified"
   );
   const [terRemarks, setTerRemarks] = useState<string>(
-    selectedApp.inspectionNotes?.terCharges.remarks || ""
+    selectedApp?.inspectionNotes?.terCharges.remarks || ""
   );
 
   const [overallStatus, setOverallStatus] = useState<"submitted" | "under_scrutiny" | "verified" | "deficient">(
-    selectedApp.currentStatus
+    selectedApp?.currentStatus || "submitted"
   );
   const [overallRemarks, setOverallRemarks] = useState<string>(
-    selectedApp.inspectionNotes?.overallRemarks || ""
+    selectedApp?.inspectionNotes?.overallRemarks || ""
   );
 
   // Sync state when selectedApp changes
@@ -243,13 +119,13 @@ export function DashboardClient() {
   // Live calculations for selected institution
   const fsrNorm = useMemo(() => {
     return calculateFacultyStudentRatio(
-      selectedApp.institution.totalIntake,
-      selectedApp.institution.faculties.length
+      selectedApp?.institution?.totalIntake || 0,
+      selectedApp?.institution?.faculties?.length || 0
     );
   }, [selectedApp]);
 
   const areaNorm = useMemo(() => {
-    return validateBuiltUpArea(selectedApp.institution.facilities, 1000);
+    return validateBuiltUpArea(selectedApp?.institution?.facilities || [], 1000);
   }, [selectedApp]);
 
   // Statistics
@@ -331,6 +207,27 @@ export function DashboardClient() {
         return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
     }
   };
+
+  if (!selectedApp || applications.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center p-16 text-center border-2 border-dashed rounded-2xl bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 space-y-4">
+        <div className="h-12 w-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-xl">
+          🏛
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+            Institution not configured
+          </h2>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm">
+            No verified institution profile or active regulatory applications are currently registered. Real institutional data from an authenticated session or PostgreSQL database is required.
+          </p>
+        </div>
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-mono bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-medium">
+          <span>●</span> Zero verified applications loaded
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -510,7 +407,7 @@ export function DashboardClient() {
               <div className="flex flex-col items-end gap-1">
                 <span
                   className={`text-[11px] font-bold px-3 py-1 rounded-full uppercase border ${getStatusBadge(
-                    selectedApp.currentStatus
+                    selectedApp?.currentStatus || "submitted"
                   )}`}
                 >
                   {selectedApp.currentStatus.replace("_", " ")}

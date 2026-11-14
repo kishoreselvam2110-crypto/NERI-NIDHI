@@ -6,6 +6,7 @@ import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { NotificationDrawer } from "./NotificationDrawer";
 import { KeyboardShortcutsModal } from "./KeyboardShortcutsModal";
+import { useTheme } from "@/components/ui/ThemeProvider";
 import type { AlertDto } from "@/lib/fdr/types";
 
 interface TopHeaderProps {
@@ -30,6 +31,7 @@ export function TopHeader({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { theme, toggleTheme } = useTheme();
 
   const [localSearch, setLocalSearch] = useState(searchQuery || searchParams.get("query") || "");
   const [notifOpen, setNotifOpen] = useState(false);
@@ -102,14 +104,14 @@ export function TopHeader({
 
   return (
     <>
-      <header className="h-16 w-full bg-white border-b border-[#E5E7EB] sticky top-0 z-20 shadow-2xs">
+      <header className="h-16 w-full bg-white/95 dark:bg-[#0B0F19]/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800/90 sticky top-0 z-20 shadow-2xs transition-colors">
         <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
           {/* Left: Mobile Hamburger & Dynamic Breadcrumbs */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onToggleSidebar}
-              className="lg:hidden p-2 rounded-lg text-[#64748B] hover:text-[#111827] hover:bg-[#F8FAFC] cursor-pointer"
+              className="lg:hidden p-2 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               aria-label="Toggle navigation drawer"
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -118,21 +120,22 @@ export function TopHeader({
             </button>
 
             {/* Breadcrumb Hierarchy */}
-            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#64748B] min-w-0">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 min-w-0">
               <Link
                 href="/fdr?tab=overview"
-                className="font-medium hover:text-[#3758F9] truncate transition-colors"
+                className="font-bold text-slate-600 dark:text-slate-300 hover:text-[#3758F9] dark:hover:text-blue-400 truncate transition-colors flex items-center gap-1.5"
               >
-                FDR Guardian AI
+                <span className="w-2 h-2 rounded-full bg-[#3758F9] shadow-xs shadow-blue-500/50" />
+                <span>FDR Guardian AI</span>
               </Link>
-              <span className="text-[#CBD5E1]">/</span>
-              <span className="font-bold text-[#111827] truncate">
+              <span className="text-slate-300 dark:text-slate-700 font-bold">/</span>
+              <span className="font-extrabold text-slate-900 dark:text-white truncate bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-300 bg-clip-text text-transparent">
                 {currentPageTitle}
               </span>
               {fdrId && (
                 <>
-                  <span className="text-[#CBD5E1]">/</span>
-                  <span className="font-mono text-[11px] font-bold text-[#3758F9] bg-[#3758F9]/10 px-1.5 py-0.5 rounded border border-[#3758F9]/20 truncate max-w-[120px] sm:max-w-[200px]">
+                  <span className="text-slate-300 dark:text-slate-700 font-bold">/</span>
+                  <span className="font-mono text-[11px] font-extrabold text-[#2563EB] dark:text-blue-400 bg-blue-500/10 dark:bg-blue-500/20 px-2 py-0.5 rounded-md border border-blue-300 dark:border-blue-500/40 truncate max-w-[120px] sm:max-w-[200px] shadow-2xs">
                     {fdrId}
                   </span>
                 </>
@@ -143,7 +146,7 @@ export function TopHeader({
           {/* Center: Real Global Search Input (Desktop & Tablet) */}
           <div className="hidden md:flex items-center flex-1 max-w-sm lg:max-w-md mx-2">
             <div className="relative w-full">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8] pointer-events-none">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 pointer-events-none">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
                 </svg>
@@ -164,7 +167,7 @@ export function TopHeader({
                   }
                 }}
                 placeholder="Search FDR number, institution, or bank..."
-                className="w-full pl-9 pr-14 py-1.5 text-xs bg-[#F8FAFC] border border-[#E5E7EB] rounded-lg text-[#111827] placeholder:text-[#94A3B8] focus:bg-white focus:border-[#3758F9] focus:ring-1 focus:ring-[#3758F9] outline-none transition-all shadow-2xs"
+                className="w-full pl-9 pr-14 py-1.5 text-xs bg-slate-50/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-900 focus:border-[#3758F9] focus:ring-2 focus:ring-[#3758F9]/20 outline-none transition-all shadow-2xs"
                 aria-label="Global search across FDR reference number, institution, and bank"
               />
 
@@ -172,31 +175,50 @@ export function TopHeader({
                 <button
                   type="button"
                   onClick={handleClearSearch}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#111827] p-0.5 text-xs cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 p-0.5 text-xs cursor-pointer"
                   title="Clear search"
                 >
                   ✕
                 </button>
               ) : (
-                <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-[#94A3B8] bg-white border border-[#E5E7EB] rounded shadow-2xs pointer-events-none">
+                <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded shadow-2xs pointer-events-none">
                   /
                 </kbd>
               )}
             </div>
           </div>
 
-          {/* Right: Gateway Status, Notification Bell, Shortcuts, Officer Persona */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          {/* Right: Gateway Status, Theme Toggle, Notification Bell, Shortcuts, Officer Persona */}
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {/* Live Gateway Status Indicator */}
             <div
               title="External Core Banking & SFMS Gateway Status"
-              className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#F8FAFC] border border-[#E5E7EB] text-[11px] text-[#475569]"
+              className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-950/40 border border-emerald-300/80 dark:border-emerald-600/50 text-[11px] text-emerald-800 dark:text-emerald-300 font-bold shadow-2xs"
             >
-              <span className="h-2 w-2 rounded-full bg-[#10B981] animate-pulse" />
-              <span className="font-mono font-medium">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shadow-xs shadow-emerald-500/50" />
+              <span className="font-mono">
                 SFMS Gateway • Live
               </span>
             </div>
+
+            {/* Stylish Interactive Dark/Light Theme Toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={`Switch to ${theme === "dark" ? "Light" : "Dark"} Mode`}
+              aria-label="Toggle theme mode"
+              className="relative p-2 rounded-xl text-slate-600 dark:text-amber-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all border border-slate-200 dark:border-slate-800 cursor-pointer shadow-2xs group"
+            >
+              {theme === "dark" ? (
+                <svg className="w-4 h-4 text-amber-400 transition-transform duration-300 group-hover:rotate-45" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+                </svg>
+              ) : (
+                <svg className="w-4 h-4 text-indigo-600 transition-transform duration-300 group-hover:-rotate-12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+                </svg>
+              )}
+            </button>
 
             {/* Keyboard Shortcuts Dialog Trigger */}
             <button
@@ -204,16 +226,16 @@ export function TopHeader({
               onClick={() => setShortcutsOpen(true)}
               title="Keyboard Shortcuts (?)"
               aria-label="View keyboard shortcuts"
-              className="hidden sm:flex items-center justify-center p-2 rounded-lg text-[#64748B] hover:text-[#111827] hover:bg-[#F8FAFC] transition-colors border border-transparent hover:border-[#E5E7EB] cursor-pointer"
+              className="hidden sm:flex items-center justify-center px-2 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-slate-200 dark:border-slate-800 cursor-pointer shadow-2xs font-mono text-xs font-bold"
             >
-              <span className="text-xs font-mono font-bold">⌨ ?</span>
+              ⌨ ?
             </button>
 
             {/* Real Notification Bell with Unread Count Badge */}
             <button
               type="button"
               onClick={() => setNotifOpen(true)}
-              className="relative p-2 rounded-lg text-[#64748B] hover:text-[#111827] hover:bg-[#F8FAFC] transition-colors border border-transparent hover:border-[#E5E7EB] cursor-pointer"
+              className="relative p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-slate-200 dark:border-slate-800 cursor-pointer shadow-2xs"
               aria-label={`View notifications (${unreadAlertsCount} unread)`}
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
@@ -221,22 +243,22 @@ export function TopHeader({
               </svg>
 
               {unreadAlertsCount > 0 && (
-                <span className="absolute top-1 right-1 h-4 min-w-[16px] px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-bold font-mono flex items-center justify-center shadow-xs">
+                <span className="absolute top-1 right-1 h-4 min-w-[16px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold font-mono flex items-center justify-center shadow-xs shadow-rose-500/50">
                   {unreadAlertsCount > 9 ? "9+" : unreadAlertsCount}
                 </span>
               )}
             </button>
 
             {/* Officer Identity Pill */}
-            <div className="flex items-center gap-2 pl-1 sm:border-l sm:border-[#E5E7EB] sm:pl-3">
-              <div className="w-7 h-7 rounded-full bg-[#3758F9]/10 text-[#3758F9] font-bold text-xs flex items-center justify-center font-mono border border-[#3758F9]/20 shrink-0">
-                RO
+            <div className="flex items-center gap-2 pl-1 sm:border-l sm:border-slate-200 dark:sm:border-slate-800 sm:pl-3">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black text-xs flex items-center justify-center font-mono shadow-xs shadow-blue-500/30 shrink-0 ring-2 ring-blue-500/20">
+                {currentRole.charAt(0)}
               </div>
               <div className="hidden xl:block min-w-0">
-                <span className="text-xs font-bold text-[#111827] truncate block leading-tight">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate block leading-tight">
                   {currentRole.split(" ")[0]}
                 </span>
-                <span className="text-[10px] text-[#64748B] font-mono truncate block">
+                <span className="text-[10px] text-blue-700 dark:text-blue-400 font-mono font-bold truncate block">
                   Scrutiny Desk
                 </span>
               </div>

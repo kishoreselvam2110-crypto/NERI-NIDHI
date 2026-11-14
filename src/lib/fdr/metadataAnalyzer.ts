@@ -1,6 +1,9 @@
 import exifr from "exifr";
 import { PDFDocument } from "pdf-lib";
+import type { Prisma } from "@prisma/client";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
 import type {
   DocumentMetadataDto,
   MetadataForensicFinding,
@@ -423,18 +426,20 @@ export async function persistDocumentMetadata(
   analysis: {
     metadata: DocumentMetadataDto;
     findings: MetadataForensicFinding[];
-  }
+  },
+  client?: DbClient
 ): Promise<void> {
   const { metadata, findings } = analysis;
 
-  if (!isDatabaseExpectedOnline()) {
+  if (!isDatabaseExpectedOnline() && !client) {
     inMemoryMetadataStore.set(documentId, metadata);
     return;
   }
 
+  const db = client || prisma;
   try {
     // 1. Upsert into document_metadata table
-    await prisma.documentMetadata.upsert({
+    await db.documentMetadata.upsert({
       where: { documentId },
       create: {
         id: metadata.id,
@@ -477,7 +482,7 @@ export async function persistDocumentMetadata(
     // 2. If warning findings exist (e.g. editor detected or timeline inversion), record into FdrRiskFinding
     const warningFindings = findings.filter((f) => f.severity === "WARNING");
     for (const wf of warningFindings) {
-      await prisma.fdrRiskFinding.create({
+      await db.fdrRiskFinding.create({
         data: {
           fdrId,
           riskCode: wf.ruleKey,
@@ -487,7 +492,10 @@ export async function persistDocumentMetadata(
         },
       });
     }
-  } catch {
+  } catch (err) {
+    if (client && client !== prisma) {
+      throw err;
+    }
     // Database offline: store in fallback registry
     markDatabaseUnreachable();
     inMemoryMetadataStore.set(documentId, metadata);

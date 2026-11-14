@@ -7,6 +7,11 @@ import type {
   AuditLogDto,
 } from "./types.ts";
 
+export function calculateDaysDifference(targetDate: Date, baseDate: Date = new Date()): number {
+  const diffTime = targetDate.getTime() - baseDate.getTime();
+  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+}
+
 /**
  * Pure calculation helper to compile metric summaries from raw lists.
  * Excludes superseded historical instruments to prevent double-counting capital,

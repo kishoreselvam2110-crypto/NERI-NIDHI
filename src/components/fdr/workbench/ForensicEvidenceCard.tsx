@@ -96,15 +96,23 @@ export function ForensicEvidenceCard({
               <span
                 className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
                   ocrData
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    ? ocrData.status === "FAILED"
+                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                      : "bg-emerald-50 text-emerald-700 border-emerald-200"
                     : "bg-gray-100 text-gray-600 border-gray-200"
                 }`}
               >
-                {ocrData ? "COMPLETED" : "NOT_RUN"}
+                {ocrData ? (ocrData.status || "COMPLETED") : "NOT_RUN"}
               </span>
             </div>
             <p className="font-bold text-[#111827]">
-              {ocrData ? `${ocrData.ocrEngine || "Tesseract.js"} (${ocrData.confidenceScore.toFixed(0)}% conf)` : "Awaiting OCR Run"}
+              {ocrData
+                ? `${ocrData.ocrEngine || "Tesseract.js"} (${
+                    ocrData.confidenceScore != null
+                      ? `${ocrData.confidenceScore.toFixed(0)}% conf`
+                      : "Unmeasured / Failed"
+                  })`
+                : "Awaiting OCR Run"}
             </p>
             {ocrData?.processingDurationMs && (
               <p className="text-[10px] text-[#6B7280]">

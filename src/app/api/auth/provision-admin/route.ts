@@ -1,0 +1,153 @@
+import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import prisma from "@/lib/db";
+import { hashPassword, validatePasswordStrength } from "@/lib/auth/password";
+
+export async function POST(req: Request) {
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Bad Request", message: "Invalid JSON payload." },
+      { status: 400 }
+    );
+  }
+
+  const { email, password, provisioningKey } = (body || {}) as {
+    email?: string;
+    password?: string;
+    provisioningKey?: string;
+  };
+
+  const expectedKey = process.env.ADMIN_PROVISIONING_KEY;
+  const providedKey = provisioningKey || req.headers.get("x-provisioning-key");
+
+  // 1. Authorization check: Provisioning key must be configured and match
+  if (!expectedKey || !providedKey || providedKey !== expectedKey) {
+    return NextResponse.json(
+      {
+        error: "Forbidden",
+        message: "Unauthorized provisioning attempt. Valid provisioning key required.",
+      },
+      { status: 403 }
+    );
+  }
+
+  // 2. Validate email and password inputs
+  if (!email || !password || typeof email !== "string" || typeof password !== "string") {
+    return NextResponse.json(
+      { error: "Bad Request", message: "Email and password are required." },
+      { status: 400 }
+    );
+  }
+
+  const strength = validatePasswordStrength(password);
+  if (!strength.valid) {
+    return NextResponse.json(
+      { error: "Weak Password", message: strength.reason },
+      { status: 400 }
+    );
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+
+  try {
+    // 3. Securely hash password using scrypt before database transaction
+    const hashedPassword = await hashPassword(password);
+
+    // 4. Atomic transaction with Serializable isolation to prevent race conditions during one-time bootstrap
+    const adminUser = await prisma.$transaction(
+      async (tx) => {
+        const existingAdmin = await tx.user.findFirst({
+          where: {
+            role: "admin",
+          },
+        });
+
+        if (existingAdmin) {
+          const conflictErr = new Error("PROVISIONING_CLOSED");
+          (conflictErr as unknown as { code: string }).code = "PROVISIONING_CLOSED";
+          throw conflictErr;
+        }
+
+        return await tx.user.create({
+          data: {
+            email: normalizedEmail,
+            password_hash: hashedPassword,
+            role: "admin",
+          },
+        });
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      }
+    );
+
+    // 6. Record audit log
+    try {
+      await prisma.fdrAuditLog.create({
+        data: {
+          actorId: adminUser.id,
+          actorName: "Initial Provisioning System",
+          actorRole: "admin",
+          action: "PROVISION_INITIAL_ADMINISTRATOR",
+          entityType: "USER",
+          entityId: adminUser.id,
+          detailsJson: JSON.stringify({
+            email: normalizedEmail,
+            role: "admin",
+            timestamp: new Date().toISOString(),
+          }),
+        },
+      });
+    } catch (auditErr) {
+      console.warn("[Provision Admin] Audit log write warning:", auditErr);
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        message: "Initial administrator account provisioned securely.",
+        user: {
+          id: adminUser.id,
+          email: adminUser.email,
+          role: adminUser.role,
+        },
+      },
+      { status: 201 }
+    );
+  } catch (err: unknown) {
+    const error = err as Error & { code?: string };
+    if (
+      error.message === "PROVISIONING_CLOSED" ||
+      error.code === "PROVISIONING_CLOSED" ||
+      error.code === "P2034"
+    ) {
+      return NextResponse.json(
+        {
+          error: "Provisioning Closed",
+          message:
+            "Initial administrative provisioning is closed. An active administrator account already exists or another administrative provisioning transaction completed concurrently.",
+        },
+        { status: 409 }
+      );
+    }
+
+    if (error.code === "P2002") {
+      return NextResponse.json(
+        {
+          error: "Conflict",
+          message: "A user account with this email address already exists.",
+        },
+        { status: 409 }
+      );
+    }
+
+    console.error("[Provision Admin Error]:", error);
+    return NextResponse.json(
+      { error: "Internal Server Error", message: "Failed to provision administrator." },
+      { status: 500 }
+    );
+  }
+}

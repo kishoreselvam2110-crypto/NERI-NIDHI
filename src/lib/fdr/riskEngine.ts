@@ -12,7 +12,10 @@
  * - "No indicators found" explicitly does NOT imply "authentic" (direct bank verification required).
  */
 
+import type { Prisma } from "@prisma/client";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
 import type {
   RiskFindingCategory,
   RiskFindingSourceAnalysis,
@@ -290,7 +293,12 @@ export function synthesizeDocumentFindings(
     }
 
     // OCR low confidence uncertainty
-    if (ocr.confidenceScore > 0 && ocr.confidenceScore < 0.65) {
+    if (
+      ocr.confidenceScore !== null &&
+      ocr.confidenceScore !== undefined &&
+      ocr.confidenceScore > 0 &&
+      ocr.confidenceScore < 0.65
+    ) {
       drafts.push({
         fdrId,
         fdrNumber: fdr.fdrNumber,
@@ -713,9 +721,10 @@ export function calculateCompositeFdrRisk(
 export async function persistUnifiedRiskFindings(
   fdrId: string,
   documentId: string,
-  drafts: UnifiedFindingDraft[]
+  drafts: UnifiedFindingDraft[],
+  client?: DbClient
 ): Promise<RiskFindingDto[]> {
-  if (!isDatabaseExpectedOnline()) {
+  if (!isDatabaseExpectedOnline() && !client) {
     return drafts.map((d, idx) => ({
       id: d.id || `finding-draft-${idx}`,
       fdrId,
@@ -738,20 +747,21 @@ export async function persistUnifiedRiskFindings(
     }));
   }
 
+  const db = client || prisma;
   try {
     // 1. Fetch existing findings for this document to preserve resolved ones
-    const existingFindings = await prisma.fdrRiskFinding.findMany({
+    const existingFindings = await db.fdrRiskFinding.findMany({
       where: { documentId },
     });
 
     const resolvedRuleKeys = new Set(
       existingFindings
-        .filter((ef) => ef.isResolved || ef.resolutionState !== "OPEN")
-        .map((ef) => ef.ruleKey || ef.riskCode)
+        .filter((ef: { isResolved: boolean; resolutionState: string }) => ef.isResolved || ef.resolutionState !== "OPEN")
+        .map((ef: { ruleKey?: string | null; riskCode: string }) => ef.ruleKey || ef.riskCode)
     );
 
     // 2. Delete existing OPEN automated findings for this document to avoid duplication
-    await prisma.fdrRiskFinding.deleteMany({
+    await db.fdrRiskFinding.deleteMany({
       where: {
         documentId,
         resolutionState: "OPEN",
@@ -763,7 +773,7 @@ export async function persistUnifiedRiskFindings(
     const toInsert = drafts.filter((d) => !resolvedRuleKeys.has(d.ruleKey));
 
     if (toInsert.length > 0) {
-      await prisma.fdrRiskFinding.createMany({
+      await db.fdrRiskFinding.createMany({
         data: toInsert.map((d) => ({
           fdrId,
           documentId,
@@ -783,13 +793,35 @@ export async function persistUnifiedRiskFindings(
     }
 
     // 4. Retrieve all current findings for this FDR
-    const allCurrent = await prisma.fdrRiskFinding.findMany({
+    const allCurrent = await db.fdrRiskFinding.findMany({
       where: { fdrId },
       include: { fdr: { include: { institution: true } } },
       orderBy: { createdAt: "desc" },
     });
 
-    return allCurrent.map((f) => ({
+    return allCurrent.map((f: {
+      id: string;
+      fdrId: string;
+      fdr: { fdrNumber: string; institution: { name: string } };
+      documentId: string | null;
+      riskCode: string;
+      category: string;
+      sourceAnalysis: string;
+      evidenceJson: string | null;
+      ruleKey: string | null;
+      ruleVersion: string;
+      severity: string;
+      description: string;
+      recommendedAction: string | null;
+      resolutionState: string;
+      isResolved: boolean;
+      reviewerDecision: string | null;
+      reviewerJustification: string | null;
+      resolvedByUserId: string | null;
+      resolvedAt: Date | null;
+      createdAt: Date;
+      updatedAt: Date;
+    }) => ({
       id: f.id,
       fdrId: f.fdrId,
       fdrNumber: f.fdr.fdrNumber,
@@ -802,7 +834,7 @@ export async function persistUnifiedRiskFindings(
       evidence: f.evidenceJson ? JSON.parse(f.evidenceJson) : null,
       ruleKey: f.ruleKey || undefined,
       ruleVersion: f.ruleVersion,
-      severity: f.severity,
+      severity: f.severity as AlertSeverity,
       description: f.description,
       recommendedAction: f.recommendedAction,
       resolutionState: f.resolutionState as RiskFindingResolutionState,
@@ -814,7 +846,10 @@ export async function persistUnifiedRiskFindings(
       createdAt: f.createdAt.toISOString(),
       updatedAt: f.updatedAt.toISOString(),
     }));
-  } catch {
+  } catch (err) {
+    if (client && client !== prisma) {
+      throw err;
+    }
     // Database offline fallback (e.g. during test runs or seed mode)
     markDatabaseUnreachable();
     return drafts.map((d, idx) => ({

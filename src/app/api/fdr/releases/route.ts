@@ -1,15 +1,9 @@
 import { NextResponse } from "next/server";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
-import {
-  evaluateReleaseReadiness,
-  inMemoryReleaseRequestsVault,
-} from "@/lib/fdr/lifecycleService";
-import {
-  getSyntheticFdrInstruments,
-  getSyntheticRiskFindings,
-} from "@/lib/fdr/seedData";
+import { evaluateReleaseReadiness } from "@/lib/fdr/lifecycleService";
+import { calculateDaysDifference } from "@/lib/fdr/calculations";
 import prisma from "@/lib/db";
-import type { ReleaseRequestDto, ReleaseReadinessEvaluationDto } from "@/lib/fdr/types";
+import type { ReleaseRequestDto, ReleaseReadinessEvaluationDto, FdrInstrumentDto, RiskFindingDto } from "@/lib/fdr/types";
 
 export async function GET(req: Request) {
   const auth = resolveAuthContext(req);
@@ -21,61 +15,123 @@ export async function GET(req: Request) {
   }
 
   const { searchParams } = new URL(req.url);
-  const institutionId = searchParams.get("institutionId");
+  const requestedInstitutionId = searchParams.get("institutionId");
+
+  // Multi-tenant boundary: Non-regulatory users CANNOT view other institutions
+  let effectiveInstitutionId: string | undefined;
+  if (!auth.isRegulatoryOfficer) {
+    effectiveInstitutionId = auth.institutionId || "NO_TENANT_ACCESS";
+  } else if (requestedInstitutionId) {
+    effectiveInstitutionId = requestedInstitutionId;
+  }
 
   try {
-    let requests: ReleaseRequestDto[] = [];
-
+    let dbRequests;
     try {
-      const dbRequests = await prisma.fdrReleaseRequest.findMany({
-        where: !auth.isRegulatoryOfficer
-          ? { institutionId: auth.institutionId }
-          : institutionId
-          ? { institutionId }
-          : undefined,
-        include: { fdr: true, institution: true },
+      dbRequests = await prisma.fdrReleaseRequest.findMany({
+        where: effectiveInstitutionId ? { institutionId: effectiveInstitutionId } : undefined,
+        include: {
+          fdr: {
+            include: {
+              institution: true,
+              riskFindings: true,
+              documents: true,
+              alerts: true,
+            },
+          },
+          institution: true,
+        },
         orderBy: { submissionDate: "desc" },
       });
-
-      if (dbRequests && dbRequests.length > 0) {
-        requests = dbRequests.map((r) => ({
-          id: r.id,
-          fdrId: r.fdrId,
-          fdrNumber: r.fdr.fdrNumber,
-          institutionId: r.institutionId,
-          institutionName: r.institution.name,
-          requestedAmount: Number(r.requestedAmount),
-          statutoryTenureCompleted: r.statutoryTenureCompleted,
-          nocIssued: r.nocIssued,
-          status: r.status,
-          submissionDate: r.submissionDate.toISOString(),
-          committeeDecisionDate: r.committeeDecisionDate?.toISOString() || null,
-          committeeRemarks: r.committeeRemarks,
-        }));
-      }
-    } catch {
-      // In-memory fallback
+    } catch (dbErr) {
+      console.error("[Releases API] Database unavailable:", dbErr);
+      return NextResponse.json(
+        {
+          error: "DATABASE_UNAVAILABLE",
+          message: "Database connection failed. Cannot retrieve genuine release requests without database.",
+        },
+        { status: 503 }
+      );
     }
 
-    if (requests.length === 0) {
-      requests = Array.from(inMemoryReleaseRequestsVault.values()).filter((r) => {
-        if (!auth.isRegulatoryOfficer && auth.institutionId) {
-          return r.institutionId === auth.institutionId;
-        }
-        if (institutionId) {
-          return r.institutionId === institutionId;
-        }
-        return true;
+    if (!dbRequests || dbRequests.length === 0) {
+      return NextResponse.json({
+        success: true,
+        data: [],
+        count: 0,
       });
     }
 
-    const allInstruments = getSyntheticFdrInstruments();
-    const allFindings = getSyntheticRiskFindings();
+    const currentDate = new Date();
+    const evaluations: ReleaseReadinessEvaluationDto[] = dbRequests.map((r) => {
+      const requestDto: ReleaseRequestDto = {
+        id: r.id,
+        fdrId: r.fdrId,
+        fdrNumber: r.fdr.fdrNumber,
+        institutionId: r.institutionId,
+        institutionName: r.institution.name,
+        requestedAmount: Number(r.requestedAmount),
+        statutoryTenureCompleted: r.statutoryTenureCompleted,
+        nocIssued: r.nocIssued,
+        status: r.status,
+        submissionDate: r.submissionDate.toISOString(),
+        committeeDecisionDate: r.committeeDecisionDate?.toISOString() || null,
+        committeeRemarks: r.committeeRemarks,
+      };
 
-    const evaluations: ReleaseReadinessEvaluationDto[] = requests.map((req) => {
-      const inst = allInstruments.find((i) => i.id === req.fdrId) || allInstruments[0];
-      const findings = allFindings.filter((rf) => rf.fdrId === req.fdrId);
-      return evaluateReleaseReadiness(req, inst, findings);
+      const daysToMaturity = calculateDaysDifference(r.fdr.maturityDate, currentDate);
+      let maturityStatus: FdrInstrumentDto["maturityStatus"] = "NORMAL";
+      if (daysToMaturity <= 0) maturityStatus = "EXPIRED";
+      else if (daysToMaturity <= 30) maturityStatus = "CRITICAL_30D";
+      else if (daysToMaturity <= 60) maturityStatus = "WARNING_60D";
+
+      const instDto: FdrInstrumentDto = {
+        id: r.fdr.id,
+        institutionId: r.fdr.institutionId,
+        institutionName: r.fdr.institution?.name || r.institution.name,
+        fdrNumber: r.fdr.fdrNumber,
+        bankName: r.fdr.bankName,
+        branchName: r.fdr.branchName,
+        ifscCode: r.fdr.ifscCode,
+        amount: Number(r.fdr.amount),
+        issueDate: r.fdr.issueDate.toISOString(),
+        maturityDate: r.fdr.maturityDate.toISOString(),
+        tenureMonths: r.fdr.tenureMonths,
+        interestRate: Number(r.fdr.interestRate),
+        jointHolderName: r.fdr.jointHolderName,
+        isLienMarked: r.fdr.isLienMarked,
+        lienConfirmedAt: r.fdr.lienConfirmedAt?.toISOString() || null,
+        verificationState: r.fdr.verificationState,
+        administrativeState: r.fdr.administrativeState,
+        renewalState: r.fdr.renewalState,
+        predecessorId: r.fdr.predecessorId || null,
+        daysToMaturity,
+        maturityStatus,
+        documentsCount: r.fdr.documents?.length || 0,
+        alertsCount: r.fdr.alerts?.length || 0,
+        createdAt: r.fdr.createdAt.toISOString(),
+        updatedAt: r.fdr.updatedAt.toISOString(),
+      };
+
+      const findingsDto: RiskFindingDto[] = (r.fdr.riskFindings || []).map((f) => ({
+        id: f.id,
+        fdrId: f.fdrId,
+        documentId: f.documentId || undefined,
+        riskCode: f.riskCode,
+        category: f.category as any,
+        sourceAnalysis: f.sourceAnalysis as any,
+        severity: f.severity,
+        description: f.description,
+        isResolved: f.isResolved,
+        resolutionState: f.resolutionState as any,
+        resolutionNotes: undefined,
+        resolvedByUserId: f.resolvedByUserId || undefined,
+        resolvedAt: f.resolvedAt?.toISOString() || undefined,
+        createdAt: f.createdAt.toISOString(),
+        updatedAt: f.updatedAt.toISOString(),
+      }));
+
+      return evaluateReleaseReadiness(requestDto, instDto, findingsDto);
     });
 
     return NextResponse.json({

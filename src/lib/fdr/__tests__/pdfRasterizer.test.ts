@@ -263,14 +263,14 @@ describe("FDR OCR Pipeline - Hybrid PDF Ingestion & Coordinate Contract", () => 
     assert.strictEqual(result.extractedIfsc, "CNRB0001294");
 
     // Candidate bounding boxes must be populated and non-negative
-    const fdrCandidate = result.candidates.fdrNumber;
+    const fdrCandidate = result.candidates!.fdrNumber;
     assert.ok(fdrCandidate.boundingBox, "FDR Number candidate must possess bounding box");
     assert.ok(fdrCandidate.boundingBox.x0 >= 0);
     assert.ok(fdrCandidate.boundingBox.y0 >= 0);
     assert.ok(fdrCandidate.boundingBox.x1 > fdrCandidate.boundingBox.x0);
     assert.ok(fdrCandidate.boundingBox.y1 > fdrCandidate.boundingBox.y0);
 
-    const bankCandidate = result.candidates.bankName;
+    const bankCandidate = result.candidates!.bankName;
     assert.ok(bankCandidate.boundingBox, "Bank name candidate must possess multi-word bounding box");
     assert.ok(bankCandidate.boundingBox.x1 > bankCandidate.boundingBox.x0);
   });

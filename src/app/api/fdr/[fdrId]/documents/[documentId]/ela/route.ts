@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/db";
+import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { retrieveDocument } from "@/lib/storage/fdrStorage";
 import {
@@ -9,7 +9,6 @@ import {
   ELA_ANALYZER_VERSION,
 } from "@/lib/fdr/elaAndLayoutAnalyzer";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 import { ELA_REGULATORY_DISCLAIMER } from "@/lib/fdr/types";
 import type { DocumentElaResultDto } from "@/lib/fdr/types";
 
@@ -84,32 +83,23 @@ export async function GET(
       };
     }
   } catch {
-    // Database offline
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      { error: "DATABASE_UNAVAILABLE", code: "DATABASE_UNAVAILABLE", message: "Database connection failed. Cannot retrieve ELA analysis while database is offline." },
+      { status: 503 }
+    );
   }
 
-  // Fallback: check in-memory uploaded documents
-  if (!docRecord) {
-    const inMemDoc = findInMemoryDocument(documentId);
-    if (inMemDoc) {
-      const syntheticFdr = getSyntheticFdrInstruments().find((f) => f.id === inMemDoc.fdrId);
-      const inMemEla = getInMemoryElaResult(documentId);
-      docRecord = {
-        id: inMemDoc.id,
-        fdrId: inMemDoc.fdrId,
-        fileName: inMemDoc.fileName,
-        mimeType: inMemDoc.mimeType,
-        storageKey: inMemDoc.storageKey,
-        fdr: syntheticFdr
-          ? { institutionId: syntheticFdr.institutionId, fdrNumber: syntheticFdr.fdrNumber }
-          : { institutionId: "inst-synth-001", fdrNumber: inMemDoc.fdrId },
-        elaResult: inMemEla || null,
-      };
-    }
+  if (!isDatabaseExpectedOnline()) {
+    return NextResponse.json(
+      { error: "DATABASE_UNAVAILABLE", code: "DATABASE_UNAVAILABLE", message: "Database connection failed. Cannot retrieve ELA analysis while database is offline." },
+      { status: 503 }
+    );
   }
 
   if (!docRecord) {
     return NextResponse.json(
-      { error: "Not Found", message: `Document '${documentId}' does not exist.` },
+      { error: "DOCUMENT_NOT_FOUND", code: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' does not exist.` },
       { status: 404 }
     );
   }

@@ -1,0 +1,98 @@
+# syntax=docker/dockerfile:1
+# FDR Guardian AI — Tesseract LSTM Training Environment (Phase 3)
+# SIH Problem Statement: SIH26265
+#
+# Pinned, reproducible container for Tesseract 5.3.4 LSTM fine-tuning with tesstrain.
+# Air-gapped from application runtime; mounts external dataset via /data.
+
+FROM ubuntu:22.04 AS builder
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=UTC
+
+# 1. Install build toolchains and dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    automake \
+    libtool \
+    pkg-config \
+    make \
+    cmake \
+    git \
+    wget \
+    curl \
+    ca-certificates \
+    libicu-dev \
+    libpango1.0-dev \
+    libcairo2-dev \
+    libleptonica-dev \
+    libjpeg-dev \
+    libpng-dev \
+    libtiff-dev \
+    zlib1g-dev \
+    python3 \
+    python3-pip \
+    python3-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Build and install pinned Leptonica 1.84.1
+WORKDIR /tmp/build-leptonica
+RUN wget -q https://github.com/DanBloomberg/leptonica/releases/download/1.84.1/leptonica-1.84.1.tar.gz && \
+    tar -xzf leptonica-1.84.1.tar.gz && \
+    cd leptonica-1.84.1 && \
+    ./configure --prefix=/usr/local && \
+    make -j$(nproc) && \
+    make install && \
+    ldconfig && \
+    rm -rf /tmp/build-leptonica
+
+# 3. Build and install pinned Tesseract 5.3.4 with training tools
+WORKDIR /tmp/build-tesseract
+RUN wget -q https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.3.4.tar.gz -O tesseract-5.3.4.tar.gz && \
+    tar -xzf tesseract-5.3.4.tar.gz && \
+    cd tesseract-5.3.4 && \
+    ./autogen.sh && \
+    ./configure --prefix=/usr/local --enable-training && \
+    make -j$(nproc) && \
+    make training -j$(nproc) && \
+    make install && \
+    make training-install && \
+    ldconfig && \
+    rm -rf /tmp/build-tesseract
+
+# 4. Clone and configure pinned tesstrain repository
+# Pinned to immutable commit: 405346a3a67d8e4e049341d1da6a4b752e0b8351
+WORKDIR /opt/tesstrain
+RUN git clone https://github.com/tesseract-ocr/tesstrain.git /opt/tesstrain && \
+    cd /opt/tesstrain && \
+    git checkout 405346a3a67d8e4e049341d1da6a4b752e0b8351 && \
+    test "$(git rev-parse HEAD)" = "405346a3a67d8e4e049341d1da6a4b752e0b8351"
+
+# 5. Download official pinned tessdata_best English floating-point starting model
+# Commit: 9ddc24e750eec0994223a9edc3fcb434a2244f3b (Initial import on behalf of Ray)
+# Expected File Size: 15400601 bytes
+# Expected SHA-256: 8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba
+# Apache 2.0 License
+WORKDIR /opt/models/tessdata_best
+RUN curl -fSL --retry 3 --connect-timeout 30 \
+    https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/9ddc24e750eec0994223a9edc3fcb434a2244f3b/eng.traineddata \
+    -o eng.traineddata && \
+    echo "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba  eng.traineddata" | sha256sum -c -
+
+# 6. Python training helper dependencies
+RUN pip3 install --no-cache-dir \
+    Pillow==10.3.0 \
+    'numpy>=1.26.0,<2.0.0'
+
+# 7. Final runtime environment configuration
+ENV TESSDATA_PREFIX=/usr/local/share/tessdata
+RUN mkdir -p /usr/local/share/tessdata && \
+    cp /opt/models/tessdata_best/eng.traineddata /usr/local/share/tessdata/
+
+WORKDIR /opt/tesstrain
+
+# External dataset volume mount point (FDR_OCR_DATA_ROOT)
+VOLUME ["/data"]
+
+# Default entrypoint
+CMD ["bash"]

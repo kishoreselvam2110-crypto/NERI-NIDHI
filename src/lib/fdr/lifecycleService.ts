@@ -1,4 +1,16 @@
-import prisma from "../db.ts";
+import prisma, { markDatabaseUnreachable, isDatabaseExpectedOnline } from "../db.ts";
+import {
+  DatabaseUnavailableError,
+  DocumentNotFoundError,
+  AssignmentConflictError,
+  isActiveAssignmentConflict,
+} from "./errors.ts";
+export {
+  DatabaseUnavailableError,
+  DocumentNotFoundError,
+  AssignmentConflictError,
+  isActiveAssignmentConflict,
+};
 import type {
   FdrInstrumentDto,
   ReleaseRequestDto,
@@ -23,14 +35,7 @@ export {
   AI_RELEASE_DECISION_SAFEGUARD,
 } from "./types.ts";
 import type { AuthContext } from "./auth.ts";
-import {
-  getSyntheticFdrInstruments,
-  getSyntheticReleaseRequests,
-  getSyntheticRiskFindings,
-  getSyntheticAuditLogs,
-  getSyntheticDocuments,
-  calculateDaysDifference,
-} from "./seedData.ts";
+import { calculateDaysDifference } from "./calculations.ts";
 
 /**
  * In-memory assignment vault for reviewer assignments (supports offline/test modes)
@@ -42,10 +47,7 @@ export const inMemoryAssignmentsVault = new Map<string, { officerId: string; off
  */
 export const inMemoryReleaseRequestsVault = new Map<string, ReleaseRequestDto>();
 
-// Prepopulate in-memory release requests
-for (const req of getSyntheticReleaseRequests()) {
-  inMemoryReleaseRequestsVault.set(req.id, { ...req });
-}
+// In-memory store starts empty under strict real-data-only policy
 
 // ==========================================
 // SECTION A: MATURITY RADAR LOGIC
@@ -115,8 +117,23 @@ export function evaluateMaturityFollowUpTasks(
   });
 }
 
+export interface ReviewerAssignmentRecord {
+  id: string;
+  fdrId: string;
+  reviewerId: string;
+  reviewerName: string;
+  reviewerRole: string;
+  assignedBy: string;
+  assignedAt: string;
+  status: string;
+  notes?: string | null;
+  closedAt?: string | null;
+}
+
 /**
- * Assigns or reassigns an authorized scrutiny officer to an FDR instrument
+ * Assigns or reassigns an authorized scrutiny officer to an FDR instrument.
+ * Persists durably to PostgreSQL in an atomic Prisma interactive transaction.
+ * Concurrency-safe: closes previous active assignment and logs audit event atomically.
  */
 export async function assignReviewerToInstrument(params: {
   fdrId: string;
@@ -124,45 +141,199 @@ export async function assignReviewerToInstrument(params: {
   officerName: string;
   officerRole: string;
   actor: AuthContext;
-}): Promise<{ success: boolean; message: string }> {
+  notes?: string;
+}): Promise<{ success: boolean; message: string; assignment: ReviewerAssignmentRecord }> {
   if (!params.actor.isRegulatoryOfficer && params.actor.userRole !== "admin") {
     throw new Error("Unauthorized: Only regulatory scrutiny officers and administrators may assign review tasks.");
   }
 
-  const assignedAt = new Date().toISOString();
-  inMemoryAssignmentsVault.set(params.fdrId, {
-    officerId: params.officerId,
-    officerName: params.officerName,
-    officerRole: params.officerRole,
-    assignedAt,
-  });
-
-  try {
-    await prisma.fdrAuditLog.create({
-      data: {
-        fdrId: params.fdrId,
-        actorId: params.actor.userId,
-        actorName: params.actor.userName,
-        actorRole: params.actor.userRole,
-        action: "REVIEWER_ASSIGNED",
-        entityType: "FDR_INSTRUMENT",
-        entityId: params.fdrId,
-        detailsJson: JSON.stringify({
-          assignedOfficerId: params.officerId,
-          assignedOfficerName: params.officerName,
-          assignedOfficerRole: params.officerRole,
-          assignedAt,
-        }),
-      },
-    });
-  } catch {
-    // In-memory fallback
+  if (!params.officerId?.trim() || !params.officerName?.trim() || !params.officerRole?.trim()) {
+    throw new Error("Invalid reviewer information: officerId, officerName, and officerRole are required.");
   }
 
-  return {
-    success: true,
-    message: `Officer ${params.officerName} assigned to FDR review.`,
-  };
+  if (!isDatabaseExpectedOnline()) {
+    throw new DatabaseUnavailableError("Database connection failed: cannot assign reviewer while database is offline.");
+  }
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // 1. Verify that the FDR instrument exists within transaction
+      const instrument = await tx.fdrInstrument.findUnique({
+        where: { id: params.fdrId },
+        select: { id: true, institutionId: true, fdrNumber: true },
+      });
+
+      if (!instrument) {
+        throw new DocumentNotFoundError(`FDR instrument '${params.fdrId}' does not exist in database.`);
+      }
+
+      const assignedAt = new Date();
+
+      // 2. Concurrency-safe: Close previous active assignment(s) for this FDR
+      await tx.fdrAssignment.updateMany({
+        where: {
+          fdrId: params.fdrId,
+          status: "ACTIVE",
+        },
+        data: {
+          status: "SUPERSEDED",
+          closedAt: assignedAt,
+        },
+      });
+
+      // 3. Create durable assignment record in PostgreSQL
+      const created = await tx.fdrAssignment.create({
+        data: {
+          fdrId: instrument.id,
+          reviewerId: params.officerId.trim(),
+          reviewerName: params.officerName.trim(),
+          reviewerRole: params.officerRole.trim(),
+          assignedBy: params.actor.userName || params.actor.userId,
+          assignedAt,
+          status: "ACTIVE",
+          notes: params.notes?.trim() || null,
+        },
+      });
+
+      // 4. Create REVIEWER_ASSIGNED audit event using the SAME transaction client
+      await tx.fdrAuditLog.create({
+        data: {
+          fdrId: instrument.id,
+          institutionId: instrument.institutionId,
+          actorId: params.actor.userId,
+          actorName: params.actor.userName,
+          actorRole: params.actor.userRole,
+          action: "REVIEWER_ASSIGNED",
+          entityType: "FDR_INSTRUMENT",
+          entityId: instrument.id,
+          detailsJson: JSON.stringify({
+            assignmentId: created.id,
+            assignedOfficerId: created.reviewerId,
+            assignedOfficerName: created.reviewerName,
+            assignedOfficerRole: created.reviewerRole,
+            assignedAt: created.assignedAt.toISOString(),
+            assignedBy: created.assignedBy,
+            notes: created.notes,
+          }),
+        },
+      });
+
+      const assignmentRecord: ReviewerAssignmentRecord = {
+        id: created.id,
+        fdrId: created.fdrId,
+        reviewerId: created.reviewerId,
+        reviewerName: created.reviewerName,
+        reviewerRole: created.reviewerRole,
+        assignedBy: created.assignedBy,
+        assignedAt: created.assignedAt.toISOString(),
+        status: created.status,
+        notes: created.notes,
+        closedAt: null,
+      };
+
+      return {
+        success: true,
+        message: `Officer ${params.officerName} assigned to FDR review.`,
+        assignment: assignmentRecord,
+      };
+    });
+  } catch (err: unknown) {
+    if (err instanceof DocumentNotFoundError) {
+      throw err;
+    }
+    const error = err as Error;
+    if (error.message?.includes("does not exist")) {
+      throw new DocumentNotFoundError(`FDR instrument '${params.fdrId}' does not exist in database.`);
+    }
+    if (error.message?.includes("Unauthorized") || error.message?.includes("Invalid reviewer")) {
+      throw err;
+    }
+    if (isActiveAssignmentConflict(err)) {
+      throw new AssignmentConflictError(
+        `A conflicting active reviewer assignment already exists for FDR '${params.fdrId}' or was updated concurrently.`,
+        { cause: err }
+      );
+    }
+    markDatabaseUnreachable();
+    throw new DatabaseUnavailableError(
+      `Database write failed: assignment could not be durably committed: ${error.message}`,
+      { cause: err }
+    );
+  }
+}
+
+/**
+ * Queries durable assignments for an FDR instrument from PostgreSQL
+ */
+export async function getAssignmentsForInstrument(fdrId: string): Promise<{
+  currentAssignment: ReviewerAssignmentRecord | null;
+  history: ReviewerAssignmentRecord[];
+}> {
+  if (!isDatabaseExpectedOnline()) {
+    throw new DatabaseUnavailableError("Database connection unavailable.");
+  }
+
+  let instrument: { id: string } | null = null;
+  try {
+    instrument = await prisma.fdrInstrument.findUnique({
+      where: { id: fdrId },
+      select: { id: true },
+    });
+  } catch (err) {
+    markDatabaseUnreachable();
+    throw new DatabaseUnavailableError(
+      `Database connection failed while querying assignments: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err }
+    );
+  }
+
+  if (!instrument) {
+    throw new DocumentNotFoundError(`FDR instrument '${fdrId}' does not exist in database.`);
+  }
+
+  try {
+    const assignments = await prisma.fdrAssignment.findMany({
+      where: { fdrId },
+      orderBy: { createdAt: "desc" },
+    });
+
+    const active = assignments.find((a) => a.status === "ACTIVE") || null;
+
+    return {
+      currentAssignment: active
+        ? {
+            id: active.id,
+            fdrId: active.fdrId,
+            reviewerId: active.reviewerId,
+            reviewerName: active.reviewerName,
+            reviewerRole: active.reviewerRole,
+            assignedBy: active.assignedBy,
+            assignedAt: active.assignedAt.toISOString(),
+            status: active.status,
+            notes: active.notes,
+            closedAt: active.closedAt ? active.closedAt.toISOString() : null,
+          }
+        : null,
+      history: assignments.map((a) => ({
+        id: a.id,
+        fdrId: a.fdrId,
+        reviewerId: a.reviewerId,
+        reviewerName: a.reviewerName,
+        reviewerRole: a.reviewerRole,
+        assignedBy: a.assignedBy,
+        assignedAt: a.assignedAt.toISOString(),
+        status: a.status,
+        notes: a.notes,
+        closedAt: a.closedAt ? a.closedAt.toISOString() : null,
+      })),
+    };
+  } catch (err) {
+    markDatabaseUnreachable();
+    throw new DatabaseUnavailableError(
+      `Database query failed while retrieving assignment records: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err }
+    );
+  }
 }
 
 // ==========================================
@@ -811,7 +982,7 @@ export async function getInstrumentLifecycleDetail(
         });
       }
 
-      if (currentInstrument.amount < 3500000 && currentInstrument.institutionName.includes("Apex")) {
+      if (currentInstrument.amount < 3500000) {
         outstandingObligations.push({
           id: "obl-deficit",
           title: "Statutory Capital Deficit",
@@ -873,151 +1044,16 @@ export async function getInstrumentLifecycleDetail(
         timeline,
       };
     }
-  } catch {
-    // Database fallback
+  } catch (err: unknown) {
+    markDatabaseUnreachable();
+    throw new DatabaseUnavailableError(
+      `Database connection failed while retrieving instrument lifecycle: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err }
+    );
   }
 
-  // Fallback to Synthetic Relational Data
-  const allSynths = getSyntheticFdrInstruments(currentDate);
-  const currentInstrument = allSynths.find((i) => i.id === fdrId) || allSynths[0];
-
-  const predecessor = currentInstrument.predecessorId
-    ? allSynths.find((i) => i.id === currentInstrument.predecessorId) || null
-    : null;
-
-  const replacements = allSynths.filter((i) => i.predecessorId === currentInstrument.id);
-
-  const nodes: LineageGraphNode[] = [];
-  const edges: LineageGraphEdge[] = [];
-
-  if (predecessor) {
-    nodes.push({
-      id: predecessor.id,
-      fdrNumber: predecessor.fdrNumber,
-      institutionName: predecessor.institutionName,
-      amount: predecessor.amount,
-      administrativeState: predecessor.administrativeState,
-      renewalState: predecessor.renewalState,
-      isCurrent: false,
-      isPredecessor: true,
-      isReplacement: false,
-      tenureDates: `${new Date(predecessor.issueDate).getFullYear()}–${new Date(predecessor.maturityDate).getFullYear()}`,
-      bankName: predecessor.bankName,
-    });
-
-    edges.push({
-      source: predecessor.id,
-      target: currentInstrument.id,
-      relationship: "SUPERSEDED_BY",
-      description: "Matured & Replaced by Continuous Security Deposit",
-    });
-  }
-
-  nodes.push({
-    id: currentInstrument.id,
-    fdrNumber: currentInstrument.fdrNumber,
-    institutionName: currentInstrument.institutionName,
-    amount: currentInstrument.amount,
-    administrativeState: currentInstrument.administrativeState,
-    renewalState: currentInstrument.renewalState,
-    isCurrent: true,
-    isPredecessor: false,
-    isReplacement: false,
-    tenureDates: `${new Date(currentInstrument.issueDate).getFullYear()}–${new Date(currentInstrument.maturityDate).getFullYear()}`,
-    bankName: currentInstrument.bankName,
-  });
-
-  for (const rep of replacements) {
-    nodes.push({
-      id: rep.id,
-      fdrNumber: rep.fdrNumber,
-      institutionName: rep.institutionName,
-      amount: rep.amount,
-      administrativeState: rep.administrativeState,
-      renewalState: rep.renewalState,
-      isCurrent: false,
-      isPredecessor: false,
-      isReplacement: true,
-      tenureDates: `${new Date(rep.issueDate).getFullYear()}–${new Date(rep.maturityDate).getFullYear()}`,
-      bankName: rep.bankName,
-    });
-
-    edges.push({
-      source: currentInstrument.id,
-      target: rep.id,
-      relationship: "RENEWAL_REPLACEMENT",
-      description: "Successor Instrument Pending Scrutiny Review",
-    });
-  }
-
-  const documents = getSyntheticDocuments(currentInstrument.id);
-  const discrepancies = getSyntheticRiskFindings().filter((rf) => rf.fdrId === currentInstrument.id);
-  const releaseRequests = Array.from(inMemoryReleaseRequestsVault.values()).filter(
-    (rr) => rr.fdrId === currentInstrument.id
-  );
-  const auditLogs = getSyntheticAuditLogs().filter((al) => al.fdrId === currentInstrument.id);
-
-  const outstandingObligations: OutstandingObligationItem[] = [];
-  if (!currentInstrument.isLienMarked) {
-    outstandingObligations.push({
-      id: "obl-lien",
-      title: "Bank Lien Endorsement Missing",
-      description: `Official confirmation letter from ${currentInstrument.bankName} pledging security in favor of Central Regulatory Authority is missing.`,
-      severity: "CRITICAL",
-      isSatisfied: false,
-      actionRequired: "Upload and verify formal Bank Lien Endorsement letter.",
-    });
-  }
-
-  if (currentInstrument.daysToMaturity <= 0) {
-    outstandingObligations.push({
-      id: "obl-renewal",
-      title: "Statutory Deposit Expired",
-      description: `Deposit matured on ${new Date(currentInstrument.maturityDate).toLocaleDateString("en-IN")}. Lock-in continuity is broken.`,
-      severity: "CRITICAL",
-      isSatisfied: false,
-      actionRequired: "Submit renewed deposit certificate advice.",
-    });
-  }
-
-  const openFindings = discrepancies.filter((d) => !d.isResolved);
-  if (openFindings.length > 0) {
-    outstandingObligations.push({
-      id: "obl-findings",
-      title: `${openFindings.length} Unresolved Forensic Discrepanc${openFindings.length === 1 ? "y" : "ies"}`,
-      description: "Document analysis flagged discrepancies that require regulatory scrutiny officer adjudication.",
-      severity: "WARNING",
-      isSatisfied: false,
-      actionRequired: "Open Forensic Workbench to review and resolve open findings.",
-    });
-  }
-
-  const timeline = assembleChronologicalTimeline(
-    currentInstrument,
-    documents,
-    [],
-    [],
-    discrepancies,
-    [],
-    releaseRequests,
-    auditLogs
-  );
-
-  return {
-    instrument: currentInstrument,
-    predecessor,
-    replacements,
-    lineageGraph: { nodes, edges },
-    documents,
-    verificationEvents: [],
-    bankVerifications: [],
-    discrepancies,
-    renewalRequests: [],
-    releaseRequests,
-    auditLogs,
-    outstandingObligations,
-    timeline,
-  };
+  // Real-data-only containment: throw error if instrument is not in database
+  throw new DocumentNotFoundError(`FDR instrument '${fdrId}' not found in database.`);
 }
 
 /**
@@ -1075,7 +1111,7 @@ function assembleChronologicalTimeline(
         timestamp: doc.extractedData.extractedIssueDate || doc.createdAt,
         eventType: "OCR_EXTRACTION",
         title: `Forensic OCR Extraction (${doc.extractedData.ocrEngine || "Tesseract.js"})`,
-        description: `Extracted Ref: ${doc.extractedData.extractedFdrNumber || "N/A"}, Amount: ${doc.extractedData.extractedAmount ? "₹" + doc.extractedData.extractedAmount.toLocaleString("en-IN") : "N/A"} with ${(doc.extractedData.confidenceScore * 100).toFixed(1)}% engine confidence.`,
+        description: `Extracted Ref: ${doc.extractedData.extractedFdrNumber || "N/A"}, Amount: ${doc.extractedData.extractedAmount ? "₹" + doc.extractedData.extractedAmount.toLocaleString("en-IN") : "N/A"} with ${doc.extractedData.confidenceScore != null ? `${(doc.extractedData.confidenceScore * 100).toFixed(1)}% engine confidence.` : "unmeasured confidence."}`,
         severity: "INFO",
       });
     }
@@ -1368,11 +1404,82 @@ export async function transitionReleaseRequest(params: {
   // 2. Fetch instrument for dependency evaluation
   let inst = params.instrument;
   if (!inst) {
-    const all = getSyntheticFdrInstruments();
-    inst = all.find((i) => i.id === currentReq!.fdrId) || all[0];
+    try {
+      const dbInst = await prisma.fdrInstrument.findUnique({
+        where: { id: currentReq!.fdrId },
+        include: { institution: true, documents: true, alerts: true },
+      });
+      if (dbInst) {
+        const daysToMaturity = calculateDaysDifference(dbInst.maturityDate, new Date());
+        let maturityStatus: FdrInstrumentDto["maturityStatus"] = "NORMAL";
+        if (daysToMaturity <= 0) maturityStatus = "EXPIRED";
+        else if (daysToMaturity <= 30) maturityStatus = "CRITICAL_30D";
+        else if (daysToMaturity <= 60) maturityStatus = "WARNING_60D";
+
+        inst = {
+          id: dbInst.id,
+          institutionId: dbInst.institutionId,
+          institutionName: dbInst.institution.name,
+          fdrNumber: dbInst.fdrNumber,
+          bankName: dbInst.bankName,
+          branchName: dbInst.branchName,
+          ifscCode: dbInst.ifscCode,
+          amount: Number(dbInst.amount),
+          issueDate: dbInst.issueDate.toISOString(),
+          maturityDate: dbInst.maturityDate.toISOString(),
+          tenureMonths: dbInst.tenureMonths,
+          interestRate: Number(dbInst.interestRate),
+          jointHolderName: dbInst.jointHolderName,
+          isLienMarked: dbInst.isLienMarked,
+          lienConfirmedAt: dbInst.lienConfirmedAt?.toISOString() || null,
+          verificationState: dbInst.verificationState,
+          administrativeState: dbInst.administrativeState,
+          renewalState: dbInst.renewalState,
+          predecessorId: dbInst.predecessorId || null,
+          daysToMaturity,
+          maturityStatus,
+          documentsCount: dbInst.documents?.length || 0,
+          alertsCount: dbInst.alerts?.length || 0,
+          createdAt: dbInst.createdAt.toISOString(),
+          updatedAt: dbInst.updatedAt.toISOString(),
+        };
+      }
+    } catch {
+      // Database offline
+    }
   }
 
-  const findings = params.findings || getSyntheticRiskFindings().filter((rf) => rf.fdrId === currentReq!.fdrId);
+  if (!inst) {
+    throw new Error(`FDR instrument '${currentReq!.fdrId}' not found in database.`);
+  }
+
+  let findings = params.findings;
+  if (!findings) {
+    try {
+      const dbFindings = await prisma.fdrRiskFinding.findMany({
+        where: { fdrId: currentReq!.fdrId },
+      });
+      findings = dbFindings.map((f) => ({
+        id: f.id,
+        fdrId: f.fdrId,
+        documentId: f.documentId || undefined,
+        riskCode: f.riskCode,
+        category: f.category as any,
+        sourceAnalysis: f.sourceAnalysis as any,
+        severity: f.severity,
+        description: f.description,
+        isResolved: f.isResolved,
+        resolutionState: f.resolutionState as any,
+        resolutionNotes: undefined,
+        resolvedByUserId: f.resolvedByUserId || undefined,
+        resolvedAt: f.resolvedAt?.toISOString() || undefined,
+        createdAt: f.createdAt.toISOString(),
+        updatedAt: f.updatedAt.toISOString(),
+      }));
+    } catch {
+      findings = [];
+    }
+  }
 
   // 3. Evaluate Readiness
   const readiness = evaluateReleaseReadiness(currentReq, inst, findings);
@@ -1434,9 +1541,7 @@ export async function transitionReleaseRequest(params: {
         : currentReq.committeeDecisionDate,
   };
 
-  inMemoryReleaseRequestsVault.set(updatedReq.id, updatedReq);
-
-  // Try updating Prisma
+  // Commit to PostgreSQL first to ensure durable persistence
   try {
     await prisma.fdrReleaseRequest.update({
       where: { id: updatedReq.id },
@@ -1466,9 +1571,15 @@ export async function transitionReleaseRequest(params: {
         }),
       },
     });
-  } catch {
-    // In-memory fallback
+  } catch (err: unknown) {
+    markDatabaseUnreachable();
+    throw new DatabaseUnavailableError(
+      `Database persistence failed during release status transition: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err }
+    );
   }
+
+  inMemoryReleaseRequestsVault.set(updatedReq.id, updatedReq);
 
   const updatedReadiness = evaluateReleaseReadiness(updatedReq, inst, findings);
 

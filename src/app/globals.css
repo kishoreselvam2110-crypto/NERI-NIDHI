@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   /* TailGrids Enterprise Design Tokens */
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -79,6 +81,36 @@
   --rose-alert: #EF4444;
 }
 
+.dark {
+  --background: #090D16;
+  --foreground: #F8FAFC;
+  --surface-1: #0F172A;
+  --surface-2: #1E293B;
+  --surface-3: #334155;
+  --card-bg: #0F172A;
+  --card-border: #1E293B;
+  --primary-accent: #60A5FA;
+  --primary-hover: #3B82F6;
+  --secondary-accent: #34D399;
+  --amber-warning: #FBBF24;
+  --rose-alert: #F87171;
+
+  --color-canvas-bg: #090D16;
+  --color-sidebar-bg: #0B0F19;
+  --color-surface-1: #0F172A;
+  --color-surface-2: #1E293B;
+  --color-surface-3: #334155;
+  --color-surface-hover: #1E293B;
+
+  --color-border-subtle: #1E293B;
+  --color-border-medium: #334155;
+  --color-border-strong: #475569;
+
+  --color-text-primary: #F8FAFC;
+  --color-text-secondary: #94A3B8;
+  --color-text-muted: #64748B;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -91,9 +123,10 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: -0.011em;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Custom Scrollbar for TailGrids File Manager & Scrutiny Canvas */
+/* Custom Scrollbar for Scrutiny Canvas */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -103,13 +136,26 @@ body {
   background: #F4F7FA;
 }
 
+.dark ::-webkit-scrollbar-track {
+  background: #090D16;
+}
+
 ::-webkit-scrollbar-thumb {
   background: #D1D5DB;
   border-radius: 4px;
 }
 
+.dark ::-webkit-scrollbar-thumb {
+  background: #1E293B;
+  border-radius: 4px;
+}
+
 ::-webkit-scrollbar-thumb:hover {
   background: #9CA3AF;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #334155;
 }
 
 /* TailGrids Enterprise File Manager Cards & Subtle Borders */
@@ -120,6 +166,12 @@ body {
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
+.dark .forensic-card {
+  background-color: #0F172A;
+  border: 1px solid #1E293B;
+  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
+}
+
 .forensic-card-elevated {
   background-color: #FFFFFF;
   border: 1px solid #D1D5DB;
@@ -127,9 +179,20 @@ body {
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.07);
 }
 
+.dark .forensic-card-elevated {
+  background-color: #131D31;
+  border: 1px solid #2A3B53;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+}
+
 .forensic-header {
   border-bottom: 1px solid #E5E7EB;
   background-color: #FFFFFF;
+}
+
+.dark .forensic-header {
+  border-bottom: 1px solid #1E293B;
+  background-color: #0B0F19;
 }
 
 /* Tabular Numbers for Currency and Reg Data */
@@ -143,6 +206,54 @@ body {
   background-image:
     linear-gradient(to right, rgba(32, 45, 68, 0.4) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(32, 45, 68, 0.4) 1px, transparent 1px);
+}
+
+.dark .doc-canvas-grid {
+  background-size: 20px 20px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+}
+
+/* Glowing Neon Utility Shadows */
+.glow-blue {
+  box-shadow: 0 0 20px -3px rgba(55, 88, 249, 0.35);
+}
+
+.dark .glow-blue {
+  box-shadow: 0 0 25px -2px rgba(55, 88, 249, 0.5);
+}
+
+.glow-emerald {
+  box-shadow: 0 0 20px -3px rgba(16, 185, 129, 0.35);
+}
+
+.dark .glow-emerald {
+  box-shadow: 0 0 25px -2px rgba(16, 185, 129, 0.5);
+}
+
+.glow-amber {
+  box-shadow: 0 0 20px -3px rgba(245, 158, 11, 0.35);
+}
+
+.dark .glow-amber {
+  box-shadow: 0 0 25px -2px rgba(245, 158, 11, 0.5);
+}
+
+.glow-rose {
+  box-shadow: 0 0 20px -3px rgba(239, 68, 68, 0.35);
+}
+
+.dark .glow-rose {
+  box-shadow: 0 0 25px -2px rgba(239, 68, 68, 0.5);
+}
+
+.glow-purple {
+  box-shadow: 0 0 20px -3px rgba(168, 85, 247, 0.35);
+}
+
+.dark .glow-purple {
+  box-shadow: 0 0 25px -2px rgba(168, 85, 247, 0.5);
 }
 
 /* Accessible animations & reduced motion */

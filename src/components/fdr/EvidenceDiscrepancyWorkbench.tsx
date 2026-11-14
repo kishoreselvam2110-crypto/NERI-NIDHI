@@ -148,17 +148,18 @@ export function EvidenceDiscrepancyWorkbench({
   return (
     <div className="space-y-6">
       {/* 1. MANDATED REGULATORY STATUTORY DISCLAIMER */}
-      <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/70 text-xs text-amber-950 shadow-xs">
-        <div className="flex items-start gap-3">
-          <span className="text-xl text-amber-600">⚖️</span>
+      <div className="p-4 sm:p-5 rounded-2xl border-2 border-amber-300/80 dark:border-amber-800/60 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/5 dark:from-amber-950/30 dark:via-slate-900 dark:to-amber-950/15 text-xs text-amber-950 dark:text-amber-300 shadow-sm transition-colors">
+        <div className="flex items-start gap-3.5">
+          <span className="text-2xl text-amber-600 dark:text-amber-400 shrink-0">⚖️</span>
           <div>
-            <h4 className="font-bold uppercase tracking-wider font-mono text-[11px] text-amber-900">
-              Statutory Evidence Non-Authenticity Disclosures
+            <h4 className="font-extrabold uppercase tracking-wider font-mono text-xs text-amber-950 dark:text-amber-300 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-500 shadow-xs shadow-amber-500 animate-pulse" />
+              <span>Statutory Evidence Non-Authenticity Disclosures</span>
             </h4>
-            <p className="mt-1 leading-relaxed text-amber-800">
+            <p className="mt-1 leading-relaxed text-amber-900 dark:text-amber-400 font-medium">
               {OCR_CONFIDENCE_STATUTORY_DISCLAIMER}
             </p>
-            <p className="mt-1 text-[11px] font-mono text-amber-900 font-semibold">
+            <p className="mt-1.5 text-[11px] font-mono text-amber-950 dark:text-amber-300 font-bold bg-amber-100/70 dark:bg-amber-950/60 p-2 rounded-xl border border-amber-200 dark:border-amber-800/60">
               Rule 14-B AICTE Regulations: Direct bank confirmation (via SFMS or issuing branch letter) is mandatory for legal release.
             </p>
           </div>
@@ -166,19 +167,19 @@ export function EvidenceDiscrepancyWorkbench({
       </div>
 
       {/* 2. INSTRUMENT SELECTION & EVIDENCE OVERVIEW BAR */}
-      <div className="bg-white border border-[#E5E7EB] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+      <div className="bg-white dark:bg-slate-900/90 border-2 border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm transition-colors">
         <div>
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#6B7280] block">
+          <span className="text-[10px] font-mono font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
             Active Scrutiny Dossier
           </span>
-          <div className="flex items-center gap-3 mt-1 flex-wrap">
+          <div className="flex items-center gap-3 mt-1.5 flex-wrap">
             <select
               value={selectedFdrId}
               onChange={(e) => {
                 setSelectedFdrId(e.target.value);
                 if (onSelectInstrument) onSelectInstrument(e.target.value);
               }}
-              className="px-3 py-1.5 text-xs font-mono font-bold rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] focus:outline-none focus:border-[#3758F9] focus:bg-white cursor-pointer"
+              className="px-3.5 py-2 text-xs font-mono font-bold rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-[#3758F9] focus:ring-3 focus:ring-blue-500/10 cursor-pointer shadow-2xs hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
             >
               {instruments.map((inst) => (
                 <option key={inst.id} value={inst.id}>
@@ -187,7 +188,7 @@ export function EvidenceDiscrepancyWorkbench({
               ))}
             </select>
 
-            <span className="text-xs font-mono font-bold text-[#3758F9]">
+            <span className="text-xs font-mono font-extrabold text-[#3758F9] dark:text-blue-400 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/40 dark:to-indigo-950/40 px-3 py-1 rounded-lg border border-blue-200 dark:border-blue-700/60 shadow-2xs">
               {selectedInstrument?.bankName} ({selectedInstrument?.ifscCode})
             </span>
           </div>
@@ -197,7 +198,7 @@ export function EvidenceDiscrepancyWorkbench({
           <button
             type="button"
             onClick={() => onOpenUploadModal(selectedInstrument.id)}
-            className="px-3.5 py-1.5 text-xs font-mono font-bold rounded-lg border border-blue-200 text-[#3758F9] bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer shadow-xs"
+            className="px-4 py-2 text-xs font-mono font-bold rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white transition-all cursor-pointer shadow-xs hover:shadow-md hover:-translate-y-0.5 active:scale-95"
           >
             + Ingest Document Scan
           </button>
@@ -205,18 +206,18 @@ export function EvidenceDiscrepancyWorkbench({
       </div>
 
       {/* 3. SIDE-BY-SIDE EVIDENCE COMPARISON MATRIX */}
-      <div className="bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden shadow-xs">
-        <div className="p-4 border-b border-[#E5E7EB] flex items-center justify-between bg-[#F8FAFC]">
+      <div className="bg-white dark:bg-slate-900/90 border-2 border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm transition-colors">
+        <div className="p-4 sm:p-5 border-b-2 border-slate-200 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-slate-50 via-blue-50/20 to-slate-50 dark:from-slate-900 dark:via-slate-800/40 dark:to-slate-900">
           <div>
-            <h3 className="text-sm font-bold text-[#111827] font-mono flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-[#3758F9]" />
+            <h3 className="text-sm font-extrabold text-[#111827] dark:text-white font-mono flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#3758F9] shadow-xs shadow-blue-500 animate-pulse" />
               <span>Triangulated Evidence Comparison Matrix</span>
             </h3>
-            <p className="text-xs text-[#6B7280] mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
               Cross-validating Registry Values vs. OCR Extracted Text vs. Core Banking Records
             </p>
           </div>
-          <span className="text-xs font-mono font-bold text-amber-800 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200">
+          <span className="text-xs font-mono font-extrabold text-amber-900 dark:text-amber-300 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 border-2 border-amber-300 dark:border-amber-700 shadow-2xs">
             {discrepancyFields.filter((f) => f.isMismatch).length} Discrepancy Flag{discrepancyFields.filter((f) => f.isMismatch).length === 1 ? "" : "s"}
           </span>
         </div>
@@ -224,72 +225,72 @@ export function EvidenceDiscrepancyWorkbench({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#E5E7EB] bg-[#F8FAFC] text-[11px] font-mono font-semibold text-[#6B7280] uppercase tracking-wider">
-                <th className="p-3 pl-4">Field Attribute</th>
-                <th className="p-3">Submitted (Registry)</th>
-                <th className="p-3">OCR Extracted (Scan)</th>
-                <th className="p-3">Bank Verified (Gateway)</th>
-                <th className="p-3">OCR Confidence</th>
-                <th className="p-3">Status</th>
-                <th className="p-3 pr-4 text-right">Actions</th>
+              <tr className="border-b-2 border-slate-200 dark:border-slate-700 bg-gradient-to-r from-slate-100 via-blue-50/20 to-slate-100 dark:from-slate-800/90 dark:via-slate-800/60 dark:to-slate-800/90 text-[11px] font-mono font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                <th className="p-3.5 pl-4">Field Attribute</th>
+                <th className="p-3.5">Submitted (Registry)</th>
+                <th className="p-3.5">OCR Extracted (Scan)</th>
+                <th className="p-3.5">Bank Verified (Gateway)</th>
+                <th className="p-3.5">OCR Confidence</th>
+                <th className="p-3.5">Status</th>
+                <th className="p-3.5 pr-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F3F4F6]">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {discrepancyFields.map((field) => (
                 <tr
                   key={field.fieldKey}
-                  className={`transition-colors font-mono ${
+                  className={`transition-all duration-150 font-mono border-b border-slate-100 dark:border-slate-800/60 group ${
                     field.isMismatch
-                      ? "bg-rose-50/50 hover:bg-rose-50/80"
-                      : "hover:bg-blue-50/40"
+                      ? "bg-rose-50/60 dark:bg-rose-950/30 hover:bg-rose-100/60 dark:hover:bg-rose-950/50 border-l-4 border-l-rose-500"
+                      : "hover:bg-blue-50/40 dark:hover:bg-slate-800/60 border-l-4 border-l-emerald-500"
                   }`}
                 >
-                  <td className="p-3 pl-4">
-                    <span className="font-bold text-[#111827] block font-sans text-xs">
+                  <td className="p-3.5 pl-4">
+                    <span className="font-extrabold text-slate-900 dark:text-white block font-sans text-xs group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                       {field.fieldLabel}
                     </span>
-                    <span className="text-[10px] text-[#6B7280]">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
                       {field.documentReference || "Scan Attached"}
                     </span>
                   </td>
 
                   {/* Submitted Value */}
-                  <td className="p-3 font-semibold text-[#111827]">
+                  <td className="p-3.5 font-bold text-slate-900 dark:text-white">
                     {field.submittedValue}
                   </td>
 
                   {/* OCR Extracted Value */}
-                  <td className="p-3">
+                  <td className="p-3.5">
                     {field.extractedValue ? (
                       <span
-                        className={`font-semibold ${
+                        className={`font-bold ${
                           field.isMismatch
-                            ? "text-rose-700 underline decoration-rose-500 font-bold"
-                            : "text-[#111827]"
+                            ? "text-rose-700 dark:text-rose-400 underline decoration-rose-500 font-black"
+                            : "text-slate-900 dark:text-white"
                         }`}
                       >
                         {field.extractedValue}
                       </span>
                     ) : (
-                      <span className="text-[#9CA3AF] italic">Not detected</span>
+                      <span className="text-slate-400 dark:text-slate-500 italic">Not detected</span>
                     )}
 
                     {field.corrections.length > 0 && (
-                      <span className="block text-[9px] text-[#3758F9] font-bold mt-0.5">
+                      <span className="block text-[9px] text-[#3758F9] dark:text-blue-400 font-extrabold mt-0.5">
                         ✎ Corrected ({field.corrections.length}x)
                       </span>
                     )}
                   </td>
 
                   {/* Bank Gateway Verified Value */}
-                  <td className="p-3 font-semibold text-emerald-700">
+                  <td className="p-3.5 font-extrabold text-emerald-800 dark:text-emerald-300">
                     {field.verifiedValue || (
-                      <span className="text-[#9CA3AF] italic font-normal">Pending Inquiry</span>
+                      <span className="text-slate-400 dark:text-slate-500 italic font-normal">Pending Inquiry</span>
                     )}
                   </td>
 
                   {/* OCR Confidence */}
-                  <td className="p-3">
+                  <td className="p-3.5">
                     {field.extractionConfidence != null ? (() => {
                       const confPct = Math.round(
                         field.extractionConfidence > 1
@@ -298,41 +299,52 @@ export function EvidenceDiscrepancyWorkbench({
                       );
                       return (
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold font-mono shadow-2xs inline-flex items-center gap-1 ${
                             confPct >= 90
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
                               : confPct >= 70
-                              ? "bg-amber-50 text-amber-700 border border-amber-200"
-                              : "bg-rose-50 text-rose-700 border border-rose-200"
+                              ? "bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                              : "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700"
                           }`}
                         >
-                          {confPct}%
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              confPct >= 90
+                                ? "bg-emerald-600"
+                                : confPct >= 70
+                                ? "bg-amber-600"
+                                : "bg-rose-600 animate-pulse"
+                            }`}
+                          />
+                          <span>{confPct}%</span>
                         </span>
                       );
                     })() : (
-                      <span className="text-[#9CA3AF] text-[10px]">Unrated</span>
+                      <span className="text-slate-400 dark:text-slate-500 text-[10px]">Unrated</span>
                     )}
                   </td>
 
                   {/* Status Badge */}
-                  <td className="p-3">
+                  <td className="p-3.5">
                     {field.isMismatch ? (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 shadow-2xs flex items-center gap-1 w-fit">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-pulse" />
                         MISMATCH
                       </span>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shadow-2xs flex items-center gap-1 w-fit">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                         MATCH
                       </span>
                     )}
                   </td>
 
                   {/* Reviewer Action */}
-                  <td className="p-3 pr-4 text-right">
+                  <td className="p-3.5 pr-4 text-right">
                     <button
                       type="button"
                       onClick={() => handleOpenCorrection(field)}
-                      className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-[#F3F4F6] border border-[#E5E7EB] text-[#3758F9] hover:bg-[#E5E7EB] transition-colors cursor-pointer"
+                      className="px-3 py-1.5 text-[11px] font-bold rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-2xs hover:shadow-md transition-all cursor-pointer active:scale-95"
                     >
                       Correct ✎
                     </button>
@@ -345,14 +357,14 @@ export function EvidenceDiscrepancyWorkbench({
       </div>
 
       {/* 4. SEARCHABLE CORRECTION AUDIT TRAIL */}
-      <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 space-y-4 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3">
+      <div className="bg-white dark:bg-slate-900/90 border-2 border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm transition-colors">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
           <div>
-            <h3 className="text-sm font-bold text-[#111827] font-mono flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            <h3 className="text-sm font-extrabold text-[#111827] dark:text-white font-mono flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-xs shadow-emerald-500 animate-pulse" />
               <span>Field Correction History &amp; Immutable Audit Trail</span>
             </h3>
-            <p className="text-xs text-[#6B7280] mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
               Historical ledger of all manual officer adjustments with justification reasons
             </p>
           </div>
@@ -362,12 +374,12 @@ export function EvidenceDiscrepancyWorkbench({
             placeholder="Search correction audit..."
             value={searchHistoryQuery}
             onChange={(e) => setSearchHistoryQuery(e.target.value)}
-            className="px-3 py-1.5 text-xs font-mono rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#3758F9] focus:bg-white w-64"
+            className="px-3.5 py-2 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 text-[#111827] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#3758F9] focus:bg-white dark:focus:bg-slate-800 focus:ring-3 focus:ring-blue-500/10 shadow-2xs w-64 transition-all font-medium"
           />
         </div>
 
         {primaryDoc?.extractedData?.corrections && primaryDoc.extractedData.corrections.length > 0 ? (
-          <div className="space-y-2 text-xs font-mono">
+          <div className="space-y-2.5 text-xs font-mono">
             {primaryDoc.extractedData.corrections
               .filter(
                 (c) =>
@@ -376,23 +388,23 @@ export function EvidenceDiscrepancyWorkbench({
                   c.justification.toLowerCase().includes(searchHistoryQuery.toLowerCase())
               )
               .map((c) => (
-                <div key={c.id} className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="space-y-0.5">
-                    <span className="text-[#3758F9] font-bold block">{c.fieldName}</span>
-                    <p className="text-[#374151]">
-                      &quot;{c.originalValue}&quot; → <strong className="text-emerald-700">&quot;{c.correctedValue}&quot;</strong>
+                <div key={c.id} className="p-4 rounded-xl bg-gradient-to-r from-slate-50 to-blue-50/20 dark:from-slate-800/80 dark:to-blue-950/30 border-2 border-slate-100 dark:border-slate-700/60 hover:border-blue-200 dark:hover:border-blue-500 hover:shadow-2xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
+                  <div className="space-y-1">
+                    <span className="text-[#3758F9] dark:text-blue-400 font-black block text-xs">{c.fieldName}</span>
+                    <p className="text-slate-700 dark:text-slate-200 font-medium">
+                      &quot;{c.originalValue}&quot; → <strong className="text-emerald-800 dark:text-emerald-300 font-black">&quot;{c.correctedValue}&quot;</strong>
                     </p>
-                    <p className="text-[11px] text-[#6B7280] italic">Reason: {c.justification}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 italic font-sans font-medium">Reason: {c.justification}</p>
                   </div>
-                  <div className="text-right text-[10px] text-[#6B7280]">
-                    <span className="font-semibold text-[#111827] block">{c.correctedByUserName} ({c.correctedByUserRole})</span>
+                  <div className="text-right text-[10px] text-slate-500 dark:text-slate-400 font-medium">
+                    <span className="font-bold text-slate-900 dark:text-white block">{c.correctedByUserName} ({c.correctedByUserRole})</span>
                     <span>{new Date(c.createdAt).toLocaleDateString("en-IN")}</span>
                   </div>
                 </div>
               ))}
           </div>
         ) : (
-          <p className="text-xs text-[#6B7280] font-mono py-2">
+          <p className="text-xs text-slate-400 dark:text-slate-500 font-mono py-2">
             No manual corrections recorded for this document. OCR values remain authentic to engine yield.
           </p>
         )}
@@ -400,41 +412,41 @@ export function EvidenceDiscrepancyWorkbench({
 
       {/* Field Correction Modal */}
       {correctionModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-md bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-2xl space-y-4">
-            <div className="border-b border-[#E5E7EB] pb-3">
-              <h3 className="text-sm font-bold text-[#111827] font-mono">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white font-mono">
                 Scrutiny Correction: {correctionModal.field?.fieldLabel}
               </h3>
-              <p className="text-xs text-[#6B7280] mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Provide certified human correction with mandatory audit rationale.
               </p>
             </div>
 
             <form onSubmit={handleCorrectionSubmit} className="space-y-3 text-xs font-mono">
               <div>
-                <label className="text-[#6B7280] block mb-1">Original Extraction:</label>
+                <label className="text-slate-500 dark:text-slate-400 block mb-1">Original Extraction:</label>
                 <input
                   type="text"
                   disabled
                   value={correctionModal.field?.extractedValue || "Not detected"}
-                  className="w-full px-3 py-1.5 rounded-lg bg-[#F3F4F6] border border-[#E5E7EB] text-[#6B7280]"
+                  className="w-full px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"
                 />
               </div>
 
               <div>
-                <label className="text-[#374151] font-bold block mb-1">Corrected Official Value:</label>
+                <label className="text-slate-700 dark:text-slate-300 font-bold block mb-1">Corrected Official Value:</label>
                 <input
                   type="text"
                   required
                   value={correctionModal.correctedValue}
                   onChange={(e) => setCorrectionModal((p) => ({ ...p, correctedValue: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] text-[#111827] focus:outline-none focus:border-[#3758F9] focus:bg-white"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#3758F9] focus:bg-white dark:focus:bg-slate-800"
                 />
               </div>
 
               <div>
-                <label className="text-[#374151] font-bold block mb-1">
+                <label className="text-slate-700 dark:text-slate-300 font-bold block mb-1">
                   Justification <span className="text-rose-600">*</span> (Min 10 characters):
                 </label>
                 <textarea
@@ -443,15 +455,15 @@ export function EvidenceDiscrepancyWorkbench({
                   value={correctionModal.justification}
                   onChange={(e) => setCorrectionModal((p) => ({ ...p, justification: e.target.value }))}
                   placeholder="Explain why the OCR reading is inaccurate and provide physical citation..."
-                  className="w-full px-3 py-2 rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] text-[#111827] focus:outline-none focus:border-[#3758F9] focus:bg-white"
+                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#3758F9] focus:bg-white dark:focus:bg-slate-800"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setCorrectionModal((p) => ({ ...p, isOpen: false }))}
-                  className="px-3.5 py-1.5 text-xs text-[#6B7280] hover:text-[#111827] hover:bg-[#F3F4F6] rounded-lg cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
                 >
                   Cancel
                 </button>

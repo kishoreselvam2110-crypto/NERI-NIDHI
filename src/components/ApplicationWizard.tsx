@@ -60,12 +60,12 @@ const QUALIFICATION_OPTIONS = [
 ];
 
 const INITIAL_PROFILE: InstitutionProfile = {
-  name: "Apex Institute of Science & Technology",
-  trustName: "Shri Vidya Educational Trust",
-  landAreaAcres: 12.5,
-  contactEmail: "admin@apexinstitute.edu.in",
+  name: "",
+  trustName: "",
+  landAreaAcres: 0,
+  contactEmail: "",
   institutionType: "Engineering & Technology",
-  totalIntake: 240,
+  totalIntake: 0,
 };
 
 const INITIAL_FACILITIES: FacilityItem[] = [
@@ -237,7 +237,7 @@ export function ApplicationWizard() {
                     type="text"
                     value={profile.name}
                     onChange={(e) => updateProfile("name", e.target.value)}
-                    placeholder="e.g. Apex Institute of Science & Technology"
+                    placeholder="e.g. Authorized Technical Institution / University"
                     className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-teal-600 outline-none"
                   />
                 </div>

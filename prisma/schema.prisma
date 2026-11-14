@@ -185,6 +185,7 @@ model FdrInstrument {
   // Relational sub-entities
   documents             FdrDocument[]
   barcodes              DocumentBarcode[]
+  assignments           FdrAssignment[]
   verificationEvents    FdrVerificationEvent[]
   bankVerifications     FdrBankVerificationRequest[]
   renewalRequests       FdrRenewalRequest[]
@@ -564,4 +565,42 @@ model FdrAuditLog {
   @@index([fdrId])
   @@index([createdAt])
   @@map("fdr_audit_logs")
+}
+
+model FdrAssignment {
+  id              String         @id @default(uuid())
+  fdrId           String
+  fdr             FdrInstrument  @relation(fields: [fdrId], references: [id], onDelete: Cascade)
+  reviewerId      String
+  reviewerName    String
+  reviewerRole    String
+  assignedBy      String
+  assignedAt      DateTime       @default(now())
+  status          String         @default("ACTIVE") // ACTIVE, SUPERSEDED, CLOSED
+  notes           String?
+  closedAt        DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([fdrId])
+  @@index([status])
+  @@index([reviewerId])
+  @@map("fdr_assignments")
+}
+
+model FdrStorageCleanupJob {
+  id                String   @id @default(uuid())
+  storageKey        String   @unique
+  sha256Checksum    String?
+  fileSizeBytes     Int?
+  reason            String
+  status            String   @default("PENDING") // PENDING, COMPLETED, FAILED
+  attempts          Int      @default(0)
+  lastFailureReason String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([status])
+  @@index([storageKey])
+  @@map("fdr_storage_cleanup_jobs")
 }

@@ -29,4 +29,5 @@ export function isDatabaseExpectedOnline(): boolean {
   return Date.now() - lastFailure > 30_000;
 }
 
+export { DatabaseUnavailableError, DocumentNotFoundError, PersistenceError } from "./fdr/errors.ts";
 export default prisma;

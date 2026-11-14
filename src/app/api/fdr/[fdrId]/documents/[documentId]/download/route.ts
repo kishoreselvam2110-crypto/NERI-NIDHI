@@ -3,7 +3,6 @@ import prisma from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { retrieveDocument, computeSha256 } from "@/lib/storage/fdrStorage";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 
 /**
  * GET /api/fdr/[fdrId]/documents/[documentId]/download
@@ -57,28 +56,11 @@ export async function GET(
         },
       };
     }
-  } catch {
-    // Database offline
-  }
-
-  // Fallback: check in-memory uploaded documents
-  if (!docRecord) {
-    const inMemDoc = findInMemoryDocument(documentId);
-    if (inMemDoc) {
-      const syntheticFdr = getSyntheticFdrInstruments().find((f) => f.id === inMemDoc.fdrId);
-      docRecord = {
-        id: inMemDoc.id,
-        fdrId: inMemDoc.fdrId,
-        fileName: inMemDoc.fileName,
-        mimeType: inMemDoc.mimeType,
-        fileSizeBytes: inMemDoc.fileSizeBytes,
-        storageKey: inMemDoc.storageKey,
-        sha256Checksum: inMemDoc.sha256Checksum,
-        fdr: syntheticFdr
-          ? { institutionId: syntheticFdr.institutionId, fdrNumber: syntheticFdr.fdrNumber }
-          : { institutionId: "inst-synth-001", fdrNumber: inMemDoc.fdrId },
-      };
-    }
+  } catch (dbErr) {
+    return NextResponse.json(
+      { error: "DATABASE_UNAVAILABLE", message: "Database is unavailable." },
+      { status: 503 }
+    );
   }
 
   if (!docRecord) {

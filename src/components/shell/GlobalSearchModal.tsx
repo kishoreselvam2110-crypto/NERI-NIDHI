@@ -102,34 +102,7 @@ const DEFAULT_COMMANDS: SearchableItem[] = [
     href: "/fdr?tab=overview&filter=BLOCKED",
     badge: "Quick Filter",
     badgeVariant: "rose",
-  },
-  {
-    id: "cmd-rec-fdr-102",
-    title: "FDR-2023-HDFC-99321 — Bharat College of Research",
-    subtitle: "₹25,00,000 • HDFC Bank Ltd • Maturity: Dec 2026",
-    category: "Instrument",
-    href: "/fdr?tab=lifecycle&fdrId=fdr-synth-102",
-    badge: "FDR Record",
-    badgeVariant: "teal",
-  },
-  {
-    id: "cmd-rec-fdr-101",
-    title: "FDR-2024-SBI-88214 — Apex Institute of Science & Technology",
-    subtitle: "₹35,00,000 • State Bank of India • Maturity: Nov 2027",
-    category: "Instrument",
-    href: "/fdr?tab=overview&query=SBI-88214",
-    badge: "FDR Record",
-    badgeVariant: "teal",
-  },
-  {
-    id: "cmd-rec-fdr-105",
-    title: "FDR-2018-ICICI-11002 — Apex Institute of Technology",
-    subtitle: "₹10,00,000 • ICICI Bank Ltd • Release Petition Active",
-    category: "Instrument",
-    href: "/fdr?tab=releases",
-    badge: "Release Petition",
-    badgeVariant: "rose",
-  },
+  }
 ];
 
 export function GlobalSearchModal({ isOpen, onClose, customItems = [] }: GlobalSearchModalProps) {

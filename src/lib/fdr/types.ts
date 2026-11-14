@@ -74,15 +74,344 @@ export interface FdrInstrumentDto {
   updatedAt: string;
 }
 
+// =============================================================================
+// CANONICAL HIERARCHICAL OCR RESULT SCHEMA & TYPE CONTRACTS (STAGE B)
+// =============================================================================
+
+/**
+ * Coordinate space of raw extracted bounding boxes.
+ * Distinguishes raster image pixels from PDF vector points (72 DPI).
+ */
+export type OcrCoordinateSpace = "RASTER_PIXEL" | "PDF_POINT";
+
+/**
+ * Original source bounding box representation with explicit coordinate space
+ * and parent dimension context. Top-left origin: (0, 0).
+ */
+export interface OcrBoundingBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  coordinateSpace: OcrCoordinateSpace;
+  sourceWidth: number;
+  sourceHeight: number;
+}
+
+/**
+ * Normalized bounding box where all coordinates are finite numbers in [0, 1].
+ * Top-left origin: (0.0, 0.0) to bottom-right (1.0, 1.0).
+ * Facilitates cross-resolution rendering across high-DPI viewports.
+ */
+export interface OcrNormalizedBoundingBox {
+  x0Norm: number; // In inclusive interval [0, 1]
+  y0Norm: number; // In inclusive interval [0, 1]
+  x1Norm: number; // In inclusive interval [0, 1]
+  y1Norm: number; // In inclusive interval [0, 1]
+}
+
+/**
+ * Atomic recognized word token with stable ID, reading order, and genuine confidence.
+ */
+export interface OcrWord {
+  id: string; // Deterministic, unique word identifier (e.g. "p1_w0004")
+  text: string; // Exact recognized text from engine
+  normalizedText?: string; // Trimmed or canonicalized text if applicable
+  pageNumber: number; // 1-based page index
+  readingOrder: number; // 0-based sequential reading order within page
+  bbox?: OcrBoundingBox; // Original coordinates when available
+  bboxNorm?: OcrNormalizedBoundingBox; // Normalized [0, 1] coordinates
+  confidence: number | null; // OCR engine recognition certainty (0.0 to 1.0 or 0 to 100). Null if not provided.
+  lineId?: string; // Reference to enclosing OcrLine ID
+  blockId?: string; // Reference to enclosing OcrBlock ID
+  recognitionSource: "NATIVE_PDF_TEXT" | "RASTER_OCR" | "HYBRID";
+  language?: string; // e.g. "eng"
+}
+
+/**
+ * Recognized text line composed of ordered word tokens.
+ */
+export interface OcrLine {
+  id: string; // Unique line identifier (e.g. "p1_l0001")
+  pageNumber: number; // 1-based page index
+  blockId?: string; // Reference to enclosing OcrBlock ID
+  readingOrder: number; // 0-based sequential reading order within page
+  text: string; // Full line text
+  words: OcrWord[]; // Constituent word tokens
+  bbox?: OcrBoundingBox; // Line-enclosing bounding box
+  bboxNorm?: OcrNormalizedBoundingBox; // Normalized line bounding box
+  confidence: number | null; // Mean confidence across words, null if unavailable
+}
+
+/**
+ * Categorical semantic block classification.
+ */
+export type OcrBlockType =
+  | "HEADING"
+  | "PARAGRAPH"
+  | "TABLE"
+  | "KEY_VALUE"
+  | "HEADER"
+  | "FOOTER"
+  | "UNKNOWN";
+
+/**
+ * Structural inference provenance recording whether block semantics were reported
+ * directly by the OCR engine or inferred heuristically by the application.
+ */
+export interface OcrStructuralInference {
+  inferredBy: string; // e.g. "TESSERACT_LAYOUT_ANALYSIS" | "GEOMETRIC_HEURISTIC" | "UNINFERRED"
+  confidence?: number | null; // Confidence in structural classification (0.0 to 1.0)
+  isEstimated: boolean; // True if inferred heuristically rather than engine-declared
+  details?: string;
+}
+
+/**
+ * Structural document block (e.g. paragraph, table, key-value section) containing text lines.
+ */
+export interface OcrBlock {
+  id: string; // Unique block identifier (e.g. "p1_b0001")
+  pageNumber: number; // 1-based page index
+  blockType: OcrBlockType;
+  readingOrder: number; // 0-based sequential reading order within page
+  text: string; // Full aggregated text of the block
+  lines: OcrLine[]; // Constituent lines
+  bbox?: OcrBoundingBox; // Block-enclosing bounding box
+  bboxNorm?: OcrNormalizedBoundingBox; // Normalized block bounding box
+  confidence: number | null; // Mean confidence across block lines
+  structuralInference?: OcrStructuralInference;
+}
+
+/**
+ * Warning code categories representing scan degradation, rotation, or sparse text.
+ */
+export type OcrQualityWarningCode =
+  | "POOR_SCAN_QUALITY"
+  | "LOW_MEAN_CONFIDENCE"
+  | "ROTATED_CONTENT"
+  | "SPARSE_TEXT"
+  | "UNSUPPORTED_LANGUAGE"
+  | "CROPPED_MARGINS"
+  | "POSSIBLE_OCCLUSION"
+  | "HIGH_SKEW_DETECTED"
+  | "PARTIAL_OCR_TIMEOUT"
+  | "PAGE_OCR_FAILED"
+  | "PAGE_LIMIT_TRUNCATED"
+  | "PARTIAL_OCR_RESULT";
+
+/**
+ * Individual quality warning associated with a page or entire document.
+ */
+export interface OcrQualityWarning {
+  code: OcrQualityWarningCode;
+  message: string;
+  pageNumber?: number;
+  severity: "INFO" | "WARNING" | "CRITICAL";
+  evidenceDetails?: string;
+}
+
+export type OcrQualityWarnings = OcrQualityWarning[];
+
+/**
+ * Document page containing hierarchical blocks, lines, and words.
+ */
+export interface OcrPage {
+  pageIndex: number; // 0-based page index
+  pageNumber: number; // 1-based page index
+  width: number; // Page width in pixels or points
+  height: number; // Page height in pixels or points
+  coordinateSpace: OcrCoordinateSpace;
+  rotation: number; // 0, 90, 180, 270 degrees
+  isDigital: boolean; // True if page contained born-digital vector text
+  hasRasterOcr: boolean; // True if page was processed via raster OCR
+  fullText: string; // Complete text of the page
+  readingOrder: number; // 0-based sequential reading order across document
+  blocks: OcrBlock[];
+  lines: OcrLine[];
+  words: OcrWord[];
+  qualityWarnings?: OcrQualityWarning[];
+  fallbackReason?: string;
+  status?: "COMPLETED" | "PARTIAL" | "FAILED";
+  error?: OcrEngineError;
+}
+
+/**
+ * Categorical failure classifications for OCR operations.
+ */
+export type OcrErrorCode =
+  | "INPUT_INVALID"
+  | "UNSUPPORTED_FORMAT"
+  | "PDF_PARSE_FAILED"
+  | "RASTERIZATION_FAILED"
+  | "OCR_INITIALIZATION_FAILED"
+  | "OCR_RECOGNITION_FAILED"
+  | "OCR_TIMEOUT"
+  | "OCR_CANCELLED"
+  | "RESOURCE_LIMIT_EXCEEDED"
+  | "INTERNAL_ERROR";
+
+/**
+ * Structured, typed error representation for OCR failures.
+ */
+export interface OcrEngineError {
+  category: OcrErrorCode;
+  code: string;
+  message: string;
+  details?: Record<string, unknown> | string;
+  retryable: boolean;
+  timestamp: string;
+  stackSnippet?: string;
+}
+
+/**
+ * Comprehensive engine execution metadata and telemetry.
+ */
+export interface OcrProcessingMetadata {
+  engineName: string; // e.g. "Tesseract.js (WASM Core)"
+  engineVersion: string; // e.g. "7.0.0"
+  pipelineMode: "NATIVE_PDF" | "RASTER_OCR" | "HYBRID_PER_PAGE" | "IMAGE_OCR";
+  languageConfig: string; // e.g. "eng"
+  startedAt: string; // ISO 8601
+  completedAt: string; // ISO 8601
+  durationMs: number;
+  pageCount: number;
+  nativeTextLength: number;
+  ocrTextLength: number;
+  preprocessingApplied?: string[];
+  processedPagesCount?: number;
+  excludedPagesCount?: number;
+  pageLimit?: number;
+  isMixed?: boolean;
+}
+
+/**
+ * Strict canonical status for candidate FDR fields.
+ */
+export type OcrFieldStatus =
+  | "FOUND"
+  | "LOW_CONFIDENCE"
+  | "NOT_FOUND"
+  | "AMBIGUOUS"
+  | "CONFLICT"
+  | "INVALID_FORMAT";
+
+/**
+ * Validation message documenting syntactic or cross-field validation outcomes.
+ */
+export interface OcrFieldValidationMessage {
+  rule: string;
+  severity: "INFO" | "WARNING" | "ERROR";
+  message: string;
+}
+
+/**
+ * Explicit evidence linkage for an extracted candidate field.
+ */
+export interface OcrFieldEvidence {
+  pageNumber: number;
+  supportingTextSnippet: string | null;
+  evidenceWordIds: string[];
+  boundingBox?: OcrBoundingBox | null;
+  normalizedBoundingBox?: OcrNormalizedBoundingBox | null;
+  extractionMethod:
+    | "EXACT_REGEX"
+    | "CONTEXTUAL_LABEL"
+    | "KEY_VALUE_PROXIMITY"
+    | "TABLE_CELL"
+    | "HEURISTIC"
+    | "FALLBACK_SCAN";
+}
+
+/**
+ * Strongly typed extracted candidate field for FDR statutory scrutiny.
+ */
+export interface OcrFieldCandidate<T = string | number | null> {
+  field: string;
+  value: T;
+  rawValue: string | null;
+  normalizedValue?: T;
+  confidence: number | null; // Nullable if engine does not supply confidence
+  status: OcrFieldStatus;
+  pageNumber: number;
+  boundingBox?: OcrBoundingBox | null;
+  normalizedBoundingBox?: OcrNormalizedBoundingBox | null;
+  evidenceText: string | null;
+  evidenceWordIds: string[];
+  extractionMethod: string;
+  validationMessages: OcrFieldValidationMessage[];
+}
+
+/**
+ * The 12 standard statutory FDR fields scrutinized for regulatory clearance.
+ */
+export interface OcrStandardFields {
+  fdrNumber: OcrFieldCandidate<string | null>;
+  bankName: OcrFieldCandidate<string | null>;
+  branchName: OcrFieldCandidate<string | null>;
+  ifsc: OcrFieldCandidate<string | null>;
+  amount: OcrFieldCandidate<number | null>;
+  amountInWords: OcrFieldCandidate<string | null>;
+  issueDate: OcrFieldCandidate<string | null>;
+  maturityDate: OcrFieldCandidate<string | null>;
+  institutionName: OcrFieldCandidate<string | null>;
+  tenureText: OcrFieldCandidate<string | null>;
+  interestRate: OcrFieldCandidate<number | null>;
+  lienEndorsementText: OcrFieldCandidate<string | null>;
+}
+
+/**
+ * Canonical top-level Document OCR Result representation.
+ */
+export interface OcrDocumentResult {
+  documentId: string;
+  fileSha256?: string;
+  mimeType: string;
+  pageCount: number;
+  fullText: string;
+  pages: OcrPage[];
+  words: OcrWord[]; // Derived flat view of all constituent words in reading order
+  lines: OcrLine[]; // Derived flat view of all lines
+  blocks: OcrBlock[]; // Derived flat view of all blocks
+  fieldCandidates?: OcrStandardFields | null; // Canonical fields or null on failed recognition
+  status: "PENDING" | "PROCESSING" | "COMPLETED" | "PARTIAL" | "FAILED";
+  isMixed?: boolean;
+  processingMetadata: OcrProcessingMetadata;
+  warnings: OcrQualityWarning[];
+  error?: OcrEngineError;
+  discrepancies?: Array<{
+    field: string;
+    description: string;
+    severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+  }>;
+}
+
+// =============================================================================
+// BACKWARD-COMPATIBLE ADAPTER INTERFACES
+// =============================================================================
+
+export type ExtractedFieldValidationStatus =
+  | "CANDIDATE"
+  | "AMBIGUOUS"
+  | "NOT_FOUND"
+  | "FOUND"
+  | "LOW_CONFIDENCE"
+  | "CONFLICT"
+  | "INVALID_FORMAT";
+
 export interface ExtractedFieldCandidate<T = string | number | null> {
   field: string;
   value: T;
   rawValue: string | null;
-  confidence: number; // 0.0 to 1.0 (actual OCR engine confidence)
+  confidence: number | null; // 0.0 to 1.0 (actual OCR engine confidence) or null when unmeasured/unavailable
   sourcePage: number;
   supportingTextSnippet: string | null;
   boundingBox?: { x0: number; y0: number; x1: number; y1: number } | null;
-  validationStatus: "CANDIDATE" | "AMBIGUOUS" | "NOT_FOUND";
+  validationStatus: ExtractedFieldValidationStatus;
+  normalizedValue?: T;
+  normalizedBoundingBox?: OcrNormalizedBoundingBox | null;
+  evidenceWordIds?: string[];
+  extractionMethod?: string;
+  validationMessages?: OcrFieldValidationMessage[];
 }
 
 export interface DocumentFieldCorrectionDto {
@@ -98,6 +427,21 @@ export interface DocumentFieldCorrectionDto {
   createdAt: string;
 }
 
+export interface OcrStandardFieldCandidates {
+  fdrNumber: ExtractedFieldCandidate<string | null>;
+  bankName: ExtractedFieldCandidate<string | null>;
+  institutionName: ExtractedFieldCandidate<string | null>;
+  amount: ExtractedFieldCandidate<number | null>;
+  issueDate: ExtractedFieldCandidate<string | null>;
+  maturityDate: ExtractedFieldCandidate<string | null>;
+  ifsc: ExtractedFieldCandidate<string | null>;
+  branchName?: ExtractedFieldCandidate<string | null>;
+  amountInWords?: ExtractedFieldCandidate<string | null>;
+  tenureText?: ExtractedFieldCandidate<string | null>;
+  interestRate?: ExtractedFieldCandidate<number | null>;
+  lienEndorsementText?: ExtractedFieldCandidate<string | null>;
+}
+
 export interface DocumentOcrExtractionResultDto {
   id: string;
   documentId: string;
@@ -108,22 +452,24 @@ export interface DocumentOcrExtractionResultDto {
   extractedIssueDate: string | null;
   extractedMaturityDate: string | null;
   extractedInstitutionName: string | null;
-  confidenceScore: number;
+  extractedBranchName?: string | null;
+  extractedAmountInWords?: string | null;
+  extractedInterestRate?: number | null;
+  extractedTenure?: string | null;
+  extractedLienEndorsement?: string | null;
+  discrepancies?: Array<{
+    field: string;
+    description: string;
+    severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+  }>;
+  confidenceScore: number | null; // Float in [0.0, 1.0] or null if unavailable / failed recognition
   ocrEngine: string;
   ocrVersion: string;
   processingDurationMs: number;
   extractedText: string;
   pageCount: number;
   status: "COMPLETED" | "PARTIAL" | "FAILED";
-  candidates: {
-    fdrNumber: ExtractedFieldCandidate<string | null>;
-    bankName: ExtractedFieldCandidate<string | null>;
-    institutionName: ExtractedFieldCandidate<string | null>;
-    amount: ExtractedFieldCandidate<number | null>;
-    issueDate: ExtractedFieldCandidate<string | null>;
-    maturityDate: ExtractedFieldCandidate<string | null>;
-    ifsc: ExtractedFieldCandidate<string | null>;
-  };
+  candidates?: OcrStandardFieldCandidates | null;
   corrections: DocumentFieldCorrectionDto[];
   words?: Array<{
     text: string;
@@ -148,6 +494,343 @@ export interface DocumentOcrExtractionResultDto {
     fallbackReason?: string;
   }>;
   createdAt: string;
+
+  // Stage B canonical hierarchy extensions (optional for backward compatibility)
+  documentResult?: OcrDocumentResult;
+  hierarchy?: OcrDocumentResult;
+  pages?: OcrPage[];
+  lines?: OcrLine[];
+  blocks?: OcrBlock[];
+}
+
+// =============================================================================
+// RUNTIME SCHEMA & COORDINATE VALIDATION HELPERS (STAGE B)
+// =============================================================================
+
+export function isFiniteNumber(val: unknown): val is number {
+  return typeof val === "number" && Number.isFinite(val);
+}
+
+export function validateOcrBoundingBox(box: unknown): { isValid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!box || typeof box !== "object") {
+    return { isValid: false, errors: ["Bounding box must be a non-null object"] };
+  }
+  const b = box as Record<string, unknown>;
+  if (!isFiniteNumber(b.x0)) errors.push("x0 must be a finite number");
+  if (!isFiniteNumber(b.y0)) errors.push("y0 must be a finite number");
+  if (!isFiniteNumber(b.x1)) errors.push("x1 must be a finite number");
+  if (!isFiniteNumber(b.y1)) errors.push("y1 must be a finite number");
+  if (isFiniteNumber(b.x0) && isFiniteNumber(b.x1) && (b.x1 as number) < (b.x0 as number)) {
+    errors.push(`x1 (${b.x1}) cannot be less than x0 (${b.x0})`);
+  }
+  if (isFiniteNumber(b.y0) && isFiniteNumber(b.y1) && (b.y1 as number) < (b.y0 as number)) {
+    errors.push(`y1 (${b.y1}) cannot be less than y0 (${b.y0})`);
+  }
+  if (b.coordinateSpace !== "RASTER_PIXEL" && b.coordinateSpace !== "PDF_POINT") {
+    errors.push("coordinateSpace must be either 'RASTER_PIXEL' or 'PDF_POINT'");
+  }
+  if (!isFiniteNumber(b.sourceWidth) || (b.sourceWidth as number) <= 0) {
+    errors.push("sourceWidth must be a positive finite number");
+  }
+  if (!isFiniteNumber(b.sourceHeight) || (b.sourceHeight as number) <= 0) {
+    errors.push("sourceHeight must be a positive finite number");
+  }
+  return { isValid: errors.length === 0, errors };
+}
+
+export function validateOcrNormalizedBoundingBox(box: unknown): { isValid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!box || typeof box !== "object") {
+    return { isValid: false, errors: ["Normalized bounding box must be a non-null object"] };
+  }
+  const b = box as Record<string, unknown>;
+  const checkBounds = (val: unknown, name: string) => {
+    if (!isFiniteNumber(val)) {
+      errors.push(`${name} must be a finite number`);
+    } else if ((val as number) < 0 || (val as number) > 1) {
+      errors.push(`${name} (${val}) must be in the inclusive interval [0, 1]`);
+    }
+  };
+  checkBounds(b.x0Norm, "x0Norm");
+  checkBounds(b.y0Norm, "y0Norm");
+  checkBounds(b.x1Norm, "x1Norm");
+  checkBounds(b.y1Norm, "y1Norm");
+  if (isFiniteNumber(b.x0Norm) && isFiniteNumber(b.x1Norm) && (b.x1Norm as number) < (b.x0Norm as number)) {
+    errors.push(`x1Norm (${b.x1Norm}) cannot be less than x0Norm (${b.x0Norm})`);
+  }
+  if (isFiniteNumber(b.y0Norm) && isFiniteNumber(b.y1Norm) && (b.y1Norm as number) < (b.y0Norm as number)) {
+    errors.push(`y1Norm (${b.y1Norm}) cannot be less than y0Norm (${b.y0Norm})`);
+  }
+  return { isValid: errors.length === 0, errors };
+}
+
+export function normalizeBoundingBox(box: OcrBoundingBox): OcrNormalizedBoundingBox | undefined {
+  const validation = validateOcrBoundingBox(box);
+  if (!validation.isValid) return undefined;
+  const round6 = (num: number) => Math.round(num * 1_000_000) / 1_000_000;
+  return {
+    x0Norm: round6(Math.max(0, Math.min(1, box.x0 / box.sourceWidth))),
+    y0Norm: round6(Math.max(0, Math.min(1, box.y0 / box.sourceHeight))),
+    x1Norm: round6(Math.max(0, Math.min(1, box.x1 / box.sourceWidth))),
+    y1Norm: round6(Math.max(0, Math.min(1, box.y1 / box.sourceHeight))),
+  };
+}
+
+export function denormalizeBoundingBox(
+  normBox: OcrNormalizedBoundingBox,
+  targetWidth: number,
+  targetHeight: number,
+  coordinateSpace: OcrCoordinateSpace = "RASTER_PIXEL"
+): OcrBoundingBox | undefined {
+  const validation = validateOcrNormalizedBoundingBox(normBox);
+  if (!validation.isValid || targetWidth <= 0 || targetHeight <= 0) return undefined;
+  return {
+    x0: Math.round(normBox.x0Norm * targetWidth),
+    y0: Math.round(normBox.y0Norm * targetHeight),
+    x1: Math.round(normBox.x1Norm * targetWidth),
+    y1: Math.round(normBox.y1Norm * targetHeight),
+    coordinateSpace,
+    sourceWidth: targetWidth,
+    sourceHeight: targetHeight,
+  };
+}
+
+export function validateOcrWord(word: unknown): { isValid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!word || typeof word !== "object") {
+    return { isValid: false, errors: ["Word token must be a non-null object"] };
+  }
+  const w = word as Record<string, unknown>;
+  if (typeof w.id !== "string" || w.id.trim().length === 0) {
+    errors.push("Word id must be a non-empty string");
+  }
+  if (typeof w.text !== "string") {
+    errors.push("Word text must be a string");
+  }
+  if (!Number.isInteger(w.pageNumber) || (w.pageNumber as number) < 1) {
+    errors.push("Word pageNumber must be a positive integer >= 1");
+  }
+  if (!Number.isInteger(w.readingOrder) || (w.readingOrder as number) < 0) {
+    errors.push("Word readingOrder must be an integer >= 0");
+  }
+  if (
+    w.recognitionSource !== "NATIVE_PDF_TEXT" &&
+    w.recognitionSource !== "RASTER_OCR" &&
+    w.recognitionSource !== "HYBRID"
+  ) {
+    errors.push("Word recognitionSource must be 'NATIVE_PDF_TEXT', 'RASTER_OCR', or 'HYBRID'");
+  }
+  if (w.confidence !== null && w.confidence !== undefined && !isFiniteNumber(w.confidence)) {
+    errors.push("Word confidence must be null or a finite number");
+  }
+  if (w.bbox !== undefined && w.bbox !== null) {
+    const boxVal = validateOcrBoundingBox(w.bbox);
+    if (!boxVal.isValid) errors.push(...boxVal.errors.map((e) => `Word bbox: ${e}`));
+  }
+  if (w.bboxNorm !== undefined && w.bboxNorm !== null) {
+    const normVal = validateOcrNormalizedBoundingBox(w.bboxNorm);
+    if (!normVal.isValid) errors.push(...normVal.errors.map((e) => `Word bboxNorm: ${e}`));
+  }
+  return { isValid: errors.length === 0, errors };
+}
+
+export function validateOcrLine(line: unknown): { isValid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!line || typeof line !== "object") {
+    return { isValid: false, errors: ["Line must be a non-null object"] };
+  }
+  const l = line as Record<string, unknown>;
+  if (typeof l.id !== "string" || l.id.trim().length === 0) {
+    errors.push("Line id must be a non-empty string");
+  }
+  if (!Number.isInteger(l.pageNumber) || (l.pageNumber as number) < 1) {
+    errors.push("Line pageNumber must be a positive integer >= 1");
+  }
+  if (!Number.isInteger(l.readingOrder) || (l.readingOrder as number) < 0) {
+    errors.push("Line readingOrder must be an integer >= 0");
+  }
+  if (typeof l.text !== "string") {
+    errors.push("Line text must be a string");
+  }
+  if (!Array.isArray(l.words)) {
+    errors.push("Line words must be an array");
+  }
+  if (l.confidence !== null && l.confidence !== undefined && !isFiniteNumber(l.confidence)) {
+    errors.push("Line confidence must be null or a finite number");
+  }
+  if (l.bbox !== undefined && l.bbox !== null) {
+    const boxVal = validateOcrBoundingBox(l.bbox);
+    if (!boxVal.isValid) errors.push(...boxVal.errors.map((e) => `Line bbox: ${e}`));
+  }
+  if (l.bboxNorm !== undefined && l.bboxNorm !== null) {
+    const normVal = validateOcrNormalizedBoundingBox(l.bboxNorm);
+    if (!normVal.isValid) errors.push(...normVal.errors.map((e) => `Line bboxNorm: ${e}`));
+  }
+  return { isValid: errors.length === 0, errors };
+}
+
+export function validateOcrBlock(block: unknown): { isValid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!block || typeof block !== "object") {
+    return { isValid: false, errors: ["Block must be a non-null object"] };
+  }
+  const b = block as Record<string, unknown>;
+  const validBlockTypes: OcrBlockType[] = [
+    "HEADING",
+    "PARAGRAPH",
+    "TABLE",
+    "KEY_VALUE",
+    "HEADER",
+    "FOOTER",
+    "UNKNOWN",
+  ];
+  if (typeof b.id !== "string" || b.id.trim().length === 0) {
+    errors.push("Block id must be a non-empty string");
+  }
+  if (!Number.isInteger(b.pageNumber) || (b.pageNumber as number) < 1) {
+    errors.push("Block pageNumber must be a positive integer >= 1");
+  }
+  if (!Number.isInteger(b.readingOrder) || (b.readingOrder as number) < 0) {
+    errors.push("Block readingOrder must be an integer >= 0");
+  }
+  if (!validBlockTypes.includes(b.blockType as OcrBlockType)) {
+    errors.push(`Invalid blockType: ${b.blockType}`);
+  }
+  if (typeof b.text !== "string") {
+    errors.push("Block text must be a string");
+  }
+  if (!Array.isArray(b.lines)) {
+    errors.push("Block lines must be an array");
+  }
+  if (b.confidence !== null && b.confidence !== undefined && !isFiniteNumber(b.confidence)) {
+    errors.push("Block confidence must be null or a finite number");
+  }
+  if (b.bbox !== undefined && b.bbox !== null) {
+    const boxVal = validateOcrBoundingBox(b.bbox);
+    if (!boxVal.isValid) errors.push(...boxVal.errors.map((e) => `Block bbox: ${e}`));
+  }
+  if (b.bboxNorm !== undefined && b.bboxNorm !== null) {
+    const normVal = validateOcrNormalizedBoundingBox(b.bboxNorm);
+    if (!normVal.isValid) errors.push(...normVal.errors.map((e) => `Block bboxNorm: ${e}`));
+  }
+  return { isValid: errors.length === 0, errors };
+}
+
+export function validateOcrPage(page: unknown): { isValid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!page || typeof page !== "object") {
+    return { isValid: false, errors: ["Page must be a non-null object"] };
+  }
+  const p = page as Record<string, unknown>;
+  if (!Number.isInteger(p.pageIndex) || (p.pageIndex as number) < 0) {
+    errors.push("pageIndex must be an integer >= 0");
+  }
+  if (!Number.isInteger(p.pageNumber) || (p.pageNumber as number) < 1) {
+    errors.push("pageNumber must be an integer >= 1");
+  }
+  if (!isFiniteNumber(p.width) || (p.width as number) <= 0) {
+    errors.push("Page width must be a positive finite number");
+  }
+  if (!isFiniteNumber(p.height) || (p.height as number) <= 0) {
+    errors.push("Page height must be a positive finite number");
+  }
+  if (p.coordinateSpace !== "RASTER_PIXEL" && p.coordinateSpace !== "PDF_POINT") {
+    errors.push("coordinateSpace must be either 'RASTER_PIXEL' or 'PDF_POINT'");
+  }
+  if (![0, 90, 180, 270].includes(p.rotation as number)) {
+    errors.push("Page rotation must be 0, 90, 180, or 270 degrees");
+  }
+  if (typeof p.fullText !== "string") {
+    errors.push("Page fullText must be a string");
+  }
+  if (!Array.isArray(p.blocks)) errors.push("Page blocks must be an array");
+  if (!Array.isArray(p.lines)) errors.push("Page lines must be an array");
+  if (!Array.isArray(p.words)) errors.push("Page words must be an array");
+  return { isValid: errors.length === 0, errors };
+}
+
+export function validateOcrFieldCandidate(candidate: unknown): { isValid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!candidate || typeof candidate !== "object") {
+    return { isValid: false, errors: ["Candidate must be a non-null object"] };
+  }
+  const c = candidate as Record<string, unknown>;
+  const validStatuses: (OcrFieldStatus | ExtractedFieldValidationStatus)[] = [
+    "FOUND",
+    "LOW_CONFIDENCE",
+    "NOT_FOUND",
+    "AMBIGUOUS",
+    "CONFLICT",
+    "INVALID_FORMAT",
+    "CANDIDATE",
+  ];
+  if (typeof c.field !== "string" || c.field.trim().length === 0) {
+    errors.push("Candidate field must be a non-empty string");
+  }
+  const status = c.status || c.validationStatus;
+  if (!validStatuses.includes(status as OcrFieldStatus)) {
+    errors.push(`Invalid candidate status: ${status}`);
+  }
+  if (!Number.isInteger(c.pageNumber || c.sourcePage) || ((c.pageNumber || c.sourcePage) as number) < 1) {
+    errors.push("Candidate page number must be an integer >= 1");
+  }
+  if (c.confidence !== null && c.confidence !== undefined && !isFiniteNumber(c.confidence)) {
+    errors.push("Candidate confidence must be null or a finite number");
+  }
+  if (c.boundingBox !== undefined && c.boundingBox !== null) {
+    const box = c.boundingBox as Record<string, unknown>;
+    if (
+      !isFiniteNumber(box.x0) ||
+      !isFiniteNumber(box.y0) ||
+      !isFiniteNumber(box.x1) ||
+      !isFiniteNumber(box.y1)
+    ) {
+      errors.push("Candidate boundingBox must contain finite numeric coordinates");
+    }
+  }
+  if (c.normalizedBoundingBox !== undefined && c.normalizedBoundingBox !== null) {
+    const normVal = validateOcrNormalizedBoundingBox(c.normalizedBoundingBox);
+    if (!normVal.isValid) errors.push(...normVal.errors.map((e) => `Candidate normalizedBoundingBox: ${e}`));
+  }
+  return { isValid: errors.length === 0, errors };
+}
+
+export function validateOcrDocumentResult(result: unknown): { isValid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!result || typeof result !== "object") {
+    return { isValid: false, errors: ["Document result must be a non-null object"] };
+  }
+  const r = result as Record<string, unknown>;
+  const validProcessingStatuses = ["PENDING", "PROCESSING", "COMPLETED", "PARTIAL", "FAILED"];
+  if (typeof r.documentId !== "string" || r.documentId.trim().length === 0) {
+    errors.push("documentId must be a non-empty string");
+  }
+  if (typeof r.mimeType !== "string" || r.mimeType.trim().length === 0) {
+    errors.push("mimeType must be a non-empty string");
+  }
+  if (!Number.isInteger(r.pageCount) || (r.pageCount as number) < 0) {
+    errors.push("pageCount must be an integer >= 0");
+  }
+  if (typeof r.fullText !== "string") {
+    errors.push("fullText must be a string");
+  }
+  if (!validProcessingStatuses.includes(r.status as string)) {
+    errors.push(`Invalid processing status: ${r.status}`);
+  }
+  if (!Array.isArray(r.pages)) {
+    errors.push("pages must be an array");
+  }
+  if (r.processingMetadata && typeof r.processingMetadata === "object") {
+    const meta = r.processingMetadata as Record<string, unknown>;
+    if (typeof meta.engineName !== "string" || meta.engineName.trim().length === 0) {
+      errors.push("processingMetadata.engineName must be a non-empty string");
+    }
+    if (typeof meta.engineVersion !== "string" || meta.engineVersion.trim().length === 0) {
+      errors.push("processingMetadata.engineVersion must be a non-empty string");
+    }
+  }
+  return { isValid: errors.length === 0, errors };
 }
 
 export type CrossValidationOutcome = "MATCH" | "MISMATCH" | "INCONCLUSIVE";
@@ -255,7 +938,7 @@ export interface DocumentDto {
     extractedIssueDate?: string | null;
     extractedMaturityDate?: string | null;
     extractedInstitutionName?: string | null;
-    confidenceScore: number;
+    confidenceScore?: number | null;
     ocrEngine?: string | null;
     ocrVersion?: string | null;
     processingDurationMs?: number | null;

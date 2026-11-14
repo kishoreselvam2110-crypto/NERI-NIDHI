@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { recordFieldCorrection } from "@/lib/fdr/ocrEngine";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 
 /**
  * POST /api/fdr/[fdrId]/documents/[documentId]/corrections
@@ -68,37 +67,32 @@ export async function POST(
   let institutionId: string | null = null;
   let extractionId = `ocr_${documentId}`;
 
+  let dbDoc;
   try {
-    const dbDoc = await prisma.fdrDocument.findUnique({
+    dbDoc = await prisma.fdrDocument.findUnique({
       where: { id: documentId },
       include: {
         fdr: true,
         extractions: true,
       },
     });
-
-    if (dbDoc) {
-      institutionId = dbDoc.fdr.institutionId;
-      if (dbDoc.extractions && dbDoc.extractions.length > 0) {
-        extractionId = dbDoc.extractions[0].id;
-      }
-    }
-  } catch {
-    // Database offline
-  }
-
-  if (!institutionId) {
-    const syntheticFdr = getSyntheticFdrInstruments().find((i) => i.id === fdrId || i.fdrNumber === fdrId);
-    if (syntheticFdr) {
-      institutionId = syntheticFdr.institutionId;
-    }
-  }
-
-  if (!institutionId) {
+  } catch (dbErr) {
     return NextResponse.json(
-      { error: "Not Found", message: `Document '${documentId}' or associated FDR was not found.` },
+      { error: "DATABASE_UNAVAILABLE", message: "Database is unavailable." },
+      { status: 503 }
+    );
+  }
+
+  if (!dbDoc) {
+    return NextResponse.json(
+      { error: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' not found.` },
       { status: 404 }
     );
+  }
+
+  institutionId = dbDoc.fdr.institutionId;
+  if (dbDoc.extractions && dbDoc.extractions.length > 0) {
+    extractionId = dbDoc.extractions[0].id;
   }
 
   const authCheck = verifyFdrAccess(auth, institutionId);

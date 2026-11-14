@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/db";
+import prisma, { markDatabaseUnreachable } from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import {
   executeBankVerificationRequest,
   getBankVerificationsForFdr,
   getBankVerificationProvider,
 } from "@/lib/fdr/bankVerificationProvider";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 import type { BankVerificationMode } from "@/lib/fdr/types";
 
 /**
@@ -55,26 +54,20 @@ export async function POST(
       };
     }
   } catch {
-    // Database offline
-  }
-
-  if (!fdrInstitutionId) {
-    const synthFdr = getSyntheticFdrInstruments().find((f) => f.id === fdrId);
-    if (synthFdr) {
-      fdrInstitutionId = synthFdr.institutionId;
-      fdrInstrument = {
-        id: synthFdr.id,
-        fdrNumber: synthFdr.fdrNumber,
-        amount: synthFdr.amount,
-        bankName: synthFdr.bankName,
-        ifscCode: synthFdr.ifscCode,
-      };
-    }
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot initiate bank verification.",
+      },
+      { status: 503 }
+    );
   }
 
   if (!fdrInstitutionId || !fdrInstrument) {
     return NextResponse.json(
-      { error: "Not Found", message: `FDR instrument '${fdrId}' does not exist.` },
+      { error: "Not Found", code: "FDR_NOT_FOUND", message: `FDR instrument '${fdrId}' does not exist.` },
       { status: 404 }
     );
   }
@@ -105,9 +98,9 @@ export async function POST(
     );
   }
 
-  // 4. Execute verification through provider gateway
+  // 4. Execute verification through provider gateway (defaults to PRODUCTION_LIVE)
   try {
-    const provider = getBankVerificationProvider(body.preferMode || "SANDBOX_SIMULATED");
+    const provider = getBankVerificationProvider(body.preferMode || "PRODUCTION_LIVE");
     const result = await executeBankVerificationRequest(
       {
         fdrId: fdrInstrument.id,
@@ -158,7 +151,7 @@ export async function GET(
     );
   }
 
-  const provider = getBankVerificationProvider("SANDBOX_SIMULATED");
+  const provider = getBankVerificationProvider("PRODUCTION_LIVE");
   const providerStatus = await provider.getStatus();
   const history = await getBankVerificationsForFdr(fdrId);
 

@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/db";
+import prisma, { markDatabaseUnreachable } from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { calculateCompositeFdrRisk } from "@/lib/fdr/riskEngine";
-import { getSyntheticFdrInstruments, getSyntheticRiskFindings } from "@/lib/fdr/seedData";
 import type { RiskFindingDto, RiskFindingCategory, RiskFindingSourceAnalysis, RiskFindingResolutionState } from "@/lib/fdr/types";
 
 /**
@@ -43,25 +42,20 @@ export async function GET(
       };
     }
   } catch {
-    // Database offline
-  }
-
-  if (!fdrInstitutionId) {
-    const synthFdr = getSyntheticFdrInstruments().find((f) => f.id === fdrId);
-    if (synthFdr) {
-      fdrInstitutionId = synthFdr.institutionId;
-      fdrInstrument = {
-        id: synthFdr.id,
-        fdrNumber: synthFdr.fdrNumber,
-        amount: synthFdr.amount,
-        bankName: synthFdr.bankName,
-      };
-    }
-  }
-
-  if (!fdrInstitutionId) {
+    markDatabaseUnreachable();
     return NextResponse.json(
-      { error: "Not Found", message: `FDR instrument '${fdrId}' does not exist.` },
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot retrieve authentic findings.",
+      },
+      { status: 503 }
+    );
+  }
+
+  if (!fdrInstitutionId || !fdrInstrument) {
+    return NextResponse.json(
+      { error: "Not Found", code: "FDR_NOT_FOUND", message: `FDR instrument '${fdrId}' does not exist.` },
       { status: 404 }
     );
   }
@@ -90,64 +84,50 @@ export async function GET(
       orderBy: { createdAt: "desc" },
     });
 
-    if (dbFindings && dbFindings.length > 0) {
-      const findings: RiskFindingDto[] = dbFindings.map((rf) => ({
-        id: rf.id,
-        fdrId: rf.fdrId,
-        fdrNumber: rf.fdr.fdrNumber,
-        institutionName: rf.fdr.institution.name,
-        documentId: rf.documentId,
-        riskCode: rf.riskCode,
-        category: rf.category as RiskFindingCategory,
-        sourceAnalysis: rf.sourceAnalysis as RiskFindingSourceAnalysis,
-        evidenceJson: rf.evidenceJson,
-        evidence: rf.evidenceJson ? JSON.parse(rf.evidenceJson) : null,
-        ruleKey: rf.ruleKey || undefined,
-        ruleVersion: rf.ruleVersion,
-        severity: rf.severity,
-        description: rf.description,
-        recommendedAction: rf.recommendedAction,
-        resolutionState: rf.resolutionState as RiskFindingResolutionState,
-        isResolved: rf.isResolved,
-        reviewerDecision: rf.reviewerDecision,
-        reviewerJustification: rf.reviewerJustification,
-        resolvedByUserId: rf.resolvedByUserId,
-        resolvedAt: rf.resolvedAt?.toISOString() || null,
-        createdAt: rf.createdAt.toISOString(),
-        updatedAt: rf.updatedAt.toISOString(),
-      }));
-
-      const compositeRisk = calculateCompositeFdrRisk(fdrId, findings);
-
-      return NextResponse.json({
-        success: true,
-        source: "database",
-        fdr: fdrInstrument,
-        compositeRisk,
-        findings,
-      });
-    }
-  } catch {
-    // Fall through to synthetic demo findings
-  }
-
-  // Synthetic fallback dataset
-  const synthFindings = getSyntheticRiskFindings()
-    .filter((rf) => rf.fdrId === fdrId || (rf.fdrNumber ? rf.fdrNumber.includes(fdrId) : false))
-    .map((rf) => ({
-      ...rf,
-      category: "GENERAL_DISCREPANCY" as RiskFindingCategory,
-      sourceAnalysis: "SYSTEM" as RiskFindingSourceAnalysis,
-      resolutionState: (rf.isResolved ? "RESOLVED" : "OPEN") as RiskFindingResolutionState,
+    const findings: RiskFindingDto[] = (dbFindings || []).map((rf) => ({
+      id: rf.id,
+      fdrId: rf.fdrId,
+      fdrNumber: rf.fdr.fdrNumber,
+      institutionName: rf.fdr.institution.name,
+      documentId: rf.documentId,
+      riskCode: rf.riskCode,
+      category: rf.category as RiskFindingCategory,
+      sourceAnalysis: rf.sourceAnalysis as RiskFindingSourceAnalysis,
+      evidenceJson: rf.evidenceJson,
+      evidence: rf.evidenceJson ? JSON.parse(rf.evidenceJson) : null,
+      ruleKey: rf.ruleKey || undefined,
+      ruleVersion: rf.ruleVersion,
+      severity: rf.severity,
+      description: rf.description,
+      recommendedAction: rf.recommendedAction,
+      resolutionState: rf.resolutionState as RiskFindingResolutionState,
+      isResolved: rf.isResolved,
+      reviewerDecision: rf.reviewerDecision,
+      reviewerJustification: rf.reviewerJustification,
+      resolvedByUserId: rf.resolvedByUserId,
+      resolvedAt: rf.resolvedAt?.toISOString() || null,
+      createdAt: rf.createdAt.toISOString(),
+      updatedAt: rf.updatedAt.toISOString(),
     }));
 
-  const compositeRisk = calculateCompositeFdrRisk(fdrId, synthFindings);
+    const compositeRisk = calculateCompositeFdrRisk(fdrId, findings);
 
-  return NextResponse.json({
-    success: true,
-    source: "synthetic_seed",
-    fdr: fdrInstrument,
-    compositeRisk,
-    findings: synthFindings,
-  });
+    return NextResponse.json({
+      success: true,
+      source: "database",
+      fdr: fdrInstrument,
+      compositeRisk,
+      findings,
+    });
+  } catch {
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot retrieve risk findings.",
+      },
+      { status: 503 }
+    );
+  }
 }

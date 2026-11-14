@@ -17,7 +17,10 @@ import { createRequire } from "node:module";
 import jpeg from "jpeg-js";
 import { PDFDocument, PDFRawStream, PDFName } from "pdf-lib";
 import zlib from "zlib";
+import type { Prisma } from "@prisma/client";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
 import type {
   DocumentBarcodeDto,
   BarcodeCrossValidationRecord,
@@ -911,7 +914,8 @@ export async function extractAndValidateBarcodes(
 export async function persistDocumentBarcodes(
   documentId: string,
   fdrId: string,
-  barcodes: DocumentBarcodeDto[]
+  barcodes: DocumentBarcodeDto[],
+  client?: DbClient
 ): Promise<void> {
   // Always update in-memory cache
   for (const bc of barcodes) {
@@ -923,13 +927,14 @@ export async function persistDocumentBarcodes(
     }
   }
 
-  if (!isDatabaseExpectedOnline()) {
+  if (!isDatabaseExpectedOnline() && !client) {
     return;
   }
 
+  const db = client || prisma;
   try {
     // 1. Delete prior barcode records for this document to ensure idempotency
-    await prisma.documentBarcode.deleteMany({
+    await db.documentBarcode.deleteMany({
       where: { documentId },
     });
 
@@ -937,7 +942,7 @@ export async function persistDocumentBarcodes(
     for (const bc of barcodes) {
       if (bc.barcodeType === "NONE") continue;
 
-      await prisma.documentBarcode.create({
+      await db.documentBarcode.create({
         data: {
           id: bc.id,
           documentId,
@@ -964,7 +969,7 @@ export async function persistDocumentBarcodes(
       // 3. If a discrepancy exists, mirror to FdrRiskFinding
       if (bc.hasMismatch) {
         const riskCode = "BARCODE_FIELD_DISCREPANCY";
-        const existingFinding = await prisma.fdrRiskFinding.findFirst({
+        const existingFinding = await db.fdrRiskFinding.findFirst({
           where: {
             fdrId,
             riskCode,
@@ -978,7 +983,7 @@ export async function persistDocumentBarcodes(
             .map((c) => c.field)
             .join(", ");
 
-          await prisma.fdrRiskFinding.create({
+          await db.fdrRiskFinding.create({
             data: {
               fdrId,
               riskCode,
@@ -990,7 +995,10 @@ export async function persistDocumentBarcodes(
         }
       }
     }
-  } catch {
+  } catch (err) {
+    if (client && client !== prisma) {
+      throw err;
+    }
     // Fail silently to in-memory vault if database is unreachable
     markDatabaseUnreachable();
   }

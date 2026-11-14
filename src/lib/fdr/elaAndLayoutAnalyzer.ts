@@ -21,7 +21,10 @@
 import { rasterizePdfDocument } from "./pdfRasterizer.ts";
 import { PNG } from "pngjs";
 import jpeg from "jpeg-js";
+import type { Prisma } from "@prisma/client";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
+
+type DbClient = Prisma.TransactionClient | typeof prisma;
 import {
   saveDocument,
   generateStorageKey,
@@ -795,17 +798,19 @@ export async function analyzeTextLayoutConsistency(
 export async function persistDocumentElaResult(
   documentId: string,
   fdrId: string,
-  elaResult: DocumentElaResultDto
+  elaResult: DocumentElaResultDto,
+  client?: DbClient
 ): Promise<void> {
   // Always update in-memory cache
   inMemoryElaVault.set(documentId, elaResult);
 
-  if (!isDatabaseExpectedOnline()) {
+  if (!isDatabaseExpectedOnline() && !client) {
     return;
   }
 
+  const db = client || prisma;
   try {
-    await prisma.documentElaResult.upsert({
+    await db.documentElaResult.upsert({
       where: { documentId },
       create: {
         id: elaResult.id,
@@ -838,7 +843,7 @@ export async function persistDocumentElaResult(
     // Mirror any WARNING findings to FdrRiskFinding
     const warnings = elaResult.findings.filter((f) => f.severity === "WARNING");
     for (const w of warnings) {
-      await prisma.fdrRiskFinding.create({
+      await db.fdrRiskFinding.create({
         data: {
           fdrId,
           riskCode: "FORENSIC_ELA_ANOMALY",
@@ -847,7 +852,10 @@ export async function persistDocumentElaResult(
         },
       });
     }
-  } catch {
+  } catch (err) {
+    if (client && client !== prisma) {
+      throw err;
+    }
     // Database offline / unavailable fallback
     markDatabaseUnreachable();
   }
@@ -859,23 +867,25 @@ export async function persistDocumentElaResult(
 export async function persistDocumentLayoutFindings(
   documentId: string,
   fdrId: string,
-  findings: LayoutAnomalyFindingDto[]
+  findings: LayoutAnomalyFindingDto[],
+  client?: DbClient
 ): Promise<void> {
   // Always update in-memory cache
   inMemoryLayoutVault.set(documentId, findings);
 
-  if (!isDatabaseExpectedOnline()) {
+  if (!isDatabaseExpectedOnline() && !client) {
     return;
   }
 
+  const db = client || prisma;
   try {
     // Delete existing layout findings for document to guarantee idempotency
-    await prisma.documentLayoutFinding.deleteMany({
+    await db.documentLayoutFinding.deleteMany({
       where: { documentId },
     });
 
     for (const f of findings) {
-      await prisma.documentLayoutFinding.create({
+      await db.documentLayoutFinding.create({
         data: {
           id: f.id,
           documentId,
@@ -895,7 +905,7 @@ export async function persistDocumentLayoutFindings(
 
       // Mirror WARNING layout anomalies to FdrRiskFinding
       if (f.severity === "WARNING" || f.severity === "CRITICAL") {
-        await prisma.fdrRiskFinding.create({
+        await db.fdrRiskFinding.create({
           data: {
             fdrId,
             riskCode: `FORENSIC_LAYOUT_${f.anomalyType}`,
@@ -905,7 +915,10 @@ export async function persistDocumentLayoutFindings(
         });
       }
     }
-  } catch {
+  } catch (err) {
+    if (client && client !== prisma) {
+      throw err;
+    }
     // Database offline fallback
     markDatabaseUnreachable();
   }

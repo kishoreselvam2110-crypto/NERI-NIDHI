@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { FdrControlRoom } from "./FdrControlRoom";
 import { LoadingState } from "@/components/ui/LoadingState";
 import { ToastProvider } from "@/components/ui/Toast";
-import { getCommandCenterData } from "@/lib/fdr/service";
+import { getCommandCenterData, compileMetricsPayload, DatabaseUnavailableError } from "@/lib/fdr/service";
 
 export const metadata: Metadata = {
   title: "Control Room | FDR Guardian AI",
@@ -19,7 +19,16 @@ export default async function FdrPage({
   const institutionId =
     typeof resolvedParams.institutionId === "string" ? resolvedParams.institutionId : undefined;
 
-  const initialData = await getCommandCenterData(institutionId);
+  let initialData;
+  try {
+    initialData = await getCommandCenterData(institutionId);
+  } catch (err) {
+    if (err instanceof DatabaseUnavailableError || (err as any)?.code === "DATABASE_UNAVAILABLE") {
+      initialData = compileMetricsPayload([], [], [], [], [], "synthetic_seed", institutionId);
+    } else {
+      throw err;
+    }
+  }
 
   return (
     <Suspense fallback={<LoadingState message="Connecting to FDR Guardian Control Room..." />}>

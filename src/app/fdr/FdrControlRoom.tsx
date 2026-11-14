@@ -293,7 +293,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
     isOpen: false,
     fdrId: initialData.instruments[0]?.id || "",
     scenario: "MATCH",
-    preferMode: "SANDBOX_SIMULATED",
+    preferMode: "PRODUCTION_LIVE",
     isSubmitting: false,
     latestResult: null,
   });
@@ -315,7 +315,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           officerUserId: "usr-officer",
           officerName: "Regulatory Scrutiny Officer",
           officerRole: "Regulatory Scrutiny Officer",
-          simulationScenario: bankVerifyModal.scenario,
+          
         });
 
         setBankVerifyModal((prev) => ({
@@ -838,7 +838,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
               />
               {data.source === "database"
                 ? "● LIVE POSTGRESQL REPOSITORY"
-                : "▲ SYNTHETIC DEMO SEED (OFFLINE RECOVERY)"}
+                : "▲ DATABASE DISCONNECTED / ZERO VERIFIED RECORDS"}
             </span>
             <span className="text-[#D1D5DB]">•</span>
             <span className="font-semibold text-[#111827]">
@@ -2054,42 +2054,15 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                 </div>
               </div>
 
-              {bankVerifyModal.preferMode === "SANDBOX_SIMULATED" && (
-                <div>
-                  <label className="block font-bold text-[#374151] mb-1">
-                    Demonstration Simulation Scenario:
-                  </label>
-                  <select
-                    value={bankVerifyModal.scenario}
-                    onChange={(e) =>
-                      setBankVerifyModal((prev) => ({
-                        ...prev,
-                        scenario: e.target.value as any,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] font-medium focus:border-[#3758F9] focus:bg-white focus:outline-none"
-                  >
-                    <option value="MATCH">
-                      MATCH — Core Ledger Confirms Deposit &amp; Active Lien
-                    </option>
-                    <option value="AMOUNT_MISMATCH">
-                      AMOUNT MISMATCH — Core Ledger Has Different Pledged Balance
-                    </option>
-                    <option value="NOT_FOUND">
-                      NOT FOUND — Instrument Reference Missing from Bank Records
-                    </option>
-                    <option value="INCONCLUSIVE">
-                      INCONCLUSIVE — Partial/Archived Record Requiring Branch Confirmation
-                    </option>
-                    <option value="TIMEOUT">
-                      TIMEOUT — Simulated Network SLA Timeout (&gt;3000ms)
-                    </option>
-                    <option value="UNAVAILABLE">
-                      UNAVAILABLE — Simulated Core Banking Maintenance Downtime
-                    </option>
-                  </select>
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs space-y-1">
+                <div className="font-bold flex items-center gap-1.5">
+                  <span>⚠</span>
+                  <span>External Bank API: Not Configured (Live Credentials Required)</span>
                 </div>
-              )}
+                <p className="text-[11px] text-amber-700">
+                  Under strict real-data-only regulatory compliance policy, all simulated or synthetic bank fixtures are permanently disabled. Live verification requires official SFMS / Core Banking credentials.
+                </p>
+              </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-[#E5E7EB]">
                 <span className="text-[10px] text-[#6B7280] font-mono">

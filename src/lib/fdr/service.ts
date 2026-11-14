@@ -1,7 +1,15 @@
 "use server";
 
-import prisma from "@/lib/db";
-import { revalidatePath } from "next/cache";
+import prisma from "../db.ts";
+import { revalidatePath } from "next/cache.js";
+
+function safeRevalidatePath(path: string) {
+  try {
+    revalidatePath(path);
+  } catch {
+    // Next.js static store missing outside request context (e.g. test environment)
+  }
+}
 import type {
   CommandCenterMetricsDto,
   FdrInstrumentDto,
@@ -15,16 +23,9 @@ import type {
   RiskFindingSourceAnalysis,
   RiskFindingResolutionState,
 } from "./types.ts";
-import {
-  getSyntheticFdrInstruments,
-  getSyntheticReleaseRequests,
-  getSyntheticAlerts,
-  getSyntheticRiskFindings,
-  getSyntheticAuditLogs,
-  getSyntheticDocuments,
-  calculateDaysDifference,
-} from "./seedData.ts";
-import { compileMetricsPayload } from "./calculations.ts";
+import { compileMetricsPayload, calculateDaysDifference } from "./calculations.ts";
+import { markDatabaseUnreachable, markDatabaseReachable } from "../db.ts";
+import { DatabaseUnavailableError, DocumentNotFoundError } from "./errors.ts";
 import {
   calculateCompositeFdrRisk,
   resolveRiskFinding,
@@ -38,7 +39,7 @@ import type {
   BankVerificationResponseDto,
 } from "./types.ts";
 
-export { compileMetricsPayload };
+export { compileMetricsPayload, DatabaseUnavailableError, DocumentNotFoundError };
 
 /**
  * Server-side data access query for FDR Guardian Command Center.
@@ -95,163 +96,131 @@ export async function getCommandCenterData(
       }),
     ]);
 
-    if (instrumentsDb && instrumentsDb.length > 0) {
-      // Map Prisma Decimal and relation types to DTOs
-      const instruments: FdrInstrumentDto[] = instrumentsDb.map((inst) => {
-        const daysToMaturity = calculateDaysDifference(inst.maturityDate, currentDate);
-        let maturityStatus: FdrInstrumentDto["maturityStatus"] = "NORMAL";
-        if (daysToMaturity <= 0) maturityStatus = "EXPIRED";
-        else if (daysToMaturity <= 30) maturityStatus = "CRITICAL_30D";
-        else if (daysToMaturity <= 60) maturityStatus = "WARNING_60D";
+    // Map Prisma Decimal and relation types to DTOs
+    const instruments: FdrInstrumentDto[] = (instrumentsDb || []).map((inst) => {
+      const daysToMaturity = calculateDaysDifference(inst.maturityDate, currentDate);
+      let maturityStatus: FdrInstrumentDto["maturityStatus"] = "NORMAL";
+      if (daysToMaturity <= 0) maturityStatus = "EXPIRED";
+      else if (daysToMaturity <= 30) maturityStatus = "CRITICAL_30D";
+      else if (daysToMaturity <= 60) maturityStatus = "WARNING_60D";
 
-        return {
-          id: inst.id,
-          institutionId: inst.institutionId,
-          institutionName: inst.institution.name,
-          fdrNumber: inst.fdrNumber,
-          bankName: inst.bankName,
-          branchName: inst.branchName,
-          ifscCode: inst.ifscCode,
-          amount: Number(inst.amount),
-          issueDate: inst.issueDate.toISOString(),
-          maturityDate: inst.maturityDate.toISOString(),
-          tenureMonths: inst.tenureMonths,
-          interestRate: Number(inst.interestRate),
-          jointHolderName: inst.jointHolderName,
-          isLienMarked: inst.isLienMarked,
-          lienConfirmedAt: inst.lienConfirmedAt?.toISOString() || null,
-          verificationState: inst.verificationState,
-          administrativeState: inst.administrativeState,
-          renewalState: inst.renewalState,
-          predecessorId: inst.predecessorId,
-          daysToMaturity,
-          maturityStatus,
-          documentsCount: inst.documents.length,
-          alertsCount: inst.alerts.length,
-          createdAt: inst.createdAt.toISOString(),
-          updatedAt: inst.updatedAt.toISOString(),
-        };
-      });
+      return {
+        id: inst.id,
+        institutionId: inst.institutionId,
+        institutionName: inst.institution.name,
+        fdrNumber: inst.fdrNumber,
+        bankName: inst.bankName,
+        branchName: inst.branchName,
+        ifscCode: inst.ifscCode,
+        amount: Number(inst.amount),
+        issueDate: inst.issueDate.toISOString(),
+        maturityDate: inst.maturityDate.toISOString(),
+        tenureMonths: inst.tenureMonths,
+        interestRate: Number(inst.interestRate),
+        jointHolderName: inst.jointHolderName,
+        isLienMarked: inst.isLienMarked,
+        lienConfirmedAt: inst.lienConfirmedAt?.toISOString() || null,
+        verificationState: inst.verificationState,
+        administrativeState: inst.administrativeState,
+        renewalState: inst.renewalState,
+        predecessorId: inst.predecessorId,
+        daysToMaturity,
+        maturityStatus,
+        documentsCount: inst.documents.length,
+        alertsCount: inst.alerts.length,
+        createdAt: inst.createdAt.toISOString(),
+        updatedAt: inst.updatedAt.toISOString(),
+      };
+    });
 
-      const releaseRequests: ReleaseRequestDto[] = releaseRequestsDb.map((rel) => ({
-        id: rel.id,
-        fdrId: rel.fdrId,
-        fdrNumber: rel.fdr.fdrNumber,
-        institutionId: rel.institutionId,
-        institutionName: rel.institution.name,
-        requestedAmount: Number(rel.requestedAmount),
-        statutoryTenureCompleted: rel.statutoryTenureCompleted,
-        nocIssued: rel.nocIssued,
-        status: rel.status,
-        submissionDate: rel.submissionDate.toISOString(),
-        committeeDecisionDate: rel.committeeDecisionDate?.toISOString() || null,
-        committeeRemarks: rel.committeeRemarks,
-      }));
+    const releaseRequests: ReleaseRequestDto[] = (releaseRequestsDb || []).map((rel) => ({
+      id: rel.id,
+      fdrId: rel.fdrId,
+      fdrNumber: rel.fdr.fdrNumber,
+      institutionId: rel.institutionId,
+      institutionName: rel.institution.name,
+      requestedAmount: Number(rel.requestedAmount),
+      statutoryTenureCompleted: rel.statutoryTenureCompleted,
+      nocIssued: rel.nocIssued,
+      status: rel.status,
+      submissionDate: rel.submissionDate.toISOString(),
+      committeeDecisionDate: rel.committeeDecisionDate?.toISOString() || null,
+      committeeRemarks: rel.committeeRemarks,
+    }));
 
-      const alerts: AlertDto[] = alertsDb.map((a) => ({
-        id: a.id,
-        fdrId: a.fdrId,
-        fdrNumber: a.fdr?.fdrNumber,
-        institutionId: a.institutionId,
-        institutionName: a.institution.name,
-        alertType: a.alertType,
-        severity: a.severity,
-        title: a.title,
-        description: a.description,
-        isResolved: a.isResolved,
-        createdAt: a.createdAt.toISOString(),
-      }));
+    const alerts: AlertDto[] = (alertsDb || []).map((a) => ({
+      id: a.id,
+      fdrId: a.fdrId,
+      fdrNumber: a.fdr?.fdrNumber,
+      institutionId: a.institutionId,
+      institutionName: a.institution.name,
+      alertType: a.alertType,
+      severity: a.severity,
+      title: a.title,
+      description: a.description,
+      isResolved: a.isResolved,
+      createdAt: a.createdAt.toISOString(),
+    }));
 
-      const riskFindings: RiskFindingDto[] = riskFindingsDb.map((rf) => ({
-        id: rf.id,
-        fdrId: rf.fdrId,
-        fdrNumber: rf.fdr.fdrNumber,
-        institutionName: rf.fdr.institution.name,
-        documentId: rf.documentId,
-        riskCode: rf.riskCode,
-        category: rf.category as RiskFindingCategory,
-        sourceAnalysis: rf.sourceAnalysis as RiskFindingSourceAnalysis,
-        evidenceJson: rf.evidenceJson,
-        evidence: rf.evidenceJson ? JSON.parse(rf.evidenceJson) : null,
-        ruleKey: rf.ruleKey || undefined,
-        ruleVersion: rf.ruleVersion,
-        severity: rf.severity,
-        description: rf.description,
-        recommendedAction: rf.recommendedAction,
-        resolutionState: rf.resolutionState as RiskFindingResolutionState,
-        isResolved: rf.isResolved,
-        reviewerDecision: rf.reviewerDecision,
-        reviewerJustification: rf.reviewerJustification,
-        resolvedByUserId: rf.resolvedByUserId,
-        resolvedAt: rf.resolvedAt?.toISOString() || null,
-        createdAt: rf.createdAt.toISOString(),
-      }));
+    const riskFindings: RiskFindingDto[] = (riskFindingsDb || []).map((rf) => ({
+      id: rf.id,
+      fdrId: rf.fdrId,
+      fdrNumber: rf.fdr.fdrNumber,
+      institutionName: rf.fdr.institution.name,
+      documentId: rf.documentId,
+      riskCode: rf.riskCode,
+      category: rf.category as RiskFindingCategory,
+      sourceAnalysis: rf.sourceAnalysis as RiskFindingSourceAnalysis,
+      evidenceJson: rf.evidenceJson,
+      evidence: rf.evidenceJson ? JSON.parse(rf.evidenceJson) : null,
+      ruleKey: rf.ruleKey || undefined,
+      ruleVersion: rf.ruleVersion,
+      severity: rf.severity,
+      description: rf.description,
+      recommendedAction: rf.recommendedAction,
+      resolutionState: rf.resolutionState as RiskFindingResolutionState,
+      isResolved: rf.isResolved,
+      reviewerDecision: rf.reviewerDecision,
+      reviewerJustification: rf.reviewerJustification,
+      resolvedByUserId: rf.resolvedByUserId,
+      resolvedAt: rf.resolvedAt?.toISOString() || null,
+      createdAt: rf.createdAt.toISOString(),
+    }));
 
-      const auditLogs: AuditLogDto[] = auditLogsDb.map((al) => ({
-        id: al.id,
-        fdrId: al.fdrId,
-        fdrNumber: al.fdr?.fdrNumber,
-        institutionId: al.institutionId,
-        institutionName: al.institution?.name,
-        actorId: al.actorId,
-        actorName: al.actorName,
-        actorRole: al.actorRole,
-        action: al.action,
-        entityType: al.entityType,
-        entityId: al.entityId,
-        details: al.detailsJson ? JSON.parse(al.detailsJson) : null,
-        createdAt: al.createdAt.toISOString(),
-      }));
+    const auditLogs: AuditLogDto[] = (auditLogsDb || []).map((al) => ({
+      id: al.id,
+      fdrId: al.fdrId,
+      fdrNumber: al.fdr?.fdrNumber,
+      institutionId: al.institutionId,
+      institutionName: al.institution?.name,
+      actorId: al.actorId,
+      actorName: al.actorName,
+      actorRole: al.actorRole,
+      action: al.action,
+      entityType: al.entityType,
+      entityId: al.entityId,
+      details: al.detailsJson ? JSON.parse(al.detailsJson) : null,
+      createdAt: al.createdAt.toISOString(),
+    }));
 
-      return compileMetricsPayload(
-        instruments,
-        releaseRequests,
-        alerts,
-        riskFindings,
-        auditLogs,
-        "database",
-        institutionId
-      );
-    }
-  } catch {
-    // Database offline or unpopulated; fall through to synthetic demo dataset
+    markDatabaseReachable();
+    return compileMetricsPayload(
+      instruments,
+      releaseRequests,
+      alerts,
+      riskFindings,
+      auditLogs,
+      "database",
+      institutionId
+    );
+  } catch (err: unknown) {
+    // Database offline or unreachable: never swallow into an empty financial position.
+    markDatabaseUnreachable();
+    throw new DatabaseUnavailableError(
+      `PostgreSQL database repository is unreachable: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err }
+    );
   }
-
-  // 2. Fallback to typed synthetic seed dataset (clearly identified as synthetic)
-  let syntheticInstruments = getSyntheticFdrInstruments(currentDate);
-  if (institutionId) {
-    syntheticInstruments = syntheticInstruments.filter((i) => i.institutionId === institutionId);
-  }
-
-  let syntheticReleases = getSyntheticReleaseRequests();
-  if (institutionId) {
-    syntheticReleases = syntheticReleases.filter((r) => r.institutionId === institutionId);
-  }
-
-  let syntheticAlerts = getSyntheticAlerts();
-  if (institutionId) {
-    syntheticAlerts = syntheticAlerts.filter((a) => a.institutionId === institutionId);
-  }
-
-  let syntheticRisks = getSyntheticRiskFindings();
-  if (institutionId) {
-    syntheticRisks = syntheticRisks.filter((r) => (r.fdrNumber ? r.fdrNumber.includes(institutionId) : false));
-  }
-
-  let syntheticAudits = getSyntheticAuditLogs();
-  if (institutionId) {
-    syntheticAudits = syntheticAudits.filter((a) => a.institutionId === institutionId);
-  }
-
-  return compileMetricsPayload(
-    syntheticInstruments,
-    syntheticReleases,
-    syntheticAlerts,
-    syntheticRisks,
-    syntheticAudits,
-    "synthetic_seed",
-    institutionId
-  );
 }
 
 /**
@@ -268,7 +237,8 @@ export async function confirmBankLienAction(
       data: {
         isLienMarked: true,
         lienConfirmedAt: new Date(),
-        verificationState: "VERIFIED",
+        // Note: verificationState is strictly decoupled from lien confirmation.
+        // Forensic document provenance must be established independently.
         auditLogs: {
           create: {
             actorId: "usr-officer",
@@ -277,21 +247,29 @@ export async function confirmBankLienAction(
             action: "BANK_LIEN_CONFIRMED",
             entityType: "FDR_INSTRUMENT",
             entityId: fdrId,
-            detailsJson: JSON.stringify({ remarks, verifiedAt: new Date().toISOString() }),
+            detailsJson: JSON.stringify({
+              remarks,
+              confirmedAt: new Date().toISOString(),
+              confirmationMethod: "MANUAL_SCRUTINY_OFFICER",
+              evidenceType: "BANK_LIEN_ENDORSEMENT_LETTER",
+              disclaimer: "Manual lien confirmation registers institutional lien pledge only; does not establish automated document provenance or external bank core-banking verification.",
+            }),
           },
         },
       },
     });
 
-    revalidatePath("/fdr");
+    safeRevalidatePath("/fdr");
     return { success: true, source: "database" as const, data: updated };
-  } catch {
-    revalidatePath("/fdr");
+  } catch (err: unknown) {
+    markDatabaseUnreachable();
+    const error = err as Error;
+    safeRevalidatePath("/fdr");
     return {
-      success: true,
-      source: "synthetic_seed" as const,
-      message: "Lien confirmed in memory (simulated)",
-      data: { id: fdrId, isLienMarked: true, remarks },
+      success: false,
+      source: "database" as const,
+      message: `Database error: cannot confirm lien without persistence (${error.message})`,
+      data: null,
     };
   }
 }
@@ -320,15 +298,16 @@ export async function submitFdrRenewalAction(
       data: { renewalState: "RENEWAL_REQUESTED" },
     });
 
-    revalidatePath("/fdr");
+    safeRevalidatePath("/fdr");
     return { success: true, source: "database" as const, data: renewal };
-  } catch {
-    revalidatePath("/fdr");
+  } catch (err: unknown) {
+    const error = err as Error;
+    safeRevalidatePath("/fdr");
     return {
-      success: true,
-      source: "synthetic_seed" as const,
-      message: "Renewal request submitted (simulated)",
-      data: { fdrId, requestedTenureMonths, status: "PENDING" },
+      success: false,
+      source: "database" as const,
+      message: `Database error: cannot submit renewal without persistence (${error.message})`,
+      data: null,
     };
   }
 }
@@ -500,7 +479,7 @@ export async function getFdrDocuments(fdrId: string): Promise<DocumentDto[]> {
     // fallback
   }
 
-  return getSyntheticDocuments(fdrId);
+  return [];
 }
 
 /**
@@ -516,7 +495,7 @@ export async function resolveRiskFindingServerAction(params: {
   officerRole: string;
 }) {
   const result = await resolveRiskFinding(params);
-  revalidatePath("/fdr");
+  safeRevalidatePath("/fdr");
   return result;
 }
 
@@ -568,10 +547,8 @@ export async function getFdrRiskEvaluationServerAction(fdrId: string): Promise<{
     // Database offline
   }
 
-  // Fallback to synthetic seed
-  const synthFindings = getSyntheticRiskFindings().filter((rf) => rf.fdrId === fdrId);
-  const compositeRisk = calculateCompositeFdrRisk(fdrId, synthFindings);
-  return { findings: synthFindings, compositeRisk };
+  // Under Phase 2 containment: return empty verified findings list
+  return { findings: [], compositeRisk: calculateCompositeFdrRisk(fdrId, []) };
 }
 
 /**
@@ -579,7 +556,7 @@ export async function getFdrRiskEvaluationServerAction(fdrId: string): Promise<{
  */
 export async function requestBankVerificationAction(params: BankVerificationRequestParams) {
   const result = await executeBankVerificationRequest(params);
-  revalidatePath("/fdr");
+  safeRevalidatePath("/fdr");
   return result;
 }
 
@@ -618,7 +595,7 @@ export async function submitFieldCorrectionAction(params: {
     },
     params.justification
   );
-  revalidatePath("/fdr");
+  safeRevalidatePath("/fdr");
   return { success: true, data: result };
 }
 
@@ -660,7 +637,7 @@ export async function requestAdditionalEvidenceAction(params: {
     // In-memory fallback
   }
 
-  revalidatePath("/fdr");
+  safeRevalidatePath("/fdr");
   return {
     success: true,
     message: "Formal evidence request dispatched to institutional compliance desk and recorded in audit ledger.",

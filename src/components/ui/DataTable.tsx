@@ -35,24 +35,24 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   if (isLoading) {
     return (
-      <div className="w-full p-8 text-center bg-white border border-[#E5E7EB] rounded-xl space-y-3 shadow-xs">
+      <div className="w-full p-8 text-center bg-white dark:bg-[#0B0F19] border border-[#E5E7EB] dark:border-slate-800 rounded-xl space-y-3 shadow-xs">
         <span className="inline-block h-6 w-6 rounded-full border-2 border-[#3758F9] border-t-transparent animate-spin" />
-        <p className="text-xs font-semibold text-[#6B7280]">Retrieving ledger records...</p>
+        <p className="text-xs font-semibold text-[#6B7280] dark:text-slate-400">Retrieving ledger records...</p>
       </div>
     );
   }
 
   if (data.length === 0) {
     return (
-      <div className="w-full py-12 px-4 text-center bg-white border border-dashed border-[#E5E7EB] rounded-xl">
-        <p className="text-xs text-[#6B7280] font-mono">{emptyMessage}</p>
+      <div className="w-full py-12 px-4 text-center bg-white dark:bg-[#0B0F19] border border-dashed border-[#E5E7EB] dark:border-slate-800 rounded-xl">
+        <p className="text-xs text-[#6B7280] dark:text-slate-400 font-mono">{emptyMessage}</p>
       </div>
     );
   }
 
   return (
     <div
-      className={`w-full overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white shadow-xs ${className}`}
+      className={`w-full overflow-x-auto rounded-xl border border-[#E5E7EB] dark:border-slate-800 bg-white dark:bg-[#0B0F19] shadow-xs ${className}`}
     >
       <table
         aria-label={tableAriaLabel}
@@ -60,7 +60,7 @@ export function DataTable<T>({
       >
         <thead>
           <tr
-            className={`bg-[#F8FAFC] border-b border-[#E5E7EB] text-[#475569] font-semibold uppercase tracking-wider text-[11px] font-mono ${
+            className={`bg-[#F8FAFC] dark:bg-slate-900 border-b border-[#E5E7EB] dark:border-slate-800 text-[#475569] dark:text-slate-400 font-semibold uppercase tracking-wider text-[11px] font-mono ${
               stickyHeader ? "sticky top-0 z-10 backdrop-blur-xs" : ""
             }`}
           >
@@ -80,7 +80,7 @@ export function DataTable<T>({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#F3F4F6] font-mono text-[#111827]">
+        <tbody className="divide-y divide-[#F3F4F6] dark:divide-slate-800/80 font-mono text-[#111827] dark:text-slate-100">
           {data.map((item) => {
             const id = keyExtractor(item);
             const isSelected = selectedId === id;
@@ -91,10 +91,10 @@ export function DataTable<T>({
                 onClick={() => onRowClick?.(item)}
                 className={`transition-colors duration-150 motion-reduce:transition-none ${
                   isSelected
-                    ? "bg-blue-50/70 ring-1 ring-inset ring-[#3758F9]"
+                    ? "bg-blue-50/70 dark:bg-blue-950/60 ring-1 ring-inset ring-[#3758F9]"
                     : onRowClick
-                    ? "cursor-pointer hover:bg-blue-50/40"
-                    : "hover:bg-gray-50/60"
+                    ? "cursor-pointer hover:bg-blue-50/40 dark:hover:bg-slate-800/60"
+                    : "hover:bg-gray-50/60 dark:hover:bg-slate-800/40"
                 }`}
               >
                 {columns.map((col) => (

@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/db";
+import prisma, { markDatabaseUnreachable } from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { updateVisualRegionReview } from "@/lib/fdr/sealAndSignatureDetector";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 
 /**
  * PATCH /api/fdr/[fdrId]/documents/[documentId]/visual-regions/[regionId]
@@ -35,20 +34,20 @@ export async function PATCH(
       fdrInstitutionId = dbDoc.fdr.institutionId;
     }
   } catch {
-    // Database offline
-  }
-
-  if (!fdrInstitutionId) {
-    const inMemDoc = findInMemoryDocument(documentId);
-    if (inMemDoc) {
-      const synthFdr = getSyntheticFdrInstruments().find((f) => f.id === inMemDoc.fdrId);
-      fdrInstitutionId = synthFdr?.institutionId || "inst-synth-001";
-    }
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot update visual region review.",
+      },
+      { status: 503 }
+    );
   }
 
   if (!fdrInstitutionId) {
     return NextResponse.json(
-      { error: "Not Found", message: `Document '${documentId}' does not exist.` },
+      { error: "Not Found", code: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' does not exist.` },
       { status: 404 }
     );
   }

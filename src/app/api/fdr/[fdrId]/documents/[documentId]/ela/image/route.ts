@@ -4,7 +4,6 @@ import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { retrieveDocument } from "@/lib/storage/fdrStorage";
 import { getInMemoryElaResult } from "@/lib/fdr/elaAndLayoutAnalyzer";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 
 /**
  * GET /api/fdr/[fdrId]/documents/[documentId]/ela/image
@@ -51,25 +50,11 @@ export async function GET(
         },
       };
     }
-  } catch {
-    // Database offline
-  }
-
-  // Fallback: check in-memory uploaded documents
-  if (!docRecord) {
-    const inMemDoc = findInMemoryDocument(documentId);
-    if (inMemDoc) {
-      const syntheticFdr = getSyntheticFdrInstruments().find((f) => f.id === inMemDoc.fdrId);
-      const inMemEla = getInMemoryElaResult(documentId);
-      docRecord = {
-        id: inMemDoc.id,
-        fdrId: inMemDoc.fdrId,
-        diagnosticStorageKey: inMemEla?.diagnosticStorageKey || null,
-        fdr: syntheticFdr
-          ? { institutionId: syntheticFdr.institutionId, fdrNumber: syntheticFdr.fdrNumber }
-          : { institutionId: "inst-synth-001", fdrNumber: inMemDoc.fdrId },
-      };
-    }
+  } catch (dbErr) {
+    return NextResponse.json(
+      { error: "DATABASE_UNAVAILABLE", message: "Database is unavailable." },
+      { status: 503 }
+    );
   }
 
   if (!docRecord) {

@@ -10,7 +10,6 @@ import {
   ANALYZER_VERSION,
 } from "@/lib/fdr/barcodeAnalyzer";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 import type { DocumentBarcodeDto, FdrInstrumentDto } from "@/lib/fdr/types";
 
 /**
@@ -38,82 +37,77 @@ export async function GET(
   let storageKey: string | null = null;
   let mimeType: string = "application/pdf";
 
+  let dbDoc;
   try {
-    const dbDoc = await prisma.fdrDocument.findUnique({
+    dbDoc = await prisma.fdrDocument.findUnique({
       where: { id: documentId },
       include: { fdr: true, barcodes: true },
     });
-
-    if (dbDoc) {
-      institutionId = dbDoc.fdr.institutionId;
-      storageKey = dbDoc.storageKey;
-      mimeType = dbDoc.mimeType;
-      fdrContext = {
-        id: dbDoc.fdr.id,
-        fdrNumber: dbDoc.fdr.fdrNumber,
-        bankName: dbDoc.fdr.bankName,
-        amount: Number(dbDoc.fdr.amount),
-        issueDate: dbDoc.fdr.issueDate.toISOString(),
-        maturityDate: dbDoc.fdr.maturityDate.toISOString(),
-      };
-
-      // Institutional boundary check
-      const authCheck = verifyFdrAccess(auth, institutionId);
-      if (!authCheck.allowed) {
-        return NextResponse.json(
-          { error: "Forbidden", message: authCheck.reason },
-          { status: 403 }
-        );
-      }
-
-      if (dbDoc.barcodes && dbDoc.barcodes.length > 0) {
-        const barcodesDto: DocumentBarcodeDto[] = dbDoc.barcodes.map((b) => ({
-          id: b.id,
-          documentId: b.documentId,
-          fdrId: b.fdrId,
-          barcodeType: b.barcodeType,
-          rawPayload: b.rawPayload,
-          pageNumber: b.pageNumber,
-          schemaType: b.schemaType,
-          extractedFdrNumber: b.extractedFdrNumber,
-          extractedAmount: b.extractedAmount ? Number(b.extractedAmount) : null,
-          extractedBankName: b.extractedBankName,
-          extractedIssueDate: b.extractedIssueDate?.toISOString() || null,
-          extractedMaturityDate: b.extractedMaturityDate?.toISOString() || null,
-          parsedFields: b.parsedFieldsJson ? JSON.parse(b.parsedFieldsJson) : {},
-          comparisons: b.comparisonsJson ? JSON.parse(b.comparisonsJson) : [],
-          validationStatus: b.validationStatus as DocumentBarcodeDto["validationStatus"],
-          hasMismatch: b.hasMismatch,
-          analyzerVersion: b.analyzerVersion,
-          analyzedAt: b.analyzedAt.toISOString(),
-        }));
-
-        return NextResponse.json({
-          success: true,
-          source: "database",
-          documentId,
-          fdrId,
-          count: barcodesDto.length,
-          data: barcodesDto,
-          authenticityNotice: REGULATORY_AUTHENTICITY_DISCLAIMER,
-        });
-      }
-    }
-  } catch {
-    // Database offline fallback
+  } catch (dbErr) {
+    return NextResponse.json(
+      { error: "DATABASE_UNAVAILABLE", message: "Database is unavailable." },
+      { status: 503 }
+    );
   }
 
-  // Check in-memory fallback
-  const inMemDoc = findInMemoryDocument(documentId);
-  if (inMemDoc) {
-    storageKey = inMemDoc.storageKey;
-    mimeType = inMemDoc.mimeType;
+  if (!dbDoc) {
+    return NextResponse.json(
+      { error: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' not found.` },
+      { status: 404 }
+    );
   }
 
-  const syntheticFdr = getSyntheticFdrInstruments().find((i) => i.id === fdrId || i.fdrNumber === fdrId);
-  if (syntheticFdr) {
-    institutionId = syntheticFdr.institutionId;
-    fdrContext = syntheticFdr;
+  institutionId = dbDoc.fdr.institutionId;
+  storageKey = dbDoc.storageKey;
+  mimeType = dbDoc.mimeType;
+  fdrContext = {
+    id: dbDoc.fdr.id,
+    fdrNumber: dbDoc.fdr.fdrNumber,
+    bankName: dbDoc.fdr.bankName,
+    amount: Number(dbDoc.fdr.amount),
+    issueDate: dbDoc.fdr.issueDate.toISOString(),
+    maturityDate: dbDoc.fdr.maturityDate.toISOString(),
+  };
+
+  const authCheck = verifyFdrAccess(auth, institutionId);
+  if (!authCheck.allowed) {
+    return NextResponse.json(
+      { error: "Forbidden", message: authCheck.reason },
+      { status: 403 }
+    );
+  }
+
+  if (dbDoc.barcodes && dbDoc.barcodes.length > 0) {
+    const barcodesDto: DocumentBarcodeDto[] = dbDoc.barcodes.map((b) => ({
+      id: b.id,
+      documentId: b.documentId,
+      fdrId: b.fdrId,
+      barcodeType: b.barcodeType,
+      rawPayload: b.rawPayload,
+      pageNumber: b.pageNumber,
+      schemaType: b.schemaType,
+      extractedFdrNumber: b.extractedFdrNumber,
+      extractedAmount: b.extractedAmount ? Number(b.extractedAmount) : null,
+      extractedBankName: b.extractedBankName,
+      extractedIssueDate: b.extractedIssueDate?.toISOString() || null,
+      extractedMaturityDate: b.extractedMaturityDate?.toISOString() || null,
+      parsedFields: b.parsedFieldsJson ? JSON.parse(b.parsedFieldsJson) : {},
+      comparisons: b.comparisonsJson ? JSON.parse(b.comparisonsJson) : [],
+      validationStatus: b.validationStatus as DocumentBarcodeDto["validationStatus"],
+      hasMismatch: b.hasMismatch,
+      analyzerVersion: b.analyzerVersion,
+      analyzedAt: b.analyzedAt.toISOString(),
+    }));
+
+    return NextResponse.json({
+      success: true,
+      source: "database",
+      documentId,
+      fdrId,
+      count: barcodesDto.length,
+      data: barcodesDto,
+      authenticityNotice: REGULATORY_AUTHENTICITY_DISCLAIMER,
+    });
   }
 
   if (institutionId) {
@@ -227,22 +221,8 @@ export async function POST(
   }
 
   if (!institutionId) {
-    const inMemDoc = findInMemoryDocument(documentId);
-    if (inMemDoc) {
-      storageKey = inMemDoc.storageKey;
-      mimeType = inMemDoc.mimeType;
-    }
-    const syntheticFdr = getSyntheticFdrInstruments().find((i) => i.id === fdrId || i.fdrNumber === fdrId);
-    if (syntheticFdr) {
-      institutionId = syntheticFdr.institutionId;
-      fdrNumber = syntheticFdr.fdrNumber;
-      fdrContext = syntheticFdr;
-    }
-  }
-
-  if (!institutionId) {
     return NextResponse.json(
-      { error: "Not Found", message: `Document '${documentId}' or associated FDR was not found.` },
+      { error: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' not found.` },
       { status: 404 }
     );
   }

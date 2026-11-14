@@ -27,6 +27,38 @@ export const REGULATORY_ROLES = [
   "Central Audit Inspector",
 ];
 
+function getIconBadgeStyle(iconName: string, active: boolean) {
+  if (active) {
+    return "bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-xs shadow-blue-500/40 ring-1 ring-blue-400/40";
+  }
+  switch (iconName) {
+    case "layout-dashboard":
+      return "bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 group-hover:bg-blue-600 group-hover:text-white";
+    case "microscope":
+      return "bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 group-hover:bg-purple-600 group-hover:text-white";
+    case "folder":
+      return "bg-sky-500/10 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400 group-hover:bg-sky-600 group-hover:text-white";
+    case "file-diff":
+      return "bg-rose-500/10 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 group-hover:bg-rose-600 group-hover:text-white";
+    case "scroll":
+      return "bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white";
+    case "file-bar-chart":
+      return "bg-teal-500/10 dark:bg-teal-500/20 text-teal-600 dark:text-teal-400 group-hover:bg-teal-600 group-hover:text-white";
+    case "crosshair":
+      return "bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 group-hover:bg-amber-600 group-hover:text-white";
+    case "git-fork":
+      return "bg-cyan-500/10 dark:bg-cyan-500/20 text-cyan-600 dark:text-cyan-400 group-hover:bg-cyan-600 group-hover:text-white";
+    case "unlock":
+      return "bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 group-hover:bg-emerald-600 group-hover:text-white";
+    case "shield-check":
+      return "bg-violet-500/10 dark:bg-violet-500/20 text-violet-600 dark:text-violet-400 group-hover:bg-violet-600 group-hover:text-white";
+    case "alert-triangle":
+      return "bg-rose-500/10 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 group-hover:bg-rose-600 group-hover:text-white";
+    default:
+      return "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 group-hover:bg-slate-700 group-hover:text-white";
+  }
+}
+
 function NavIcon({ iconName, className = "w-4 h-4 shrink-0" }: { iconName: string; className?: string }) {
   switch (iconName) {
     case "layout-dashboard":
@@ -154,89 +186,99 @@ export function Sidebar({
     return pathname === item.href;
   };
 
-  const renderNavGroup = (title: string, items: NavItem[]) => (
-    <div key={title} className="space-y-1">
-      <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#64748B] font-mono">
-        {title}
-      </p>
-      {items.map((item) => {
-        const active = isNavActive(item);
+  const renderNavGroup = (title: string, items: NavItem[]) => {
+    let sectionDot = "bg-blue-500 shadow-blue-500/50";
+    if (title.includes("Compliance") || title.includes("Verification")) {
+      sectionDot = "bg-purple-500 shadow-purple-500/50";
+    } else if (title.includes("Maturity") || title.includes("Release")) {
+      sectionDot = "bg-emerald-500 shadow-emerald-500/50";
+    }
 
-        return (
-          <Link
-            key={item.id}
-            href={item.href}
-            onClick={onClose}
-            className={`group flex items-center justify-between px-3 py-2 text-xs transition-all duration-150 ${
-              active
-                ? "bg-[#3758F9]/10 text-[#3758F9] font-bold border-l-4 border-[#3758F9] rounded-r-lg"
-                : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#111827] rounded-r-lg font-medium"
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <NavIcon
-                iconName={item.iconName}
-                className={`w-4 h-4 shrink-0 transition-colors ${
-                  active ? "text-[#3758F9]" : "text-[#64748B] group-hover:text-[#111827]"
-                }`}
-              />
-              <span className="truncate">{item.name}</span>
-            </div>
+    return (
+      <div key={title} className="space-y-1.5">
+        <div className="px-3 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider font-mono">
+          <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <span className={`w-1.5 h-1.5 rounded-full shadow-xs ${sectionDot}`} />
+            {title}
+          </span>
+        </div>
+        {items.map((item) => {
+          const active = isNavActive(item);
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {item.shortcut && (
-                <kbd
-                  className={`hidden sm:inline-block px-1.5 py-0.2 text-[9px] font-mono rounded border transition-colors ${
-                    active
-                      ? "bg-white text-[#3758F9] border-[#3758F9]/30 font-bold"
-                      : "bg-[#F8FAFC] text-[#94A3B8] border-[#E2E8F0]"
-                  }`}
-                >
-                  {item.shortcut}
-                </kbd>
-              )}
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              onClick={onClose}
+              className={`group flex items-center justify-between px-3 py-2 text-xs transition-all duration-200 ${
+                active
+                  ? "bg-gradient-to-r from-blue-500/15 via-indigo-500/10 to-transparent dark:from-blue-600/25 dark:via-indigo-600/15 dark:to-transparent text-[#2563EB] dark:text-blue-400 font-bold border-l-4 border-[#3758F9] rounded-r-xl shadow-2xs"
+                  : "text-slate-700 dark:text-slate-300 hover:bg-gradient-to-r hover:from-slate-100 hover:to-white dark:hover:from-slate-800/80 dark:hover:to-slate-800/40 hover:text-slate-900 dark:hover:text-white rounded-r-xl font-medium hover:translate-x-0.5"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`p-1 rounded-lg transition-all ${getIconBadgeStyle(item.iconName, active)}`}>
+                  <NavIcon iconName={item.iconName} className="w-3.5 h-3.5 shrink-0" />
+                </div>
+                <span className="truncate">{item.name}</span>
+              </div>
 
-              {item.badge && (
-                <span
-                  className={`text-[9px] font-mono px-1.5 py-0.5 rounded font-bold ${
-                    active
-                      ? "bg-[#3758F9] text-white"
-                      : item.badgeVariant === "brand"
-                      ? "bg-[#3758F9]/10 text-[#3758F9] border border-[#3758F9]/20"
-                      : item.badgeVariant === "amber"
-                      ? "bg-[#F59E0B]/10 text-[#F59E0B] border border-[#F59E0B]/20"
-                      : item.badgeVariant === "rose"
-                      ? "bg-[#EF4444]/10 text-[#EF4444] border border-[#EF4444]/20"
-                      : item.badgeVariant === "emerald"
-                      ? "bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/20"
-                      : "bg-[#F1F5F9] text-[#64748B] border border-[#E2E8F0]"
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              )}
-            </div>
-          </Link>
-        );
-      })}
-    </div>
-  );
+              <div className="flex items-center gap-1.5 shrink-0">
+                {item.shortcut && (
+                  <kbd
+                    className={`hidden sm:inline-block px-1.5 py-0.2 text-[9px] font-mono rounded border transition-colors ${
+                      active
+                        ? "bg-white dark:bg-slate-800 text-[#3758F9] dark:text-blue-400 border-[#3758F9]/40 dark:border-blue-500/40 font-bold shadow-2xs"
+                        : "bg-slate-50 dark:bg-slate-800/80 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    {item.shortcut}
+                  </kbd>
+                )}
+
+                {item.badge && (
+                  <span
+                    className={`text-[9px] font-mono px-1.5 py-0.5 rounded font-bold shadow-2xs ${
+                      active
+                        ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white"
+                        : item.badgeVariant === "brand"
+                        ? "bg-blue-500/10 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-500/40"
+                        : item.badgeVariant === "amber"
+                        ? "bg-amber-500/10 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40"
+                        : item.badgeVariant === "rose"
+                        ? "bg-rose-500/10 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-500/40"
+                        : item.badgeVariant === "emerald"
+                        ? "bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    );
+  };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white text-[#111827] border-r border-[#E5E7EB]">
+    <div className="flex flex-col h-full bg-white dark:bg-[#0B0F19] text-[#111827] dark:text-[#F8FAFC] border-r border-[#E5E7EB] dark:border-slate-800 transition-colors">
       {/* Brand Header */}
-      <div className="p-4 border-b border-[#E5E7EB] bg-white">
+      <div className="p-4 border-b border-[#E5E7EB] dark:border-slate-800 bg-gradient-to-b from-slate-50/60 dark:from-slate-900/60 to-white dark:to-[#0B0F19]">
         <div className="flex items-center justify-between">
           <Link href="/fdr" className="flex items-center gap-2.5 min-w-0" onClick={onClose}>
-            <div className="w-8 h-8 rounded-lg bg-[#3758F9] text-white flex items-center justify-center font-black text-xs shadow-xs shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#1E40AF] via-[#3758F9] to-[#7C3AED] text-white flex items-center justify-center font-black text-xs shadow-md shadow-blue-500/30 shrink-0 ring-2 ring-blue-500/30">
               FG
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm font-bold tracking-tight text-[#111827] flex items-center gap-1.5 truncate">
+              <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
                 <span>FDR Guardian AI</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-emerald-200 dark:ring-emerald-900 animate-pulse shrink-0 shadow-xs shadow-emerald-500/50" />
               </h1>
-              <p className="text-[10px] text-[#64748B] font-mono truncate">
-                SIH26265 Scrutiny Console
+              <p className="text-[10px] text-blue-700 dark:text-blue-400 font-mono truncate font-semibold">
+                AICTE Scrutiny Console
               </p>
             </div>
           </Link>
@@ -245,7 +287,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={onClose}
-              className="lg:hidden text-[#64748B] hover:text-[#111827] p-1.5 text-base cursor-pointer rounded-md hover:bg-[#F8FAFC]"
+              className="lg:hidden text-[#64748B] hover:text-[#111827] dark:hover:text-white p-1.5 text-base cursor-pointer rounded-md hover:bg-[#F8FAFC] dark:hover:bg-slate-800"
               aria-label="Close navigation"
             >
               ✕
@@ -254,13 +296,13 @@ export function Sidebar({
         </div>
 
         {/* Live Regulatory Node Status Tag */}
-        <div className="mt-3 flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] text-[10px] font-mono text-[#64748B]">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#10B981] animate-pulse" />
-            <span className="font-semibold text-[#111827]">REGULATORY NODE</span>
+        <div className="mt-3 flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-blue-500/10 dark:from-emerald-950/40 dark:via-teal-950/30 dark:to-blue-950/40 border border-emerald-300/60 dark:border-emerald-700/60 text-[10px] font-mono">
+          <span className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300 font-bold">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shadow-xs shadow-emerald-500/50" />
+            <span>REGULATORY NODE</span>
           </span>
-          <span className="text-[#3758F9] font-bold text-[9px] px-1.5 py-0.5 rounded bg-[#3758F9]/10 border border-[#3758F9]/20">
-            ACTIVE
+          <span className="text-blue-700 dark:text-blue-300 font-extrabold text-[9px] px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-700/60 shadow-2xs">
+            LIVE 24/7
           </span>
         </div>
       </div>
@@ -271,47 +313,50 @@ export function Sidebar({
       </nav>
 
       {/* TailGrids File Manager Storage / Quota Mini-Widget & Officer Persona Switcher */}
-      <div className="p-3 border-t border-[#E5E7EB] bg-[#F8FAFC] space-y-2.5">
+      <div className="p-3 border-t border-[#E5E7EB] dark:border-slate-800 bg-gradient-to-b from-white dark:from-[#0B0F19] to-slate-50/80 dark:to-slate-900/80 space-y-2.5">
         {/* Storage / Portfolio Capacity Mini-Widget */}
-        <div className="p-2.5 rounded-lg bg-white border border-[#E5E7EB] shadow-2xs space-y-1.5">
+        <div className="p-3 rounded-xl bg-gradient-to-br from-white via-emerald-50/30 to-teal-50/20 dark:from-slate-900/90 dark:via-emerald-950/20 dark:to-slate-900/90 border border-emerald-200/80 dark:border-emerald-800/60 shadow-xs space-y-2">
           <div className="flex items-center justify-between text-[11px] font-mono">
-            <span className="text-[#64748B] font-medium">Lien Endorsement</span>
-            <span className="text-[#10B981] font-bold">
+            <span className="text-slate-600 dark:text-slate-400 font-semibold flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-xs shadow-emerald-500/50" />
+              Lien Endorsement
+            </span>
+            <span className="text-emerald-700 dark:text-emerald-300 font-extrabold bg-emerald-100/80 dark:bg-emerald-900/40 px-2 py-0.5 rounded-full text-[10px] border border-emerald-300/50 dark:border-emerald-700/60">
               {portfolioMetrics?.lienConfirmationRate ?? 83}% Verified
             </span>
           </div>
-          <div className="w-full h-1.5 bg-[#E5E7EB] rounded-full overflow-hidden">
+          <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-200/80 dark:border-slate-700/60">
             <div
-              className="bg-[#10B981] h-full rounded-full transition-all duration-300"
+              className="bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500 h-full rounded-full transition-all duration-500 shadow-xs shadow-emerald-500/50"
               style={{ width: `${portfolioMetrics?.lienConfirmationRate ?? 83}%` }}
             />
           </div>
-          <div className="flex items-center justify-between text-[10px] font-mono text-[#64748B]">
-            <span>
+          <div className="flex items-center justify-between text-[10px] font-mono font-bold">
+            <span className="text-slate-800 dark:text-slate-200">
               {portfolioMetrics?.totalPledgedCapital
                 ? `₹${(portfolioMetrics.totalPledgedCapital / 10000000).toFixed(2)} Cr Pledged`
                 : "₹12.85 Cr Pledged"}
             </span>
-            <span className="text-[#3758F9] font-semibold">
+            <span className="text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800/60">
               {portfolioMetrics?.activeInstrumentCount ?? 14} FDRs
             </span>
           </div>
         </div>
 
         {/* Current Officer Role Persona Switcher */}
-        <div className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-white border border-[#E5E7EB] shadow-2xs">
+        <div className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-gradient-to-r from-white via-blue-50/30 to-white dark:from-slate-900/90 dark:via-blue-950/20 dark:to-slate-900/90 border border-blue-200/80 dark:border-blue-800/60 shadow-xs">
           <div className="min-w-0 pr-2">
-            <span className="text-[10px] text-[#64748B] block uppercase font-mono tracking-wider font-semibold">
+            <span className="text-[10px] text-blue-700 dark:text-blue-400 block uppercase font-mono tracking-wider font-bold">
               Active Scrutiny Officer
             </span>
-            <p className="text-xs font-bold text-[#111827] truncate">
+            <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
               {currentRole}
             </p>
           </div>
           <button
             type="button"
             onClick={() => setRoleModalOpen(true)}
-            className="px-2 py-1 text-[10px] font-mono font-bold rounded bg-[#3758F9]/10 text-[#3758F9] hover:bg-[#3758F9]/20 border border-[#3758F9]/20 transition-colors shrink-0 cursor-pointer"
+            className="px-2.5 py-1 text-[10px] font-mono font-bold rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 shadow-xs shadow-blue-500/25 transition-all shrink-0 cursor-pointer"
           >
             Switch
           </button>
@@ -331,7 +376,7 @@ export function Sidebar({
       <div className="lg:hidden">
         {/* Backdrop overlay */}
         <div
-          className={`fixed inset-0 z-40 bg-black/40 backdrop-blur-xs transition-opacity duration-200 ${
+          className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-xs transition-opacity duration-200 ${
             isOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
           }`}
           onClick={onClose}
@@ -353,16 +398,16 @@ export function Sidebar({
 
       {/* Role Selection Modal */}
       {roleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white border border-[#E5E7EB] rounded-xl max-w-sm w-full p-5 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-2">
-              <h3 className="text-sm font-bold text-[#111827] font-mono">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 rounded-xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-slate-800 pb-2">
+              <h3 className="text-sm font-bold text-[#111827] dark:text-white font-mono">
                 Select Scrutiny Officer Persona
               </h3>
               <button
                 type="button"
                 onClick={() => setRoleModalOpen(false)}
-                className="text-[#64748B] hover:text-[#111827] cursor-pointer"
+                className="text-[#64748B] hover:text-[#111827] dark:hover:text-white cursor-pointer"
               >
                 ✕
               </button>
@@ -379,7 +424,7 @@ export function Sidebar({
                   className={`w-full text-left px-3 py-2 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
                     currentRole === role
                       ? "bg-[#3758F9] text-white font-bold"
-                      : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#111827]"
+                      : "text-[#475569] dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 hover:text-[#111827] dark:hover:text-white"
                   }`}
                 >
                   {role}

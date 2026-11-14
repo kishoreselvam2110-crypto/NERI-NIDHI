@@ -348,8 +348,40 @@ export function FdrForensicWorkbench({
       }
     }
 
-    if (selectedInstrument?.verificationState === "VERIFIED") {
+    if (selectedInstrument?.verificationState === "VERIFIED" && latestBankVerification?.verificationMode === "PRODUCTION_LIVE" && latestBankVerification?.status === "COMPLETED") {
       return "BANK_CONFIRMED";
+    }
+
+    return "PENDING";
+  };
+
+  // Registry verification helper: verifies institution registry validity without conflating with bank channels
+  const getRegistryVerificationState = (
+    institutionId?: string | null,
+    institutionName?: string | null,
+    extractedInstName?: string | null
+  ): FieldVerificationState => {
+    if (!institutionId || institutionId.trim() === "") {
+      return "UNAVAILABLE";
+    }
+
+    // If an institution name was extracted from the document and directly contradicts the registered institution
+    if (extractedInstName && institutionName) {
+      const normExt = extractedInstName.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const normSub = institutionName.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (
+        normExt.length > 4 &&
+        normSub.length > 4 &&
+        !normSub.includes(normExt) &&
+        !normExt.includes(normSub)
+      ) {
+        return "DATA_MISMATCH";
+      }
+    }
+
+    // Genuine registry match: instrument is backed by a recognized institutional identifier
+    if (institutionId && institutionName && institutionId.trim().length >= 3) {
+      return "REGISTRY_VERIFIED";
     }
 
     return "PENDING";
@@ -360,17 +392,17 @@ export function FdrForensicWorkbench({
       {/* ===================================================================== */}
       {/* 1. WORKSPACE HEADER                                                  */}
       {/* ===================================================================== */}
-      <header className="bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+      <header className="bg-white dark:bg-[#0B0F19] border border-[#E5E7EB] dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4 transition-colors">
         {/* Top Control Bar: Instrument Switcher, Navigation Actions */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#F3F4F6] pb-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#F3F4F6] dark:border-slate-800 pb-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={handleReturnToRegister}
-              className="px-3 py-1.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] hover:bg-white text-xs font-semibold text-[#111827] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              className="px-3 py-1.5 rounded-xl border border-[#E5E7EB] dark:border-slate-700 bg-[#F9FAFB] dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-700 text-xs font-semibold text-[#111827] dark:text-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
               title="Return to Master FDR Register"
             >
-              <svg className="w-4 h-4 text-[#6B7280]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-4 h-4 text-[#6B7280] dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
               </svg>
               <span>Return to Register</span>
@@ -378,17 +410,17 @@ export function FdrForensicWorkbench({
 
             {/* Target Instrument Selector */}
             <div className="flex items-center gap-2">
-              <label htmlFor="fdr-selector" className="text-xs font-mono text-[#6B7280] hidden sm:inline">
+              <label htmlFor="fdr-selector" className="text-xs font-mono text-[#6B7280] dark:text-slate-400 hidden sm:inline">
                 Instrument:
               </label>
               <select
                 id="fdr-selector"
                 value={selectedFdrId}
                 onChange={(e) => setSelectedFdrId(e.target.value)}
-                className="px-3 py-1.5 text-xs font-mono font-bold rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] text-[#111827] focus:outline-none focus:border-[#3758F9] cursor-pointer min-w-[220px]"
+                className="px-3 py-1.5 text-xs font-mono font-bold rounded-xl bg-[#F9FAFB] dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#111827] dark:text-slate-100 focus:outline-none focus:border-[#3758F9] cursor-pointer min-w-[220px]"
               >
                 {instruments.map((inst) => (
-                  <option key={inst.id} value={inst.id}>
+                  <option key={inst.id} value={inst.id} className="dark:bg-slate-900 dark:text-slate-100">
                     {inst.fdrNumber} &bull; {inst.bankName} ({formatCurrency(inst.amount)})
                   </option>
                 ))}
@@ -401,7 +433,7 @@ export function FdrForensicWorkbench({
             <button
               type="button"
               onClick={() => onOpenUploadModal(selectedFdrId)}
-              className="px-3 py-1.5 rounded-xl bg-[#EFF4FB] border border-[#DBEAFE] text-[#3758F9] hover:bg-[#DBEAFE] text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-[#EFF4FB] dark:bg-blue-950/60 border border-[#DBEAFE] dark:border-blue-800 text-[#3758F9] dark:text-blue-400 hover:bg-[#DBEAFE] dark:hover:bg-blue-900/60 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -412,7 +444,7 @@ export function FdrForensicWorkbench({
             <button
               type="button"
               onClick={() => setBankSimModal({ isOpen: true, scenario: "MATCH", isSubmitting: false })}
-              className="px-3 py-1.5 rounded-xl bg-purple-50 border border-purple-200 text-purple-700 hover:bg-purple-100 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/60 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
@@ -423,7 +455,7 @@ export function FdrForensicWorkbench({
             <button
               type="button"
               onClick={() => loadFdrForensics(selectedFdrId)}
-              className="p-1.5 rounded-xl border border-[#E5E7EB] bg-white text-[#6B7280] hover:text-[#111827] hover:border-[#3758F9] cursor-pointer"
+              className="p-1.5 rounded-xl border border-[#E5E7EB] dark:border-slate-700 bg-white dark:bg-slate-800 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white hover:border-[#3758F9] cursor-pointer"
               title="Refresh analysis telemetry"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -437,7 +469,7 @@ export function FdrForensicWorkbench({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="font-mono text-base font-extrabold text-[#111827]">
+              <span className="font-mono text-base font-extrabold text-[#111827] dark:text-white">
                 {selectedInstrument?.fdrNumber}
               </span>
               <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-[#EFF4FB] text-[#3758F9] border border-[#DBEAFE]">
@@ -519,17 +551,17 @@ export function FdrForensicWorkbench({
         {/* =================================================================== */}
         <section
           aria-labelledby="extracted-intelligence-heading"
-          className="bg-white border border-[#E5E7EB] rounded-2xl flex flex-col h-[720px] overflow-hidden shadow-xs"
+          className="bg-white dark:bg-[#0B0F19] border border-[#E5E7EB] dark:border-slate-800 rounded-2xl flex flex-col h-[720px] overflow-hidden shadow-xs transition-colors"
         >
           {/* Sub-tab Navigation */}
-          <div className="flex items-center border-b border-[#E5E7EB] bg-[#F9FAFB] text-xs font-mono font-bold">
+          <div className="flex items-center border-b border-[#E5E7EB] dark:border-slate-800 bg-[#F9FAFB] dark:bg-slate-900 text-xs font-mono font-bold">
             <button
               type="button"
               onClick={() => setRightPanelTab("fields")}
               className={`flex-1 py-3 text-center transition-colors cursor-pointer border-b-2 flex items-center justify-center gap-1.5 ${
                 rightPanelTab === "fields"
-                  ? "border-[#3758F9] text-[#3758F9] bg-white"
-                  : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                  ? "border-[#3758F9] text-[#3758F9] dark:text-blue-400 bg-white dark:bg-[#0B0F19]"
+                  : "border-transparent text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white"
               }`}
             >
               <span>Extracted Ledger</span>
@@ -539,13 +571,13 @@ export function FdrForensicWorkbench({
               onClick={() => setRightPanelTab("findings")}
               className={`flex-1 py-3 text-center transition-colors cursor-pointer border-b-2 flex items-center justify-center gap-1.5 ${
                 rightPanelTab === "findings"
-                  ? "border-[#3758F9] text-[#3758F9] bg-white"
-                  : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                  ? "border-[#3758F9] text-[#3758F9] dark:text-blue-400 bg-white dark:bg-[#0B0F19]"
+                  : "border-transparent text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white"
               }`}
             >
               <span>Forensic Evidence</span>
               {findings.length > 0 && (
-                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-800">
+                <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300">
                   {findings.length}
                 </span>
               )}
@@ -555,8 +587,8 @@ export function FdrForensicWorkbench({
               onClick={() => setRightPanelTab("timeline")}
               className={`flex-1 py-3 text-center transition-colors cursor-pointer border-b-2 flex items-center justify-center gap-1.5 ${
                 rightPanelTab === "timeline"
-                  ? "border-[#3758F9] text-[#3758F9] bg-white"
-                  : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                  ? "border-[#3758F9] text-[#3758F9] dark:text-blue-400 bg-white dark:bg-[#0B0F19]"
+                  : "border-transparent text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white"
               }`}
             >
               <span>Scrutiny Timeline</span>
@@ -607,11 +639,15 @@ export function FdrForensicWorkbench({
                 {/* 2. Institution ID */}
                 <MetadataFieldRow
                   label="Institution Identification Code"
-                  extractedValue={selectedInstrument?.institutionId}
+                  extractedValue={null}
                   submittedValue={selectedInstrument?.institutionId}
-                  confidence={100}
+                  confidence={null}
                   source="AICTE Regulatory Authority Registry"
-                  verificationState="BANK_CONFIRMED"
+                  verificationState={getRegistryVerificationState(
+                    selectedInstrument?.institutionId,
+                    selectedInstrument?.institutionName,
+                    ocrData?.extractedInstitutionName
+                  )}
                   hasBoundingBox={false}
                 />
 
@@ -620,7 +656,7 @@ export function FdrForensicWorkbench({
                   label="FDR Certificate / Reference Number"
                   extractedValue={ocrData?.extractedFdrNumber || selectedInstrument?.fdrNumber}
                   submittedValue={selectedInstrument?.fdrNumber}
-                  confidence={ocrData ? Math.round(ocrData.confidenceScore) : 98}
+                  confidence={ocrData?.confidenceScore != null ? Math.round(ocrData.confidenceScore) : null}
                   source="Tesseract OCR & Bounding Box Extractor"
                   verificationState={getFieldVerificationState(
                     "fdrNumber",
@@ -696,7 +732,7 @@ export function FdrForensicWorkbench({
                       : null
                   }
                   submittedValue={formatCurrency(selectedInstrument?.amount || 0)}
-                  confidence={ocrData ? Math.round(ocrData.confidenceScore) : 99}
+                  confidence={ocrData?.confidenceScore != null ? Math.round(ocrData.confidenceScore) : null}
                   source="Currency Word & Numeral Extractor"
                   verificationState={getFieldVerificationState(
                     "amount",
@@ -770,7 +806,17 @@ export function FdrForensicWorkbench({
                   submittedValue={selectedInstrument?.jointHolderName || "Member Secretary, AICTE"}
                   confidence={98}
                   source="Lien Endorsement Clause Extractor"
-                  verificationState={selectedInstrument?.isLienMarked ? "BANK_CONFIRMED" : "PENDING"}
+                  verificationState={
+                    latestBankVerification?.isLienConfirmed &&
+                    latestBankVerification?.status === "COMPLETED" &&
+                    latestBankVerification?.verificationMode === "PRODUCTION_LIVE"
+                      ? "BANK_CONFIRMED"
+                      : documents.some((d) => d.documentType === "LIEN_ENDORSEMENT" && d.isVerified)
+                      ? "BANK_ENDORSEMENT_REVIEWED"
+                      : selectedInstrument?.isLienMarked
+                      ? "MANUAL_LIEN_MARKED"
+                      : "PENDING"
+                  }
                   hasBoundingBox={true}
                   isHighlighted={selectedRegionId === "box-lien"}
                   onJumpToBoundingBox={() => setSelectedRegionId("box-lien")}
@@ -824,7 +870,7 @@ export function FdrForensicWorkbench({
                     <span className="text-[10px] text-[#6B7280] block font-semibold">STAGE 02 &bull; OCR EXTRACTION</span>
                     <strong className="text-[#111827] block text-xs">Tesseract Neural OCR Pipeline</strong>
                     <p className="text-[11px] text-[#6B7280]">
-                      Multi-field OCR extraction completed with {ocrData ? Math.round(ocrData.confidenceScore) : 98}% confidence yield.
+                      Multi-field OCR extraction {ocrData?.status === "FAILED" ? "failed without yielding text." : `completed with ${ocrData?.confidenceScore != null ? Math.round(ocrData.confidenceScore) : "unmeasured"}% confidence yield.`}
                     </p>
                   </div>
 

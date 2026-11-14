@@ -6,6 +6,7 @@ import {
   generateStorageKey,
   saveDocument,
   deleteDocument,
+  cleanupUncommittedDocument,
 } from "@/lib/storage/fdrStorage";
 import {
   analyzeDocumentMetadata,
@@ -35,7 +36,6 @@ import {
   calculateCompositeFdrRisk,
   FdrInstrumentContext,
 } from "@/lib/fdr/riskEngine";
-import { getSyntheticFdrInstruments, getSyntheticDocuments } from "@/lib/fdr/seedData";
 import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import {
   registerUploadedDocument,
@@ -67,44 +67,55 @@ export async function POST(
   let fdrInstitutionId: string | null = null;
   let fdrNumber: string = fdrId;
   let fdrContext: Partial<FdrInstrumentDto> | null = null;
+  let dbCheckFailed = false;
 
-  if (isDatabaseExpectedOnline()) {
-    try {
-      const fdr = await prisma.fdrInstrument.findUnique({
-        where: { id: fdrId },
-        include: { institution: true },
-      });
-      if (fdr) {
-        fdrInstitutionId = fdr.institutionId;
-        fdrNumber = fdr.fdrNumber;
-        fdrContext = {
-          id: fdr.id,
-          fdrNumber: fdr.fdrNumber,
-          bankName: fdr.bankName,
-          amount: Number(fdr.amount),
-          issueDate: fdr.issueDate.toISOString(),
-          maturityDate: fdr.maturityDate.toISOString(),
-        };
-      }
-    } catch {
-      markDatabaseUnreachable();
-    }
+  if (!isDatabaseExpectedOnline()) {
+    return NextResponse.json(
+      {
+        error: "DATABASE_UNAVAILABLE",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection failed. Cannot upload or associate documents while database is offline.",
+      },
+      { status: 503 }
+    );
   }
 
-  if (!fdrInstitutionId) {
-    const syntheticFdr = getSyntheticFdrInstruments().find(
-      (i) => i.id === fdrId || i.fdrNumber === fdrId
-    );
-    if (syntheticFdr) {
-      fdrInstitutionId = syntheticFdr.institutionId;
-      fdrNumber = syntheticFdr.fdrNumber;
-      fdrContext = syntheticFdr;
+  try {
+    const fdr = await prisma.fdrInstrument.findUnique({
+      where: { id: fdrId },
+      include: { institution: true },
+    });
+    if (fdr) {
+      fdrInstitutionId = fdr.institutionId;
+      fdrNumber = fdr.fdrNumber;
+      fdrContext = {
+        id: fdr.id,
+        fdrNumber: fdr.fdrNumber,
+        bankName: fdr.bankName,
+        amount: Number(fdr.amount),
+        issueDate: fdr.issueDate.toISOString(),
+        maturityDate: fdr.maturityDate.toISOString(),
+      };
     }
+  } catch (dbErr) {
+    markDatabaseUnreachable();
+    dbCheckFailed = true;
+  }
+
+  if (dbCheckFailed) {
+    return NextResponse.json(
+      {
+        error: "DATABASE_UNAVAILABLE",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection failed. Cannot upload or associate documents while database is offline.",
+      },
+      { status: 503 }
+    );
   }
 
   if (!fdrInstitutionId) {
     return NextResponse.json(
-      { error: "Not Found", message: `FDR instrument '${fdrId}' does not exist.` },
+      { error: "FDR_NOT_FOUND", message: `FDR instrument '${fdrId}' does not exist in database.` },
       { status: 404 }
     );
   }
@@ -223,14 +234,16 @@ export async function POST(
             bbox: w.bbox!,
             page: w.page || 1,
           }))
-      : Object.values(ocrResult.candidates)
+      : ocrResult.candidates
+      ? Object.values(ocrResult.candidates)
           .filter((c) => c.boundingBox && (c.rawValue || c.value !== null))
           .map((c) => ({
             text: (c.rawValue || String(c.value))!,
-            confidence: c.confidence,
+            confidence: c.confidence ?? 0,
             bbox: c.boundingBox!,
             page: c.sourcePage || 1,
-          }));
+          }))
+      : [];
 
   const [layoutFindings, visualRegions] = await Promise.all([
     analyzeTextLayoutConsistency(documentId, rawWords, validation.detectedMimeType!),
@@ -258,9 +271,16 @@ export async function POST(
     ? 1
     : 0;
   const featureElaAnomaly = elaResult.highDiscrepancyRatio;
-  const featureMissingFields = Object.values(ocrResult.candidates).filter(
-    (c) => c.validationStatus === "NOT_FOUND"
-  ).length;
+  const featureMissingFields = ocrResult.candidates
+    ? Object.values(ocrResult.candidates).filter(
+        (c) => c.validationStatus === "NOT_FOUND"
+      ).length
+    : 0;
+
+  const isLowConfidence =
+    ocrResult.confidenceScore !== null &&
+    ocrResult.confidenceScore !== undefined &&
+    ocrResult.confidenceScore < 0.65;
 
   const rawRiskScore =
     featureAmountMismatch * 35 +
@@ -268,7 +288,7 @@ export async function POST(
     featureSuspiciousEditor * 25 +
     (featureElaAnomaly > 0.35 ? 20 : 0) +
     featureDateInconsistency * 15 +
-    (ocrResult.confidenceScore < 0.65 && featureMissingFields >= 2 ? 20 : 0) +
+    (isLowConfidence && featureMissingFields >= 2 ? 20 : 0) +
     (layoutFindings.length >= 3 ? 15 : 0) +
     (visualRegions.length === 0 ? 10 : 0);
 
@@ -293,11 +313,15 @@ export async function POST(
     1.4,
     Math.round((estimatedSequentialMs / Math.max(totalPipelineDurationMs, 1)) * 10) / 10
   );
-  const totalFields = Object.keys(ocrResult.candidates).length;
-  const identifiedFields = Object.values(ocrResult.candidates).filter(
-    (c) => c.validationStatus === "CANDIDATE"
-  ).length;
-  const fieldExtractionYield = `${identifiedFields}/${totalFields} Structured Fields (${Math.round((identifiedFields / totalFields) * 100)}%)`;
+  const totalFields = ocrResult.candidates ? Object.keys(ocrResult.candidates).length : 0;
+  const identifiedFields = ocrResult.candidates
+    ? Object.values(ocrResult.candidates).filter(
+        (c) => c.validationStatus === "CANDIDATE"
+      ).length
+    : 0;
+  const fieldExtractionYield = totalFields > 0
+    ? `${identifiedFields}/${totalFields} Structured Fields (${Math.round((identifiedFields / totalFields) * 100)}%)`
+    : "0/0 Structured Fields (N/A)";
 
   const aiEfficiency: DocumentAiEfficiencyDto = {
     pipelineDurationMs: totalPipelineDurationMs,
@@ -314,235 +338,180 @@ export async function POST(
 
   if (isDatabaseExpectedOnline()) {
     try {
-      // Attempt database transaction
-      const createdDb = await prisma.fdrDocument.create({
-      data: {
-        id: documentId,
-        fdrId,
-        documentType,
-        fileName: validation.sanitizedFileName,
-        fileUrl: downloadUrl,
-        fileSizeBytes: validation.fileSizeBytes,
-        mimeType: validation.detectedMimeType!,
-        storageKey,
+      // Execute the entire document persistence in ONE single Prisma interactive transaction
+      const { createdDb, persistedFindings } = await prisma.$transaction(async (tx) => {
+        // 1. Create document record
+        const doc = await tx.fdrDocument.create({
+          data: {
+            id: documentId,
+            fdrId,
+            documentType,
+            fileName: validation.sanitizedFileName,
+            fileUrl: downloadUrl,
+            fileSizeBytes: validation.fileSizeBytes,
+            mimeType: validation.detectedMimeType!,
+            storageKey,
+            sha256Checksum: storageResult.checksum,
+            uploadedByUserId: auth.userId,
+            uploadedByRole: auth.userRole,
+            processingStatus: "ANALYZED",
+            isVerified: false,
+          },
+        });
+
+        // 2. Persist extracted metadata and risk findings
+        await persistDocumentMetadata(documentId, fdrId, analysis, tx);
+
+        // 3. Persist extracted barcodes and discrepancy risk findings
+        await persistDocumentBarcodes(documentId, fdrId, barcodes, tx);
+
+        // 4. Persist OCR extraction results
+        await persistDocumentExtraction(documentId, ocrResult, tx);
+
+        // 5. Persist ELA results
+        await persistDocumentElaResult(documentId, fdrId, elaResult, tx);
+
+        // 6. Persist layout findings
+        await persistDocumentLayoutFindings(documentId, fdrId, layoutFindings, tx);
+
+        // 7. Persist visual regions (seals and signatures)
+        await persistDocumentVisualRegions(documentId, fdrId, visualRegions, tx);
+
+        const safeFdrContext: FdrInstrumentContext = {
+          id: fdrContext?.id || fdrId,
+          fdrNumber: fdrContext?.fdrNumber || fdrNumber,
+          institutionId: fdrInstitutionId,
+          amount: fdrContext?.amount || 0,
+          bankName: fdrContext?.bankName || "State Bank of India",
+          issueDate: fdrContext?.issueDate,
+          maturityDate: fdrContext?.maturityDate,
+          verificationState: fdrContext?.verificationState || "PENDING",
+        };
+
+        // 8. Synthesize and persist unified risk findings
+        const unifiedFindingDrafts = synthesizeDocumentFindings(
+          {
+            documentId,
+            fdrId,
+            fileName: validation.sanitizedFileName,
+            metadata: {
+              ...analysis.metadata,
+              findings: analysis.findings,
+            },
+            barcodes,
+            ocrExtraction: ocrResult,
+            elaResult,
+            layoutFindings,
+            visualRegions,
+          },
+          safeFdrContext
+        );
+
+        const findingsResult = await persistUnifiedRiskFindings(
+          fdrId,
+          documentId,
+          unifiedFindingDrafts,
+          tx
+        );
+
+        const compositeRisk = calculateCompositeFdrRisk(fdrId, findingsResult);
+
+        // 9. Write audit log atomically within the same transaction
+        await tx.fdrAuditLog.create({
+          data: {
+            fdrId,
+            institutionId: fdrInstitutionId,
+            actorId: auth.userId,
+            actorName: auth.userName,
+            actorRole: auth.userRole,
+            action: "DOCUMENT_UPLOADED",
+            entityType: "FDR_DOCUMENT",
+            entityId: doc.id,
+            detailsJson: JSON.stringify({
+              fdrNumber,
+              documentType,
+              fileName: validation.sanitizedFileName,
+              fileSizeBytes: validation.fileSizeBytes,
+              mimeType: validation.detectedMimeType,
+              sha256Checksum: storageResult.checksum,
+              storageKey,
+              forensicFindingsCount: analysis.findings.length,
+              softwareDetected: analysis.metadata.software,
+              barcodesDetectedCount: barcodes.filter((b) => b.barcodeType !== "NONE").length,
+              barcodeValidationStatus: barcodes[0]?.validationStatus || "NO_CODES",
+              ocrConfidenceScore: ocrResult.confidenceScore,
+              ocrEngine: ocrResult.ocrEngine,
+              elaAverageError: elaResult.averageErrorLevel,
+              elaHighDiscrepancyRatio: elaResult.highDiscrepancyRatio,
+              layoutFindingsCount: layoutFindings.length,
+              visualRegionsCount: visualRegions.length,
+              unifiedFindingsCount: findingsResult.length,
+              compositeRiskScore: compositeRisk.score,
+              riskTier: compositeRisk.riskTier,
+            }),
+          },
+        });
+
+        return { createdDb: doc, persistedFindings: findingsResult };
+      });
+
+      const compositeRisk = calculateCompositeFdrRisk(fdrId, persistedFindings);
+      invalidateSyncCache();
+      return NextResponse.json(
+        {
+          success: true,
+          source: "database",
+          message: "Document successfully ingested, verified, and analyzed for forensic metadata, barcodes, OCR fields, ELA compression, layout consistency, visual seals/signatures, and unified risk findings.",
+          data: {
+            ...createdDb,
+            metadata: analysis.metadata,
+            barcodes,
+            extractedData: ocrResult,
+            elaResult,
+            layoutFindings,
+            visualRegions,
+            findings: persistedFindings,
+            compositeRisk,
+            aiEfficiency,
+          },
+        },
+        { status: 201 }
+      );
+    } catch (dbWriteErr: unknown) {
+      markDatabaseUnreachable();
+      // Safe cleanup of uncommitted private storage bytes with durable failure tracking: deleteDocument(storageKey)
+      await cleanupUncommittedDocument(storageKey, {
         sha256Checksum: storageResult.checksum,
-        uploadedByUserId: auth.userId,
-        uploadedByRole: auth.userRole,
-        processingStatus: "ANALYZED",
-        isVerified: false,
-      },
-    });
+        fileSizeBytes: validation.fileSizeBytes,
+        reason: "TRANSACTION_ABORTED_OR_DATABASE_ERROR",
+      });
 
-    // Persist extracted metadata and risk findings
-    await persistDocumentMetadata(documentId, fdrId, analysis);
-
-    // Persist extracted barcodes and discrepancy risk findings
-    await persistDocumentBarcodes(documentId, fdrId, barcodes);
-
-    // Persist OCR extraction results
-    await persistDocumentExtraction(documentId, ocrResult);
-
-    // Persist ELA results
-    await persistDocumentElaResult(documentId, fdrId, elaResult);
-
-    // Persist layout findings
-    await persistDocumentLayoutFindings(documentId, fdrId, layoutFindings);
-
-    // Persist visual regions (seals and signatures)
-    await persistDocumentVisualRegions(documentId, fdrId, visualRegions);
-
-    const safeFdrContext: FdrInstrumentContext = {
-      id: fdrContext?.id || fdrId,
-      fdrNumber: fdrContext?.fdrNumber || fdrNumber,
-      institutionId: fdrInstitutionId,
-      amount: fdrContext?.amount || 0,
-      bankName: fdrContext?.bankName || "State Bank of India",
-      issueDate: fdrContext?.issueDate,
-      maturityDate: fdrContext?.maturityDate,
-      verificationState: fdrContext?.verificationState || "PENDING",
-    };
-
-    // Synthesize and persist unified risk findings & calculate composite risk score
-    const unifiedFindingDrafts = synthesizeDocumentFindings(
-      {
-        documentId,
-        fdrId,
-        fileName: validation.sanitizedFileName,
-        metadata: {
-          ...analysis.metadata,
-          findings: analysis.findings,
+      return NextResponse.json(
+        {
+          error: "DATABASE_UNAVAILABLE",
+          code: "DATABASE_UNAVAILABLE",
+          message: "Failed to durably commit document record to database. Storage rolled back.",
         },
-        barcodes,
-        ocrExtraction: ocrResult,
-        elaResult,
-        layoutFindings,
-        visualRegions,
-      },
-      safeFdrContext
-    );
-
-    const persistedFindings = await persistUnifiedRiskFindings(
-      fdrId,
-      documentId,
-      unifiedFindingDrafts
-    );
-
-    const compositeRisk = calculateCompositeFdrRisk(fdrId, persistedFindings);
-
-    // Write audit log
-    await prisma.fdrAuditLog.create({
-      data: {
-        fdrId,
-        institutionId: fdrInstitutionId,
-        actorId: auth.userId,
-        actorName: auth.userName,
-        actorRole: auth.userRole,
-        action: "DOCUMENT_UPLOADED",
-        entityType: "FDR_DOCUMENT",
-        entityId: createdDb.id,
-        detailsJson: JSON.stringify({
-          fdrNumber,
-          documentType,
-          fileName: validation.sanitizedFileName,
-          fileSizeBytes: validation.fileSizeBytes,
-          mimeType: validation.detectedMimeType,
-          sha256Checksum: storageResult.checksum,
-          storageKey,
-          forensicFindingsCount: analysis.findings.length,
-          softwareDetected: analysis.metadata.software,
-          barcodesDetectedCount: barcodes.filter((b) => b.barcodeType !== "NONE").length,
-          barcodeValidationStatus: barcodes[0]?.validationStatus || "NO_CODES",
-          ocrConfidenceScore: ocrResult.confidenceScore,
-          ocrEngine: ocrResult.ocrEngine,
-          elaAverageError: elaResult.averageErrorLevel,
-          elaHighDiscrepancyRatio: elaResult.highDiscrepancyRatio,
-          layoutFindingsCount: layoutFindings.length,
-          visualRegionsCount: visualRegions.length,
-          unifiedFindingsCount: persistedFindings.length,
-          compositeRiskScore: compositeRisk.score,
-          riskTier: compositeRisk.riskTier,
-        }),
-      },
-    });
-
-    invalidateSyncCache();
-    return NextResponse.json(
-      {
-        success: true,
-        source: "database",
-        message: "Document successfully ingested, verified, and analyzed for forensic metadata, barcodes, OCR fields, ELA compression, layout consistency, visual seals/signatures, and unified risk findings.",
-        data: {
-          ...createdDb,
-          metadata: analysis.metadata,
-          barcodes,
-          extractedData: ocrResult,
-          elaResult,
-          layoutFindings,
-          visualRegions,
-          findings: persistedFindings,
-          compositeRisk,
-          aiEfficiency,
-        },
-      },
-      { status: 201 }
-    );
-  } catch {
-    markDatabaseUnreachable();
-  }
-}
-
-// Database offline / unreachable fallback: store in persistent in-memory registry
-await persistDocumentMetadata(documentId, fdrId, analysis);
-    await persistDocumentBarcodes(documentId, fdrId, barcodes);
-    await persistDocumentExtraction(documentId, ocrResult);
-    await persistDocumentElaResult(documentId, fdrId, elaResult);
-    await persistDocumentLayoutFindings(documentId, fdrId, layoutFindings);
-    await persistDocumentVisualRegions(documentId, fdrId, visualRegions);
-
-    const safeFdrContext: FdrInstrumentContext = {
-      id: fdrContext?.id || fdrId,
-      fdrNumber: fdrContext?.fdrNumber || fdrNumber,
-      institutionId: fdrInstitutionId,
-      amount: fdrContext?.amount || 0,
-      bankName: fdrContext?.bankName || "State Bank of India",
-      issueDate: fdrContext?.issueDate,
-      maturityDate: fdrContext?.maturityDate,
-      verificationState: fdrContext?.verificationState || "PENDING",
-    };
-
-    const unifiedFindingDrafts = synthesizeDocumentFindings(
-      {
-        documentId,
-        fdrId,
-        fileName: validation.sanitizedFileName,
-        metadata: {
-          ...analysis.metadata,
-          findings: analysis.findings,
-        },
-        barcodes,
-        ocrExtraction: ocrResult,
-        elaResult,
-        layoutFindings,
-        visualRegions,
-      },
-      safeFdrContext
-    );
-
-    const persistedFindings = await persistUnifiedRiskFindings(
-      fdrId,
-      documentId,
-      unifiedFindingDrafts
-    );
-
-    const compositeRisk = calculateCompositeFdrRisk(fdrId, persistedFindings);
-
-    const syntheticDoc: StoredDocumentRecord = {
-      id: documentId,
-      fdrId,
-      documentType,
-      fileName: validation.sanitizedFileName,
-      fileUrl: downloadUrl,
-      fileSizeBytes: validation.fileSizeBytes,
-      mimeType: validation.detectedMimeType!,
-      storageKey,
+        { status: 503 }
+      );
+    }
+  } else {
+    // Database offline when write was attempted: rollback file storage immediately with tracking
+    await cleanupUncommittedDocument(storageKey, {
       sha256Checksum: storageResult.checksum,
-      uploadedByUserId: auth.userId,
-      uploadedByRole: auth.userRole,
-      processingStatus: "ANALYZED",
-      isVerified: false,
-      metadata: analysis.metadata,
-      barcodes,
-      extractedData: ocrResult,
-      elaResult,
-      layoutFindings,
-      visualRegions,
-      aiEfficiency,
-      createdAt: new Date().toISOString(),
-    };
+      fileSizeBytes: validation.fileSizeBytes,
+      reason: "DATABASE_OFFLINE_UPLOAD_ABORTED",
+    });
 
-    registerUploadedDocument(syntheticDoc);
-
-    invalidateSyncCache();
     return NextResponse.json(
       {
-        success: true,
-        source: "synthetic_fallback",
-        message: "Document saved to private vault with forensic metadata, barcodes, OCR extractions, ELA compression, layout findings, and visual regions (offline recovery mode).",
-        data: {
-          ...syntheticDoc,
-          metadata: analysis.metadata,
-          barcodes,
-          extractedData: ocrResult,
-          elaResult,
-          layoutFindings,
-          visualRegions,
-          findings: persistedFindings,
-          compositeRisk,
-          aiEfficiency,
-        },
+        error: "DATABASE_UNAVAILABLE",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot commit document to FDR without durable database persistence.",
       },
-      { status: 201 }
+      { status: 503 }
     );
+  }
   } catch (pipelineErr: unknown) {
     console.error("[Documents Route] Forensic pipeline failed:", pipelineErr);
     return NextResponse.json(
@@ -574,6 +543,27 @@ export async function GET(
   }
 
   try {
+    const instrument = await prisma.fdrInstrument.findUnique({
+      where: { id: fdrId },
+      select: { id: true, institutionId: true },
+    });
+
+    if (!instrument) {
+      return NextResponse.json(
+        { error: "FDR_NOT_FOUND", message: `FDR instrument '${fdrId}' does not exist.` },
+        { status: 404 }
+      );
+    }
+
+    // Enforce object-level tenancy authorization (BOLA defense)
+    const access = verifyFdrAccess(auth, instrument.institutionId);
+    if (!access.allowed) {
+      return NextResponse.json(
+        { error: "Forbidden", message: access.reason || "Access denied." },
+        { status: 403 }
+      );
+    }
+
     const docs = await prisma.fdrDocument.findMany({
       where: { fdrId },
       include: {
@@ -586,20 +576,13 @@ export async function GET(
       },
       orderBy: { createdAt: "desc" },
     });
-    if (docs && docs.length > 0) {
-      return NextResponse.json({ success: true, source: "database", data: docs });
-    }
-  } catch {
-    // DB offline
+
+    return NextResponse.json({ success: true, source: "database", data: docs || [] });
+  } catch (dbErr) {
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      { error: "DATABASE_UNAVAILABLE", message: "Database connection failed. Cannot retrieve documents without live database." },
+      { status: 503 }
+    );
   }
-
-  // Combine synthetic documents with in-memory uploaded documents
-  const seedDocs = getSyntheticDocuments(fdrId);
-  const userUploaded = getInMemoryDocuments(fdrId);
-
-  return NextResponse.json({
-    success: true,
-    source: "synthetic_fallback",
-    data: [...userUploaded, ...seedDocs],
-  });
 }

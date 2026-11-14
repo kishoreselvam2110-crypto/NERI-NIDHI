@@ -278,15 +278,15 @@ export function ForensicDocumentViewer({
 
   if (!document) {
     return (
-      <div className="h-full min-h-[520px] flex flex-col items-center justify-center p-8 bg-white border border-[#E5E7EB] rounded-2xl text-center space-y-3 shadow-xs">
-        <div className="w-12 h-12 rounded-xl bg-[#EFF4FB] border border-[#DBEAFE] flex items-center justify-center text-xl text-[#3758F9]">
+      <div className="h-full min-h-[520px] flex flex-col items-center justify-center p-8 bg-white dark:bg-[#0B0F19] border border-[#E5E7EB] dark:border-slate-800 rounded-2xl text-center space-y-3 shadow-xs">
+        <div className="w-12 h-12 rounded-xl bg-[#EFF4FB] dark:bg-blue-950/60 border border-[#DBEAFE] dark:border-blue-800 flex items-center justify-center text-xl text-[#3758F9] dark:text-blue-400">
           <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
         </div>
         <div className="space-y-1">
-          <h4 className="text-sm font-bold text-[#111827]">No Document Scan Selected</h4>
-          <p className="text-xs text-[#6B7280] max-w-sm">
+          <h4 className="text-sm font-bold text-[#111827] dark:text-white">No Document Scan Selected</h4>
+          <p className="text-xs text-[#6B7280] dark:text-slate-400 max-w-sm">
             Select or attach a Fixed Deposit Receipt (PDF, PNG, or JPEG) to initialize interactive bounding-box scrutiny and forensic verification.
           </p>
         </div>
@@ -298,37 +298,37 @@ export function ForensicDocumentViewer({
   const isImage = document.mimeType.startsWith("image/");
 
   return (
-    <div className="flex flex-col h-full bg-white border border-[#E5E7EB] rounded-2xl overflow-hidden select-none shadow-xs">
+    <div className="flex flex-col h-full bg-white dark:bg-[#0B0F19] border border-[#E5E7EB] dark:border-slate-800 rounded-2xl overflow-hidden select-none shadow-xs">
       {/* 1. TOP VIEWER TOOLBAR */}
-      <div className="px-4 py-2.5 bg-[#F9FAFB] border-b border-[#E5E7EB] flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+      <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-slate-900 border-b border-[#E5E7EB] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
         {/* Left: Document Info & Page Navigator */}
-        <div className="flex items-center gap-2 text-[#4B5563]">
-          <span className="font-bold text-[#111827] truncate max-w-[180px]" title={document.fileName}>
+        <div className="flex items-center gap-2 text-[#4B5563] dark:text-slate-400">
+          <span className="font-bold text-[#111827] dark:text-white truncate max-w-[180px]" title={document.fileName}>
             {document.fileName}
           </span>
-          <span className="text-[#D1D5DB]">&bull;</span>
-          <span className="text-[11px] font-semibold text-[#3758F9] bg-[#EFF4FB] px-2 py-0.5 rounded border border-[#DBEAFE]">
+          <span className="text-[#D1D5DB] dark:text-slate-600">&bull;</span>
+          <span className="text-[11px] font-semibold text-[#3758F9] dark:text-blue-400 bg-[#EFF4FB] dark:bg-blue-950/60 px-2 py-0.5 rounded border border-[#DBEAFE] dark:border-blue-800">
             {isPdf ? "PDF Document" : isImage ? "Raster Image" : "Binary Document"}
           </span>
-          <span className="text-[#D1D5DB]">&bull;</span>
+          <span className="text-[#D1D5DB] dark:text-slate-600">&bull;</span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
               disabled={currentPage <= 1}
-              className="px-2 py-0.5 rounded bg-white border border-[#E5E7EB] disabled:opacity-40 hover:border-[#3758F9] cursor-pointer"
+              className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 disabled:opacity-40 hover:border-[#3758F9] text-[#111827] dark:text-slate-200 cursor-pointer"
               title="Previous Page"
             >
               &larr;
             </button>
-            <span className="px-1.5 py-0.5 text-[11px] font-semibold text-[#111827]">
+            <span className="px-1.5 py-0.5 text-[11px] font-semibold text-[#111827] dark:text-slate-200">
               {currentPage} / {totalPages}
             </span>
             <button
               type="button"
               onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
               disabled={currentPage >= totalPages}
-              className="px-2 py-0.5 rounded bg-white border border-[#E5E7EB] disabled:opacity-40 hover:border-[#3758F9] cursor-pointer"
+              className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 disabled:opacity-40 hover:border-[#3758F9] text-[#111827] dark:text-slate-200 cursor-pointer"
               title="Next Page"
             >
               &rarr;
@@ -343,12 +343,12 @@ export function ForensicDocumentViewer({
             onClick={() => setShowBoundingBoxes((b) => !b)}
             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
               showBoundingBoxes
-                ? "bg-[#3758F9]/10 text-[#3758F9] border-[#3758F9]/40"
-                : "bg-white text-[#6B7280] border-[#E5E7EB] hover:text-[#111827]"
+                ? "bg-[#3758F9]/10 dark:bg-blue-950/60 text-[#3758F9] dark:text-blue-400 border-[#3758F9]/40"
+                : "bg-white dark:bg-slate-800 text-[#6B7280] dark:text-slate-400 border-[#E5E7EB] dark:border-slate-700 hover:text-[#111827] dark:hover:text-white"
             }`}
           >
             <span>⛶ Bounding Boxes</span>
-            <span className="text-[9px] px-1 rounded bg-[#E5E7EB] text-[#111827]">
+            <span className="text-[9px] px-1 rounded bg-[#E5E7EB] dark:bg-slate-700 text-[#111827] dark:text-slate-200">
               {boundingBoxes.length}
             </span>
           </button>
@@ -359,8 +359,8 @@ export function ForensicDocumentViewer({
               onClick={() => setShowElaOverlay((e) => !e)}
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
                 showElaOverlay
-                  ? "bg-rose-50 text-rose-700 border-rose-300"
-                  : "bg-white text-[#6B7280] border-[#E5E7EB] hover:text-[#111827]"
+                  ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800"
+                  : "bg-white dark:bg-slate-800 text-[#6B7280] dark:text-slate-400 border-[#E5E7EB] dark:border-slate-700 hover:text-[#111827] dark:hover:text-white"
               }`}
             >
               <span>🔬 ELA Overlay</span>
@@ -373,18 +373,18 @@ export function ForensicDocumentViewer({
           <button
             type="button"
             onClick={handleZoomOut}
-            className="px-2 py-1 rounded-md bg-white border border-[#E5E7EB] text-[#4B5563] hover:text-[#111827] hover:border-[#3758F9] cursor-pointer"
+            className="px-2 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#4B5563] dark:text-slate-300 hover:text-[#111827] dark:hover:text-white hover:border-[#3758F9] cursor-pointer"
             title="Zoom Out (-)"
           >
             -
           </button>
-          <span className="px-1.5 py-1 text-[11px] text-[#3758F9] font-bold tabular-nums min-w-[42px] text-center">
+          <span className="px-1.5 py-1 text-[11px] text-[#3758F9] dark:text-blue-400 font-bold tabular-nums min-w-[42px] text-center">
             {Math.round(zoom * 100)}%
           </span>
           <button
             type="button"
             onClick={handleZoomIn}
-            className="px-2 py-1 rounded-md bg-white border border-[#E5E7EB] text-[#4B5563] hover:text-[#111827] hover:border-[#3758F9] cursor-pointer"
+            className="px-2 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#4B5563] dark:text-slate-300 hover:text-[#111827] dark:hover:text-white hover:border-[#3758F9] cursor-pointer"
             title="Zoom In (+)"
           >
             +
@@ -392,7 +392,7 @@ export function ForensicDocumentViewer({
           <button
             type="button"
             onClick={handleFitWidth}
-            className="px-2 py-1 rounded-md bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#111827] hover:border-[#3758F9] cursor-pointer"
+            className="px-2 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white hover:border-[#3758F9] cursor-pointer"
             title="Fit Width"
           >
             Fit
@@ -400,7 +400,7 @@ export function ForensicDocumentViewer({
           <button
             type="button"
             onClick={handleResetZoom}
-            className="px-2 py-1 rounded-md bg-white border border-[#E5E7EB] text-[#6B7280] hover:text-[#111827] hover:border-[#3758F9] cursor-pointer"
+            className="px-2 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white hover:border-[#3758F9] cursor-pointer"
             title="Reset (1:1)"
           >
             1:1
@@ -411,7 +411,7 @@ export function ForensicDocumentViewer({
             <a
               href={downloadRoute}
               download={document.fileName}
-              className="px-2.5 py-1 rounded-md bg-white border border-[#E5E7EB] text-[#3758F9] hover:bg-[#EFF4FB] font-semibold flex items-center gap-1 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#3758F9] dark:text-blue-400 hover:bg-[#EFF4FB] dark:hover:bg-blue-950/60 font-semibold flex items-center gap-1 transition-colors"
               title="Download authenticated vault copy"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -430,7 +430,7 @@ export function ForensicDocumentViewer({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        className={`relative flex-1 overflow-hidden bg-[#F4F7FA] min-h-[520px] flex items-center justify-center ${
+        className={`relative flex-1 overflow-hidden bg-[#F4F7FA] dark:bg-slate-950/90 min-h-[520px] flex items-center justify-center ${
           isDragging ? "cursor-grabbing" : "cursor-grab"
         }`}
       >

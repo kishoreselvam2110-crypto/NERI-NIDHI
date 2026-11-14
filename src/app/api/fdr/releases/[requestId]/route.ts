@@ -3,14 +3,10 @@ import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import {
   transitionReleaseRequest,
   evaluateReleaseReadiness,
-  inMemoryReleaseRequestsVault,
 } from "@/lib/fdr/lifecycleService";
-import {
-  getSyntheticFdrInstruments,
-  getSyntheticRiskFindings,
-} from "@/lib/fdr/seedData";
+import { calculateDaysDifference } from "@/lib/fdr/calculations";
 import prisma from "@/lib/db";
-import type { ReleaseRequestStatus, ReleaseRequestDto } from "@/lib/fdr/types";
+import type { ReleaseRequestStatus, ReleaseRequestDto, FdrInstrumentDto, RiskFindingDto } from "@/lib/fdr/types";
 
 export async function GET(
   req: Request,
@@ -26,40 +22,38 @@ export async function GET(
 
   const { requestId } = await params;
 
-  let currentReq: ReleaseRequestDto | undefined = inMemoryReleaseRequestsVault.get(requestId);
+  let dbReq;
   try {
-    const dbReq = await prisma.fdrReleaseRequest.findUnique({
+    dbReq = await prisma.fdrReleaseRequest.findUnique({
       where: { id: requestId },
-      include: { fdr: true, institution: true },
+      include: {
+        fdr: {
+          include: {
+            institution: true,
+            riskFindings: true,
+            documents: true,
+            alerts: true,
+          },
+        },
+        institution: true,
+      },
     });
-    if (dbReq) {
-      currentReq = {
-        id: dbReq.id,
-        fdrId: dbReq.fdrId,
-        fdrNumber: dbReq.fdr.fdrNumber,
-        institutionId: dbReq.institutionId,
-        institutionName: dbReq.institution.name,
-        requestedAmount: Number(dbReq.requestedAmount),
-        statutoryTenureCompleted: dbReq.statutoryTenureCompleted,
-        nocIssued: dbReq.nocIssued,
-        status: dbReq.status,
-        submissionDate: dbReq.submissionDate.toISOString(),
-        committeeDecisionDate: dbReq.committeeDecisionDate?.toISOString() || null,
-        committeeRemarks: dbReq.committeeRemarks,
-      };
-    }
-  } catch {
-    // In-memory
+  } catch (dbErr) {
+    console.error("[Release Detail API] Database unavailable:", dbErr);
+    return NextResponse.json(
+      { error: "DATABASE_UNAVAILABLE", message: "Database is unavailable." },
+      { status: 503 }
+    );
   }
 
-  if (!currentReq) {
+  if (!dbReq) {
     return NextResponse.json(
       { error: "Not Found", message: `Release request #${requestId} not found.` },
       { status: 404 }
     );
   }
 
-  const access = verifyFdrAccess(auth, currentReq.institutionId);
+  const access = verifyFdrAccess(auth, dbReq.institutionId);
   if (!access.allowed) {
     return NextResponse.json(
       { error: "Forbidden", message: access.reason || "Access denied." },
@@ -67,11 +61,74 @@ export async function GET(
     );
   }
 
-  const allInstruments = getSyntheticFdrInstruments();
-  const inst = allInstruments.find((i) => i.id === currentReq!.fdrId) || allInstruments[0];
-  const findings = getSyntheticRiskFindings().filter((rf) => rf.fdrId === currentReq!.fdrId);
+  const currentReq: ReleaseRequestDto = {
+    id: dbReq.id,
+    fdrId: dbReq.fdrId,
+    fdrNumber: dbReq.fdr.fdrNumber,
+    institutionId: dbReq.institutionId,
+    institutionName: dbReq.institution.name,
+    requestedAmount: Number(dbReq.requestedAmount),
+    statutoryTenureCompleted: dbReq.statutoryTenureCompleted,
+    nocIssued: dbReq.nocIssued,
+    status: dbReq.status,
+    submissionDate: dbReq.submissionDate.toISOString(),
+    committeeDecisionDate: dbReq.committeeDecisionDate?.toISOString() || null,
+    committeeRemarks: dbReq.committeeRemarks,
+  };
 
-  const evaluation = evaluateReleaseReadiness(currentReq, inst, findings);
+  const daysToMaturity = calculateDaysDifference(dbReq.fdr.maturityDate, new Date());
+  let maturityStatus: FdrInstrumentDto["maturityStatus"] = "NORMAL";
+  if (daysToMaturity <= 0) maturityStatus = "EXPIRED";
+  else if (daysToMaturity <= 30) maturityStatus = "CRITICAL_30D";
+  else if (daysToMaturity <= 60) maturityStatus = "WARNING_60D";
+
+  const instDto: FdrInstrumentDto = {
+    id: dbReq.fdr.id,
+    institutionId: dbReq.fdr.institutionId,
+    institutionName: dbReq.fdr.institution?.name || dbReq.institution.name,
+    fdrNumber: dbReq.fdr.fdrNumber,
+    bankName: dbReq.fdr.bankName,
+    branchName: dbReq.fdr.branchName,
+    ifscCode: dbReq.fdr.ifscCode,
+    amount: Number(dbReq.fdr.amount),
+    issueDate: dbReq.fdr.issueDate.toISOString(),
+    maturityDate: dbReq.fdr.maturityDate.toISOString(),
+    tenureMonths: dbReq.fdr.tenureMonths,
+    interestRate: Number(dbReq.fdr.interestRate),
+    jointHolderName: dbReq.fdr.jointHolderName,
+    isLienMarked: dbReq.fdr.isLienMarked,
+    lienConfirmedAt: dbReq.fdr.lienConfirmedAt?.toISOString() || null,
+    verificationState: dbReq.fdr.verificationState,
+    administrativeState: dbReq.fdr.administrativeState,
+    renewalState: dbReq.fdr.renewalState,
+    predecessorId: dbReq.fdr.predecessorId || null,
+    daysToMaturity,
+    maturityStatus,
+    documentsCount: dbReq.fdr.documents?.length || 0,
+    alertsCount: dbReq.fdr.alerts?.length || 0,
+    createdAt: dbReq.fdr.createdAt.toISOString(),
+    updatedAt: dbReq.fdr.updatedAt.toISOString(),
+  };
+
+  const findingsDto: RiskFindingDto[] = (dbReq.fdr.riskFindings || []).map((f) => ({
+    id: f.id,
+    fdrId: f.fdrId,
+    documentId: f.documentId || undefined,
+    riskCode: f.riskCode,
+    category: f.category as any,
+    sourceAnalysis: f.sourceAnalysis as any,
+    severity: f.severity,
+    description: f.description,
+    isResolved: f.isResolved,
+    resolutionState: f.resolutionState as any,
+    resolutionNotes: undefined,
+    resolvedByUserId: f.resolvedByUserId || undefined,
+    resolvedAt: f.resolvedAt?.toISOString() || undefined,
+    createdAt: f.createdAt.toISOString(),
+    updatedAt: f.updatedAt.toISOString(),
+  }));
+
+  const evaluation = evaluateReleaseReadiness(currentReq, instDto, findingsDto);
 
   return NextResponse.json({
     success: true,

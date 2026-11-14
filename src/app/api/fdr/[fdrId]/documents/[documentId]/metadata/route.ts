@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/db";
+import prisma, { markDatabaseUnreachable } from "@/lib/db";
 import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import { retrieveDocument } from "@/lib/storage/fdrStorage";
 import {
@@ -9,7 +9,6 @@ import {
   ANALYZER_VERSION,
 } from "@/lib/fdr/metadataAnalyzer";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import { getSyntheticFdrInstruments } from "@/lib/fdr/seedData";
 import type { DocumentMetadataDto } from "@/lib/fdr/types";
 
 /**
@@ -87,14 +86,21 @@ export async function GET(
       };
     }
   } catch {
-    // Database offline
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot retrieve authentic metadata records.",
+      },
+      { status: 503 }
+    );
   }
 
   // Fallback: check in-memory store
   if (!docRecord) {
     const inMemDoc = findInMemoryDocument(documentId);
-    if (inMemDoc) {
-      const syntheticFdr = getSyntheticFdrInstruments().find((f) => f.id === inMemDoc.fdrId);
+    if (inMemDoc && inMemDoc.fdrId === fdrId) {
       const inMemMeta = getInMemoryMetadata(documentId);
 
       docRecord = {
@@ -103,9 +109,6 @@ export async function GET(
         fileName: inMemDoc.fileName,
         mimeType: inMemDoc.mimeType,
         storageKey: inMemDoc.storageKey,
-        fdr: syntheticFdr
-          ? { institutionId: syntheticFdr.institutionId, fdrNumber: syntheticFdr.fdrNumber }
-          : { institutionId: "inst-synth-001", fdrNumber: inMemDoc.fdrId },
         metadata: inMemMeta || null,
       };
     }
@@ -113,7 +116,7 @@ export async function GET(
 
   if (!docRecord) {
     return NextResponse.json(
-      { error: "Not Found", message: `Document '${documentId}' does not exist.` },
+      { error: "Not Found", code: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' does not exist.` },
       { status: 404 }
     );
   }
@@ -209,22 +212,28 @@ export async function POST(
       fdrInstitutionId = dbDoc.fdr.institutionId;
     }
   } catch {
-    // DB offline
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot analyze metadata.",
+      },
+      { status: 503 }
+    );
   }
 
   if (!storageKey) {
     const inMemDoc = findInMemoryDocument(documentId);
-    if (inMemDoc) {
+    if (inMemDoc && inMemDoc.fdrId === fdrId) {
       storageKey = inMemDoc.storageKey;
       mimeType = inMemDoc.mimeType;
-      const syntheticFdr = getSyntheticFdrInstruments().find((f) => f.id === inMemDoc.fdrId);
-      fdrInstitutionId = syntheticFdr?.institutionId || "inst-synth-001";
     }
   }
 
   if (!storageKey) {
     return NextResponse.json(
-      { error: "Not Found", message: `Document '${documentId}' or physical vault file not found.` },
+      { error: "Not Found", code: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' or physical vault file not found.` },
       { status: 404 }
     );
   }

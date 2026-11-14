@@ -26,6 +26,7 @@ export interface PdfRasterizerConfig {
   maxPageDimensionPx: number;
   maxTotalPixels: number;
   timeoutMs: number;
+  signal?: AbortSignal;
 }
 
 export const DEFAULT_RASTERIZER_CONFIG: PdfRasterizerConfig = {
@@ -98,6 +99,8 @@ export interface PdfRasterizationResult {
   hasScannedContent: boolean;
   isMixed: boolean;
   totalPixelsRendered: number;
+  excludedPagesCount?: number;
+  isTruncatedByPageLimit?: boolean;
 }
 
 /**
@@ -123,7 +126,8 @@ function segmentTextItemIntoWords(
   itemBox: BoundingBox,
   pageNumber: number,
   pageWidth: number,
-  pageHeight: number
+  pageHeight: number,
+  rotation = 0
 ): NativePdfWordToken[] {
   const trimmed = text.trim();
   if (!trimmed) return [];
@@ -132,6 +136,10 @@ function segmentTextItemIntoWords(
   const words: NativePdfWordToken[] = [];
   const totalLength = text.length;
   const boxWidth = Math.max(1, itemBox.x1 - itemBox.x0);
+  const boxHeight = Math.max(1, itemBox.y1 - itemBox.y0);
+
+  // When page is rotated 90 or 270, the text baseline runs vertically down the page viewport
+  const isVertical = rotation === 90 || rotation === 270 || (boxHeight > boxWidth * 1.5);
 
   let currentOffset = 0;
   for (const token of tokens) {
@@ -141,10 +149,19 @@ function segmentTextItemIntoWords(
       const startFrac = currentOffset / totalLength;
       const endFrac = (currentOffset + tokenLen) / totalLength;
 
-      const wx0 = Math.max(0, Math.min(pageWidth, Math.round(itemBox.x0 + startFrac * boxWidth)));
-      const wx1 = Math.max(wx0 + 1, Math.min(pageWidth, Math.round(itemBox.x0 + endFrac * boxWidth)));
-      const wy0 = Math.max(0, Math.min(pageHeight, Math.round(itemBox.y0)));
-      const wy1 = Math.max(wy0 + 1, Math.min(pageHeight, Math.round(itemBox.y1)));
+      let wx0: number, wx1: number, wy0: number, wy1: number;
+
+      if (isVertical) {
+        wx0 = Math.max(0, Math.min(pageWidth, Math.round(itemBox.x0)));
+        wx1 = Math.max(wx0 + 1, Math.min(pageWidth, Math.round(itemBox.x1)));
+        wy0 = Math.max(0, Math.min(pageHeight, Math.round(itemBox.y0 + startFrac * boxHeight)));
+        wy1 = Math.max(wy0 + 1, Math.min(pageHeight, Math.round(itemBox.y0 + endFrac * boxHeight)));
+      } else {
+        wx0 = Math.max(0, Math.min(pageWidth, Math.round(itemBox.x0 + startFrac * boxWidth)));
+        wx1 = Math.max(wx0 + 1, Math.min(pageWidth, Math.round(itemBox.x0 + endFrac * boxWidth)));
+        wy0 = Math.max(0, Math.min(pageHeight, Math.round(itemBox.y0)));
+        wy1 = Math.max(wy0 + 1, Math.min(pageHeight, Math.round(itemBox.y1)));
+      }
 
       words.push({
         text: token.trim(),
@@ -206,6 +223,9 @@ export async function rasterizePdfDocument(
     const parserAny = parser as any;
 
     const loadPromise = (async () => {
+      if (config.signal?.aborted) {
+        throw new PdfRasterizerError("RENDER_FAILED", "PDF rasterization was cancelled");
+      }
       await parserAny.load();
 
       const totalDocPages: number = parserAny.doc?.numPages || 1;
@@ -321,7 +341,8 @@ export async function rasterizePdfDocument(
                   itemBox,
                   pageNum,
                   pWidth,
-                  pHeight
+                  pHeight,
+                  rotation
                 );
                 nativeWords.push(...words);
               }
@@ -376,6 +397,8 @@ export async function rasterizePdfDocument(
       }
 
       const isMixed = hasDigital && hasScanned;
+      const isTruncatedByPageLimit = totalDocPages > config.maxPages;
+      const excludedPagesCount = isTruncatedByPageLimit ? totalDocPages - pagesToProcess : 0;
 
       return {
         pageCount: totalDocPages,
@@ -386,6 +409,8 @@ export async function rasterizePdfDocument(
         hasScannedContent: hasScanned,
         isMixed,
         totalPixelsRendered: totalPixels,
+        excludedPagesCount,
+        isTruncatedByPageLimit,
       };
     })();
 

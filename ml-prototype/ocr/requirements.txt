@@ -1,0 +1,7 @@
+# FDR Guardian AI - OCR ML Phase 2 Requirements
+# Lightweight, pinned dependencies for synthetic dataset generation and evaluation.
+# DO NOT add PyTorch, PaddleOCR, CUDA, or large deep-learning frameworks.
+
+Pillow==10.3.0
+opencv-python>=4.8.0
+numpy>=1.26.0,<2.0.0
