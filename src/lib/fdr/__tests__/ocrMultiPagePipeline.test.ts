@@ -77,7 +77,7 @@ describe("Stage D: Multi-Page Hybrid Raster/PDF Pipeline", () => {
     assert.strictEqual(result.hierarchy.pages[0].hasRasterOcr, false);
     assert.ok(result.hierarchy.words.length >= 10, "Should have extracted digital words");
     assert.strictEqual(result.hierarchy.words[0].recognitionSource, "NATIVE_PDF_TEXT");
-    assert.strictEqual(result.hierarchy.words[0].confidence, 98.0);
+    assert.strictEqual(result.hierarchy.words[0].confidence, null, "Native PDF words must have null confidence");
   });
 
   // Test 2: Single-page scanned PDF
@@ -322,7 +322,7 @@ describe("Stage D: Multi-Page Hybrid Raster/PDF Pipeline", () => {
           text: "STATE",
           pageNumber: 1,
           readingOrder: 0,
-          confidence: 98.0,
+          confidence: null,
           recognitionSource: "NATIVE_PDF_TEXT",
         },
       ],
@@ -559,7 +559,7 @@ describe("Stage D: Multi-Page Hybrid Raster/PDF Pipeline", () => {
     const bankWord = hybridPage.words.find((w) => w.text === "BANK");
     assert.ok(bankWord);
     assert.strictEqual(bankWord.recognitionSource, "NATIVE_PDF_TEXT");
-    assert.strictEqual(bankWord.confidence, 98.0);
+    assert.strictEqual(bankWord.confidence, null, "Native upgraded word must have null confidence");
 
     const ofWord = hybridPage.words.find((w) => w.text === "OF");
     assert.ok(ofWord);
@@ -581,13 +581,309 @@ describe("Stage D: Multi-Page Hybrid Raster/PDF Pipeline", () => {
     assert.strictEqual(result.documentId, "doc-d-20");
     assert.strictEqual(result.status, "COMPLETED");
     assert.strictEqual(result.ocrEngine, OCR_ENGINE_NAME);
-    assert.ok(result.confidenceScore !== null && result.confidenceScore > 0.7);
+    assert.strictEqual(result.confidenceScore, null, "Born-digital PDF text must have null optical confidence");
     assert.strictEqual(result.extractedFdrNumber, "FDR-2026-SBI-99100");
     assert.strictEqual(result.extractedBankName, "State Bank of India");
     assert.strictEqual(result.extractedAmount, 1000000);
     assert.strictEqual(result.extractedIfsc, "SBIN0001234");
     assert.ok(result.hierarchy, "Must attach hierarchy");
     assert.strictEqual(result.hierarchy.pages.length, 1);
+  });
+
+  // Test 21: Deduplication scale-invariance across 72, 144, and 300 DPI
+  it("TC-D-21: Deduplication is scale-invariant across 72, 144, and 300 DPI [SYNTHETIC_FIXTURE]", () => {
+    const dpiScales = [
+      { dpi: 72, width: 595, height: 842, scale: 1 },
+      { dpi: 144, width: 1190, height: 1684, scale: 2 },
+      { dpi: 300, width: 2479, height: 3508, scale: 4.167 },
+    ];
+
+    for (const config of dpiScales) {
+      const s = config.scale;
+      const nativeWords = [
+        {
+          text: "DEPOSIT",
+          bbox: { x0: Math.round(100 * s), y0: Math.round(200 * s), x1: Math.round(200 * s), y1: Math.round(230 * s) },
+        },
+      ];
+      const tesseractData = {
+        text: "DEPOSIT",
+        confidence: 89,
+        blocks: [
+          {
+            paragraphs: [
+              {
+                lines: [
+                  {
+                    text: "DEPOSIT",
+                    words: [
+                      {
+                        text: "DEPOSIT",
+                        confidence: 89,
+                        bbox: {
+                          x0: Math.round(102 * s),
+                          y0: Math.round(201 * s),
+                          x1: Math.round(198 * s),
+                          y1: Math.round(229 * s),
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const hybridPage = buildHybridPage({
+        pageNumber: 1,
+        pageWidth: config.width,
+        pageHeight: config.height,
+        nativeWords,
+        tesseractData,
+      });
+
+      assert.strictEqual(
+        hybridPage.words.length,
+        1,
+        `DPI ${config.dpi} must deduplicate without creating duplicate tokens`
+      );
+      assert.strictEqual(hybridPage.words[0].text, "DEPOSIT");
+      assert.strictEqual(hybridPage.words[0].recognitionSource, "NATIVE_PDF_TEXT");
+      assert.strictEqual(hybridPage.words[0].confidence, null);
+    }
+  });
+
+  // Test 22: Deduplication across heterogeneous page sizes
+  it("TC-D-22: Deduplication succeeds across diverse page dimensions (A4, US Letter, Landscape) [SYNTHETIC_FIXTURE]", () => {
+    const pageSizes = [
+      { name: "A4 Portrait", width: 595, height: 842 },
+      { name: "US Letter Landscape", width: 792, height: 612 },
+      { name: "Wide Ledger", width: 1224, height: 792 },
+    ];
+
+    for (const sz of pageSizes) {
+      const hybridPage = buildHybridPage({
+        pageNumber: 1,
+        pageWidth: sz.width,
+        pageHeight: sz.height,
+        nativeWords: [
+          { text: "RECEIPT", bbox: { x0: 200, y0: 100, x1: 300, y1: 130 } },
+        ],
+        tesseractData: {
+          text: "RECEIPT",
+          confidence: 91,
+          blocks: [
+            {
+              paragraphs: [
+                {
+                  lines: [
+                    {
+                      text: "RECEIPT",
+                      words: [
+                        { text: "RECEIPT", confidence: 91, bbox: { x0: 202, y0: 101, x1: 298, y1: 129 } },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      assert.strictEqual(hybridPage.words.length, 1, `${sz.name} must deduplicate cleanly`);
+      assert.strictEqual(hybridPage.words[0].recognitionSource, "NATIVE_PDF_TEXT");
+    }
+  });
+
+  // Test 23: Distinct neighboring words on the same line are never merged
+  it("TC-D-23: Distinct neighboring words on the same line are never merged despite proximity [SYNTHETIC_FIXTURE]", () => {
+    const nativeWords = [
+      { text: "STATE", bbox: { x0: 50, y0: 100, x1: 100, y1: 125 } },
+      { text: "BANK", bbox: { x0: 105, y0: 100, x1: 150, y1: 125 } },
+      { text: "OF", bbox: { x0: 155, y0: 100, x1: 175, y1: 125 } },
+      { text: "INDIA", bbox: { x0: 180, y0: 100, x1: 235, y1: 125 } },
+    ];
+
+    const tesseractData = {
+      text: "STATE BANK OF INDIA",
+      confidence: 90,
+      blocks: [
+        {
+          paragraphs: [
+            {
+              lines: [
+                {
+                  text: "STATE BANK OF INDIA",
+                  words: [
+                    { text: "STATE", confidence: 90, bbox: { x0: 51, y0: 101, x1: 99, y1: 124 } },
+                    { text: "BANK", confidence: 91, bbox: { x0: 106, y0: 101, x1: 149, y1: 124 } },
+                    { text: "OF", confidence: 88, bbox: { x0: 156, y0: 101, x1: 174, y1: 124 } },
+                    { text: "INDIA", confidence: 92, bbox: { x0: 181, y0: 101, x1: 234, y1: 124 } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const hybridPage = buildHybridPage({
+      pageNumber: 1,
+      pageWidth: 800,
+      pageHeight: 1200,
+      nativeWords,
+      tesseractData,
+    });
+
+    assert.strictEqual(hybridPage.words.length, 4, "Must preserve all 4 distinct words on the line");
+    assert.deepStrictEqual(
+      hybridPage.words.map((w) => w.text),
+      ["STATE", "BANK", "OF", "INDIA"]
+    );
+  });
+
+  // Test 24: Single-character typo tolerance vs distinct word protection (no substring merges)
+  it("TC-D-24: Tolerates 1-char OCR typos but strictly prevents substring false matches [SYNTHETIC_FIXTURE]", () => {
+    const nativeWords = [
+      { text: "RECEIPT", bbox: { x0: 100, y0: 100, x1: 200, y1: 130 } },
+      { text: "BANK", bbox: { x0: 100, y0: 200, x1: 160, y1: 230 } },
+    ];
+
+    const tesseractData = {
+      text: "RECE1PT BANKING",
+      confidence: 85,
+      blocks: [
+        {
+          paragraphs: [
+            {
+              lines: [
+                {
+                  text: "RECE1PT",
+                  words: [
+                    // Typo RECE1PT -> should match RECEIPT (Levenshtein = 1, len >= 4)
+                    { text: "RECE1PT", confidence: 75, bbox: { x0: 101, y0: 101, x1: 199, y1: 129 } },
+                  ],
+                },
+                {
+                  text: "BANKING",
+                  words: [
+                    // BANKING vs BANK -> should NOT match (distinct words, substring merge prohibited)
+                    { text: "BANKING", confidence: 88, bbox: { x0: 101, y0: 201, x1: 190, y1: 229 } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const hybridPage = buildHybridPage({
+      pageNumber: 1,
+      pageWidth: 800,
+      pageHeight: 1200,
+      nativeWords,
+      tesseractData,
+    });
+
+    // RECE1PT is upgraded to RECEIPT
+    const receiptWord = hybridPage.words.find((w) => w.text === "RECEIPT");
+    assert.ok(receiptWord, "RECE1PT typo must match native RECEIPT");
+    assert.strictEqual(receiptWord.recognitionSource, "NATIVE_PDF_TEXT");
+
+    // BANK and BANKING must BOTH be preserved because BANKING is NOT BANK
+    const bankWord = hybridPage.words.find((w) => w.text === "BANK");
+    const bankingWord = hybridPage.words.find((w) => w.text === "BANKING");
+    assert.ok(bankWord, "Native BANK token must be preserved");
+    assert.ok(bankingWord, "OCR BANKING token must be preserved as distinct word");
+    assert.strictEqual(bankingWord.recognitionSource, "RASTER_OCR");
+  });
+
+  // Test 25: Uncertain matches preserve both records with respective provenance
+  it("TC-D-25: Uncertain match preserves both native and raster tokens with distinct provenance [SYNTHETIC_FIXTURE]", () => {
+    const nativeWords = [
+      { text: "VERIFIED", bbox: { x0: 300, y0: 400, x1: 420, y1: 430 } },
+    ];
+
+    const tesseractData = {
+      text: "CERTIFIED",
+      confidence: 70,
+      blocks: [
+        {
+          paragraphs: [
+            {
+              lines: [
+                {
+                  text: "CERTIFIED",
+                  words: [
+                    // Coincident box but totally different text (VERIFIED vs CERTIFIED, dist = 3)
+                    { text: "CERTIFIED", confidence: 70, bbox: { x0: 302, y0: 401, x1: 418, y1: 429 } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const hybridPage = buildHybridPage({
+      pageNumber: 1,
+      pageWidth: 1000,
+      pageHeight: 1500,
+      nativeWords,
+      tesseractData,
+    });
+
+    assert.strictEqual(hybridPage.words.length, 2, "Both tokens must be preserved when text match is uncertain");
+    const rasterWord = hybridPage.words.find((w) => w.text === "CERTIFIED");
+    const nativeWord = hybridPage.words.find((w) => w.text === "VERIFIED");
+
+    assert.ok(rasterWord, "OCR token must be preserved");
+    assert.strictEqual(rasterWord.recognitionSource, "RASTER_OCR");
+    assert.strictEqual(rasterWord.confidence, 70);
+
+    assert.ok(nativeWord, "Native token must be preserved");
+    assert.strictEqual(nativeWord.recognitionSource, "NATIVE_PDF_TEXT");
+    assert.strictEqual(nativeWord.confidence, null);
+  });
+
+  // Test 26: Coordinate transformations and normalized bounds across 0, 90, 180, 270 degrees
+  it("TC-D-26: Rotated coordinates preserve top-left origin and normalized [0, 1] bounds across all 4 angles [SYNTHETIC_FIXTURE]", () => {
+    const rotations = [0, 90, 180, 270];
+
+    for (const rot of rotations) {
+      const isVert = rot === 90 || rot === 270;
+      const width = isVert ? 842 : 595;
+      const height = isVert ? 595 : 842;
+
+      const page = buildPageFromNativeWords({
+        pageNumber: 1,
+        pageWidth: width,
+        pageHeight: height,
+        rotation: rot,
+        nativeWords: [
+          { text: "CANARA", bbox: { x0: 50, y0: 80, x1: 120, y1: 105 } },
+          { text: "BANK", bbox: { x0: 125, y0: 80, x1: 180, y1: 105 } },
+        ],
+      });
+
+      assert.strictEqual(page.rotation, rot);
+      assert.strictEqual(page.width, width);
+      assert.strictEqual(page.height, height);
+
+      for (const w of page.words) {
+        assert.ok(w.bboxNorm, `Word ${w.text} at rot ${rot} must have normalized bbox`);
+        assert.ok(w.bboxNorm.x0Norm >= 0 && w.bboxNorm.x0Norm <= 1.0, `x0Norm must be within [0, 1]`);
+        assert.ok(w.bboxNorm.y0Norm >= 0 && w.bboxNorm.y0Norm <= 1.0, `y0Norm must be within [0, 1]`);
+        assert.ok(w.bboxNorm.x1Norm >= w.bboxNorm.x0Norm && w.bboxNorm.x1Norm <= 1.0, `x1Norm must be >= x0Norm and <= 1.0`);
+        assert.ok(w.bboxNorm.y1Norm >= w.bboxNorm.y0Norm && w.bboxNorm.y1Norm <= 1.0, `y1Norm must be >= y0Norm and <= 1.0`);
+      }
+    }
   });
 
   after(async () => {

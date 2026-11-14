@@ -549,7 +549,7 @@ export function buildPageFromNativeWords(params: BuildPageFromNativeWordsParams)
       readingOrder: idx,
       bbox,
       bboxNorm,
-      confidence: 98.0, // High certainty for born-digital font glyphs
+      confidence: null, // Strictly null: unmeasured optical confidence for born-digital font glyphs
       recognitionSource: "NATIVE_PDF_TEXT",
     };
 
@@ -603,7 +603,7 @@ export function buildPageFromNativeWords(params: BuildPageFromNativeWordsParams)
           words: currentLineWords,
           bbox: lBbox,
           bboxNorm: lBboxNorm,
-          confidence: 98.0,
+          confidence: null, // Strictly null: born-digital font runs have unmeasured optical confidence
         });
 
         currentLineWords = [w];
@@ -630,7 +630,7 @@ export function buildPageFromNativeWords(params: BuildPageFromNativeWordsParams)
         words: currentLineWords,
         bbox: lBbox,
         bboxNorm: lBboxNorm,
-        confidence: 98.0,
+        confidence: null, // Strictly null: born-digital font runs have unmeasured optical confidence
       });
     }
   }
@@ -657,10 +657,10 @@ export function buildPageFromNativeWords(params: BuildPageFromNativeWordsParams)
       lines,
       bbox: bBbox,
       bboxNorm: bBboxNorm,
-      confidence: 98.0,
+      confidence: null, // Strictly null: born-digital text blocks have unmeasured optical confidence
       structuralInference: {
         inferredBy: "NATIVE_PDF_LINE_CLUSTERING",
-        confidence: 0.98,
+        confidence: null,
         isEstimated: true,
         details: isVertical
           ? "Geometric vertical column clustering for rotated 90/270 page"
@@ -717,6 +717,85 @@ export interface BuildHybridPageParams {
 }
 
 /**
+ * Computes Levenshtein edit distance between two strings.
+ */
+function computeLevenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a) return b.length;
+  if (!b) return a.length;
+  if (Math.abs(a.length - b.length) > 2) return Math.abs(a.length - b.length);
+
+  const m = a.length;
+  const n = b.length;
+  const prevRow = new Array(n + 1);
+  const currRow = new Array(n + 1);
+
+  for (let j = 0; j <= n; j++) prevRow[j] = j;
+
+  for (let i = 1; i <= m; i++) {
+    currRow[0] = i;
+    const aChar = a[i - 1];
+    for (let j = 1; j <= n; j++) {
+      const cost = aChar === b[j - 1] ? 0 : 1;
+      currRow[j] = Math.min(
+        prevRow[j] + 1,       // deletion
+        currRow[j - 1] + 1,   // insertion
+        prevRow[j - 1] + cost // substitution
+      );
+    }
+    for (let j = 0; j <= n; j++) prevRow[j] = currRow[j];
+  }
+
+  return prevRow[n];
+}
+
+/**
+ * Computes Intersection over Union (IoU) of two bounding boxes.
+ */
+function computeBoxIoU(
+  b1: { x0: number; y0: number; x1: number; y1: number },
+  b2: { x0: number; y0: number; x1: number; y1: number }
+): number {
+  const xOverlap = Math.max(0, Math.min(b1.x1, b2.x1) - Math.max(b1.x0, b2.x0));
+  const yOverlap = Math.max(0, Math.min(b1.y1, b2.y1) - Math.max(b1.y0, b2.y0));
+  const intersection = xOverlap * yOverlap;
+  if (intersection <= 0) return 0;
+
+  const area1 = Math.max(0, b1.x1 - b1.x0) * Math.max(0, b1.y1 - b1.y0);
+  const area2 = Math.max(0, b2.x1 - b2.x0) * Math.max(0, b2.y1 - b2.y0);
+  const union = area1 + area2 - intersection;
+  return union > 0 ? intersection / union : 0;
+}
+
+/**
+ * Scale-invariant proximity check between OCR word bounding box and native word bounding box.
+ * Tolerates font rendering shifts across DPIs while strictly prohibiting merging of distinct adjacent words.
+ */
+function areBoxesSpatiallyCoincident(
+  bOcr: { x0: number; y0: number; x1: number; y1: number },
+  bNat: { x0: number; y0: number; x1: number; y1: number },
+  pageWidth: number,
+  pageHeight: number
+): boolean {
+  const iou = computeBoxIoU(bOcr, bNat);
+  if (iou >= 0.15) return true;
+
+  // Normalized coordinate distance:
+  // Tolerance is scale-invariant relative to page dimensions
+  const cOcrX = (bOcr.x0 + bOcr.x1) / 2;
+  const cOcrY = (bOcr.y0 + bOcr.y1) / 2;
+  const cNatX = (bNat.x0 + bNat.x1) / 2;
+  const cNatY = (bNat.y0 + bNat.y1) / 2;
+
+  const normDx = Math.abs(cOcrX - cNatX) / Math.max(1, pageWidth);
+  const normDy = Math.abs(cOcrY - cNatY) / Math.max(1, pageHeight);
+
+  // Line height tolerance is tight: <= 2.5% of page height
+  // Word center tolerance is <= 4.0% of page width
+  return normDx <= 0.04 && normDy <= 0.025;
+}
+
+/**
  * Builds a hybrid OcrPage by combining native digital text tokens with raster OCR results,
  * strictly deduplicating overlapping words to prevent double counting.
  */
@@ -746,7 +825,7 @@ export function buildHybridPage(params: BuildHybridPageParams): OcrPage {
   const pNativeWords = nativeWords.filter((w) => !w.page || w.page === pageNumber);
   const matchedNativeIndices = new Set<number>();
 
-  // Deduplication: Match OCR words with native words by normalized text and spatial proximity
+  // Deduplication: Match OCR words with native words by normalized text and scale-invariant spatial proximity
   for (const ocrWord of ocrPage.words) {
     const ocrNorm = normalizeRawText(ocrWord.text).toLowerCase();
     if (!ocrNorm) continue;
@@ -756,28 +835,29 @@ export function buildHybridPage(params: BuildHybridPageParams): OcrPage {
       const nw = pNativeWords[i];
       const nwNorm = normalizeRawText(nw.text).toLowerCase();
 
-      const textMatch = nwNorm === ocrNorm || nwNorm.includes(ocrNorm) || ocrNorm.includes(nwNorm);
-      if (!textMatch) continue;
+      // Strict text matching:
+      // 1. Exact match (case and punctuation normalized)
+      // 2. Single-character edit distance for substantive tokens (>= 4 characters)
+      // CRITICAL: NEVER use substring 'includes()' which erroneously merges distinct words
+      // like 'BANK' vs 'BANKING', 'IN' vs 'INDIA', or 'NO' vs 'NOT'.
+      let textMatches = nwNorm === ocrNorm;
+      if (!textMatches && nwNorm.length >= 4 && ocrNorm.length >= 4 && Math.abs(nwNorm.length - ocrNorm.length) <= 1) {
+        textMatches = computeLevenshteinDistance(nwNorm, ocrNorm) <= 1;
+      }
+      if (!textMatches) continue;
 
-      let close = false;
+      let spatiallyCoincident = false;
       if (ocrWord.bbox && nw.bbox) {
-        const cOcrX = (ocrWord.bbox.x0 + ocrWord.bbox.x1) / 2;
-        const cOcrY = (ocrWord.bbox.y0 + ocrWord.bbox.y1) / 2;
-        const cNatX = (nw.bbox.x0 + nw.bbox.x1) / 2;
-        const cNatY = (nw.bbox.y0 + nw.bbox.y1) / 2;
-        const dist = Math.hypot(cOcrX - cNatX, cOcrY - cNatY);
-        if (dist <= 50) {
-          close = true;
-        }
+        spatiallyCoincident = areBoxesSpatiallyCoincident(ocrWord.bbox, nw.bbox, pageWidth, pageHeight);
       } else {
-        close = nwNorm === ocrNorm;
+        spatiallyCoincident = nwNorm === ocrNorm;
       }
 
-      if (close) {
-        // Upgrade OCR word in-place with native high-certainty data
+      if (spatiallyCoincident) {
+        // Upgrade OCR word in-place with native digital text while recording native provenance
         ocrWord.text = nw.text;
         ocrWord.normalizedText = normalizeRawText(nw.text);
-        ocrWord.confidence = 98.0;
+        ocrWord.confidence = null; // Unmeasured: digital vector glyphs have no optical recognition certainty
         ocrWord.recognitionSource = "NATIVE_PDF_TEXT";
         matchedNativeIndices.add(i);
         break;
@@ -785,7 +865,7 @@ export function buildHybridPage(params: BuildHybridPageParams): OcrPage {
     }
   }
 
-  // Any unmatched native words (missed by OCR) are appended safely
+  // Any unmatched native words (missed by OCR or uncertain match) are appended safely with native provenance
   const unmatchedNative = pNativeWords.filter((_, idx) => !matchedNativeIndices.has(idx));
   if (unmatchedNative.length > 0) {
     let wordIdx = ocrPage.words.length;
@@ -806,7 +886,7 @@ export function buildHybridPage(params: BuildHybridPageParams): OcrPage {
         readingOrder: wordIdx - 1,
         bbox,
         bboxNorm,
-        confidence: 98.0,
+        confidence: null, // Strictly null: unmeasured optical confidence
         recognitionSource: "NATIVE_PDF_TEXT",
       };
       ocrPage.words.push(newWord);

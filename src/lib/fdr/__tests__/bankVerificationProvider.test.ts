@@ -21,7 +21,7 @@ import {
 import type { BankVerificationRequestParams } from "../types.ts";
 import { BANK_VERIFICATION_SANDBOX_DISCLAIMER } from "../types.ts";
 
-describe("FDR Bank Verification Provider - Sandbox Gateway Scenarios", () => {
+describe("FDR Bank Verification Provider - Quarantine Boundaries", () => {
   const provider = new SandboxBankVerificationProvider();
 
   const baseParams: BankVerificationRequestParams = {
@@ -35,42 +35,30 @@ describe("FDR Bank Verification Provider - Sandbox Gateway Scenarios", () => {
     officerRole: "Regulatory Scrutiny Officer",
   };
 
-  it("should verify instrument and return SANDBOX_MATCH for valid synthetic reference and amount", async () => {
+  it("should return UNAVAILABLE under strict real-data quarantine without fabricated match", async () => {
     const res = await provider.verifyInstrument(baseParams);
 
     assert.strictEqual(res.verificationMode, "SANDBOX_SIMULATED");
-    assert.strictEqual(res.outcome, "SANDBOX_MATCH");
-    assert.strictEqual(res.status, "COMPLETED");
-    assert.ok(res.correlationId.startsWith("req_corr_sbx_"));
-    assert.strictEqual(res.disclaimer, BANK_VERIFICATION_SANDBOX_DISCLAIMER);
-
-    // Verify comparison records
-    const amountComp = res.comparisons.find((c) => c.field === "amount");
-    assert.ok(amountComp);
-    assert.strictEqual(amountComp?.isMatch, true);
-
-    const refComp = res.comparisons.find((c) => c.field === "fdrNumber");
-    assert.ok(refComp);
-    assert.strictEqual(refComp?.isMatch, true);
+    assert.strictEqual(res.outcome, "UNAVAILABLE");
+    assert.strictEqual(res.status, "UNAVAILABLE");
+    assert.ok(res.correlationId.startsWith("req_corr_sbx_disabled_"));
+    assert.ok(res.disclaimer.includes("QUARANTINED"));
+    assert.strictEqual(res.error?.code, "SANDBOX_DISABLED");
   });
 
-  it("should return SANDBOX_MISMATCH when core ledger amount conflicts with submitted FDR", async () => {
+  it("should return UNAVAILABLE for any scenario without synthesizing fake bank ledger entries", async () => {
     const res = await provider.verifyInstrument({
       ...baseParams,
       simulationScenario: "AMOUNT_MISMATCH",
     });
 
     assert.strictEqual(res.verificationMode, "SANDBOX_SIMULATED");
-    assert.strictEqual(res.outcome, "SANDBOX_MISMATCH");
-    assert.strictEqual(res.status, "COMPLETED");
-
-    const amountComp = res.comparisons.find((c) => c.field === "amount");
-    assert.ok(amountComp);
-    assert.strictEqual(amountComp?.isMatch, false);
-    assert.ok(amountComp?.notes?.includes("Discrepancy detected"));
+    assert.strictEqual(res.outcome, "UNAVAILABLE");
+    assert.strictEqual(res.status, "UNAVAILABLE");
+    assert.strictEqual(res.error?.code, "SANDBOX_DISABLED");
   });
 
-  it("should return SANDBOX_NOT_FOUND when instrument reference does not exist on bank register", async () => {
+  it("should return UNAVAILABLE when instrument reference does not exist on bank register", async () => {
     const res = await provider.verifyInstrument({
       ...baseParams,
       fdrNumber: "FDR-UNKNOWN-999",
@@ -78,27 +66,23 @@ describe("FDR Bank Verification Provider - Sandbox Gateway Scenarios", () => {
     });
 
     assert.strictEqual(res.verificationMode, "SANDBOX_SIMULATED");
-    assert.strictEqual(res.outcome, "SANDBOX_NOT_FOUND");
-    assert.strictEqual(res.status, "COMPLETED");
-    assert.strictEqual(res.verifiedFields?.fdrNumber, null);
-
-    const refComp = res.comparisons.find((c) => c.field === "fdrNumber");
-    assert.ok(refComp);
-    assert.strictEqual(refComp?.isMatch, false);
+    assert.strictEqual(res.outcome, "UNAVAILABLE");
+    assert.strictEqual(res.status, "UNAVAILABLE");
+    assert.strictEqual(res.verifiedFields, null);
   });
 
-  it("should return INCONCLUSIVE when record requires manual branch confirmation", async () => {
+  it("should return UNAVAILABLE and explain live bank credentials requirement", async () => {
     const res = await provider.verifyInstrument({
       ...baseParams,
       simulationScenario: "INCONCLUSIVE",
     });
 
     assert.strictEqual(res.verificationMode, "SANDBOX_SIMULATED");
-    assert.strictEqual(res.outcome, "INCONCLUSIVE");
-    assert.ok(res.inconclusiveReason?.includes("manual physical officer confirmation"));
+    assert.strictEqual(res.outcome, "UNAVAILABLE");
+    assert.ok(res.inconclusiveReason?.includes("Live bank credentials required"));
   });
 
-  it("should handle simulated provider timeout with structured timeout error", async () => {
+  it("should handle simulated provider timeout with structured unavailable error", async () => {
     const res = await provider.verifyInstrument({
       ...baseParams,
       simulationScenario: "TIMEOUT",
@@ -106,12 +90,11 @@ describe("FDR Bank Verification Provider - Sandbox Gateway Scenarios", () => {
 
     assert.strictEqual(res.verificationMode, "SANDBOX_SIMULATED");
     assert.strictEqual(res.outcome, "UNAVAILABLE");
-    assert.strictEqual(res.status, "TIMEOUT");
-    assert.strictEqual(res.error?.code, "PROVIDER_TIMEOUT");
-    assert.ok(res.error?.message?.includes("timed out"));
+    assert.strictEqual(res.status, "UNAVAILABLE");
+    assert.strictEqual(res.error?.code, "SANDBOX_DISABLED");
   });
 
-  it("should handle simulated provider unavailable with structured error code", async () => {
+  it("should handle disabled sandbox provider with structured error code", async () => {
     const res = await provider.verifyInstrument({
       ...baseParams,
       simulationScenario: "UNAVAILABLE",
@@ -120,7 +103,7 @@ describe("FDR Bank Verification Provider - Sandbox Gateway Scenarios", () => {
     assert.strictEqual(res.verificationMode, "SANDBOX_SIMULATED");
     assert.strictEqual(res.outcome, "UNAVAILABLE");
     assert.strictEqual(res.status, "UNAVAILABLE");
-    assert.strictEqual(res.error?.code, "SERVICE_UNAVAILABLE");
+    assert.strictEqual(res.error?.code, "SANDBOX_DISABLED");
   });
 });
 
@@ -144,8 +127,8 @@ describe("FDR Bank Verification - Crucial Invariants & Status Semantics", () => 
       // Sandbox outcomes must NEVER equal "EXTERNAL_VERIFIED"
       assert.notStrictEqual(res.outcome, "EXTERNAL_VERIFIED");
       assert.strictEqual(res.verificationMode, "SANDBOX_SIMULATED");
-      assert.ok(res.disclaimer.includes("SANDBOX SIMULATION ONLY"));
-      assert.ok(res.disclaimer.includes("NEVER be represented as live bank confirmations"));
+      assert.strictEqual(res.outcome, "UNAVAILABLE");
+      assert.ok(res.disclaimer.includes("QUARANTINED"));
     }
   });
 
@@ -260,7 +243,7 @@ describe("FDR Bank Verification - Role Authorization & Server Validation", () =>
 
     assert.notStrictEqual(res1.correlationId, res2.correlationId);
     assert.strictEqual(res1.fdrId, res2.fdrId);
-    assert.strictEqual(res1.outcome, "SANDBOX_MATCH");
-    assert.strictEqual(res2.outcome, "SANDBOX_MATCH");
+    assert.strictEqual(res1.outcome, "NOT_CONFIGURED");
+    assert.strictEqual(res2.outcome, "NOT_CONFIGURED");
   });
 });

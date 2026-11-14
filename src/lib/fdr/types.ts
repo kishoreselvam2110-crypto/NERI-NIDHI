@@ -296,6 +296,15 @@ export type OcrFieldStatus =
   | "INVALID_FORMAT";
 
 /**
+ * Explicit confidence measurement state for OCR processing results and fields.
+ */
+export type OcrConfidenceStatus =
+  | "MEASURED"
+  | "UNMEASURED"
+  | "FAILED"
+  | "LEGACY_UNKNOWN";
+
+/**
  * Validation message documenting syntactic or cross-field validation outcomes.
  */
 export interface OcrFieldValidationMessage {
@@ -331,6 +340,7 @@ export interface OcrFieldCandidate<T = string | number | null> {
   rawValue: string | null;
   normalizedValue?: T;
   confidence: number | null; // Nullable if engine does not supply confidence
+  confidenceStatus?: OcrConfidenceStatus;
   status: OcrFieldStatus;
   pageNumber: number;
   boundingBox?: OcrBoundingBox | null;
@@ -339,6 +349,7 @@ export interface OcrFieldCandidate<T = string | number | null> {
   evidenceWordIds: string[];
   extractionMethod: string;
   validationMessages: OcrFieldValidationMessage[];
+  competingCandidates?: OcrFieldCandidate<T>[];
 }
 
 /**
@@ -403,6 +414,7 @@ export interface ExtractedFieldCandidate<T = string | number | null> {
   value: T;
   rawValue: string | null;
   confidence: number | null; // 0.0 to 1.0 (actual OCR engine confidence) or null when unmeasured/unavailable
+  confidenceStatus?: OcrConfidenceStatus;
   sourcePage: number;
   supportingTextSnippet: string | null;
   boundingBox?: { x0: number; y0: number; x1: number; y1: number } | null;
@@ -412,6 +424,7 @@ export interface ExtractedFieldCandidate<T = string | number | null> {
   evidenceWordIds?: string[];
   extractionMethod?: string;
   validationMessages?: OcrFieldValidationMessage[];
+  competingCandidates?: ExtractedFieldCandidate<T>[];
 }
 
 export interface DocumentFieldCorrectionDto {
@@ -463,6 +476,7 @@ export interface DocumentOcrExtractionResultDto {
     severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
   }>;
   confidenceScore: number | null; // Float in [0.0, 1.0] or null if unavailable / failed recognition
+  confidenceStatus?: OcrConfidenceStatus;
   ocrEngine: string;
   ocrVersion: string;
   processingDurationMs: number;
@@ -472,8 +486,9 @@ export interface DocumentOcrExtractionResultDto {
   candidates?: OcrStandardFieldCandidates | null;
   corrections: DocumentFieldCorrectionDto[];
   words?: Array<{
+    id?: string;
     text: string;
-    confidence: number;
+    confidence: number | null;
     bbox?: { x0: number; y0: number; x1: number; y1: number };
     page?: number;
     source?: "NATIVE_PDF_TEXT" | "RASTER_OCR";
@@ -490,7 +505,7 @@ export interface DocumentOcrExtractionResultDto {
     rotation: number;
     isDigital: boolean;
     text: string;
-    ocrConfidence?: number;
+    ocrConfidence?: number | null;
     fallbackReason?: string;
   }>;
   createdAt: string;
@@ -910,7 +925,14 @@ export interface DocumentAiEfficiencyDto {
   parallelSpeedupFactor: number;
   fieldExtractionYield: string;
   mlReviewPriority: "STANDARD_REVIEW" | "ELEVATED_PRIORITY";
+  /**
+   * @deprecated Renamed to heuristicRiskIndex per Stage F.8. Retained for backward compatibility.
+   */
   mlElevatedProbability: number;
+  heuristicRiskIndex?: number;
+  heuristicRiskScore?: number;
+  reviewPriorityIndex?: number;
+  reviewPriority?: "STANDARD_REVIEW" | "ELEVATED_PRIORITY";
   mlTriageQueue: string;
 }
 
@@ -948,7 +970,7 @@ export interface DocumentDto {
     pageCount?: number;
     words?: Array<{
       text: string;
-      confidence: number;
+      confidence: number | null;
       bbox?: { x0: number; y0: number; x1: number; y1: number };
       page?: number;
     }>;
@@ -1019,7 +1041,10 @@ export type RiskFindingCategory =
   | "SEAL_SIGNATURE_ISSUE"
   | "EXTERNAL_VERIFICATION_MISMATCH"
   | "EXTERNAL_VERIFICATION_UNAVAILABLE"
-  | "GENERAL_DISCREPANCY";
+  | "GENERAL_DISCREPANCY"
+  | "DUAL_STREAM_DISCREPANCY"
+  | "PDF_STRUCTURE_ANOMALY"
+  | "PDF_SIGNATURE_ANOMALY";
 
 export type RiskFindingSourceAnalysis =
   | "METADATA_FORENSICS"
@@ -1030,7 +1055,10 @@ export type RiskFindingSourceAnalysis =
   | "SEAL_SIGNATURE_DETECTOR"
   | "EXTERNAL_BANK_VERIFICATION"
   | "ADMINISTRATIVE_RULE"
-  | "SYSTEM";
+  | "SYSTEM"
+  | "DUAL_STREAM_CONSISTENCY"
+  | "PDF_STRUCTURE_ANALYSIS"
+  | "PDF_SIGNATURE_ANALYSIS";
 
 export type RiskFindingResolutionState = "OPEN" | "RESOLVED" | "DISMISSED";
 export type RiskFindingSeverity = AlertSeverity;
@@ -1153,10 +1181,20 @@ export interface ElaFinding {
   recommendedAction: string;
 }
 
+export type ElaOutcomeStatus =
+  | "ANALYSIS_AVAILABLE"
+  | "ANOMALY_SIGNAL_OBSERVED"
+  | "NO_ANOMALY_SIGNAL_OBSERVED"
+  | "INSUFFICIENT_IMAGE_EVIDENCE"
+  | "UNSUPPORTED_FORMAT"
+  | "ANALYSIS_FAILED";
+
 export interface DocumentElaResultDto {
   id: string;
   documentId: string;
   recompressionQuality: number;
+  originalEstimatedQuality?: number | null;
+  quantizationTablesCount?: number;
   averageErrorLevel: number;
   peakError: number;
   highDiscrepancyRatio: number;
@@ -1164,6 +1202,7 @@ export interface DocumentElaResultDto {
   diagnosticImageUrl?: string | null;
   formatType: "JPEG" | "PNG" | "PDF_RASTER" | "PDF_VECTOR" | "UNSUPPORTED";
   status: "COMPLETED" | "SKIPPED" | "FAILED";
+  outcomeStatus?: ElaOutcomeStatus;
   findings: ElaFinding[];
   analyzerVersion: string;
   analyzedAt: string;

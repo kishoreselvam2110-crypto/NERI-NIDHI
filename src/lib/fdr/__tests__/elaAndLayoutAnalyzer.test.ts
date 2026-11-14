@@ -20,6 +20,7 @@ import {
   getInMemoryLayoutFindings,
   clearInMemoryElaAndLayout,
   decodeImageToRgba,
+  extractJpegQuantizationProfile,
   ELA_ANALYZER_VERSION,
   BASELINE_VARIANCE_THRESHOLD_PX,
   FONT_HEIGHT_JUMP_THRESHOLD,
@@ -388,5 +389,31 @@ describe("FDR ELA and Layout Forensics - Persistence & Regulatory Antiforgery Po
     assert.ok(ELA_REGULATORY_DISCLAIMER.includes("forensic indicators"));
     assert.ok(ELA_REGULATORY_DISCLAIMER.includes("NOT definitive proof of forgery"));
     assert.ok(ELA_REGULATORY_DISCLAIMER.includes("Scanning artifacts"));
+  });
+
+  it("should extract JPEG DQT quantization profile and estimate source quality factor [SYNTHETIC_FIXTURE]", async () => {
+    // Generate a synthetic JPEG at quality 75
+    const width = 64;
+    const height = 64;
+    const rawRgba = Buffer.alloc(width * height * 4, 180);
+    const jpegBuffer = jpeg.encode({ data: rawRgba, width, height }, 75).data;
+
+    const profile = extractJpegQuantizationProfile(jpegBuffer);
+    assert.ok(profile.tablesCount > 0, "Should detect at least 1 DQT table");
+    assert.ok(profile.dqtMarkersFound > 0, "Should locate DQT marker 0xFFDB");
+    assert.ok(profile.estimatedQuality !== null, "Should estimate quality factor");
+    assert.ok(
+      profile.estimatedQuality >= 65 && profile.estimatedQuality <= 85,
+      `Estimated quality (~${profile.estimatedQuality}) should approximate 75`
+    );
+
+    // Run ELA on this JPEG and verify outcomeStatus and DQT metadata
+    const elaRes = await performErrorLevelAnalysis("doc-dqt-test", jpegBuffer, "image/jpeg");
+    assert.strictEqual(elaRes.status, "COMPLETED");
+    assert.ok(
+      elaRes.outcomeStatus === "NO_ANOMALY_SIGNAL_OBSERVED" ||
+      elaRes.outcomeStatus === "ANOMALY_SIGNAL_OBSERVED"
+    );
+    assert.strictEqual(elaRes.quantizationTablesCount, profile.tablesCount);
   });
 });

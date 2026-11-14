@@ -56,6 +56,33 @@ import {
   buildFailedPage,
   buildMultiPageHybridDocumentResult,
 } from "./ocrStructureBuilder.ts";
+import {
+  extractCandidateFieldsFromText,
+  findFieldBoundingBox,
+  findFieldBoundingBoxMatch,
+  mapCandidatesToStandardFields,
+  performDiscrepancyChecks,
+  parseIndianCurrencyWords,
+  parseAndValidateDate,
+  type FieldBoundingBoxQuery,
+  type FieldBoundingBoxMatch,
+  type StrictDateResult,
+  type DiscrepancyFinding,
+} from "./ocrIntelligence.ts";
+
+export {
+  extractCandidateFieldsFromText,
+  findFieldBoundingBox,
+  findFieldBoundingBoxMatch,
+  mapCandidatesToStandardFields,
+  performDiscrepancyChecks,
+  parseIndianCurrencyWords,
+  parseAndValidateDate,
+  type FieldBoundingBoxQuery,
+  type FieldBoundingBoxMatch,
+  type StrictDateResult,
+  type DiscrepancyFinding,
+};
 
 export const OCR_ENGINE_NAME = "Tesseract.js (WASM Core)";
 export const OCR_ENGINE_VERSION = "7.0.0";
@@ -79,11 +106,14 @@ export function clearInMemoryExtractions(): void {
 
 interface RawOcrOutput {
   text: string;
-  meanConfidence: number; // 0 to 100
+  meanConfidence: number | null; // 0 to 100 or null if unavailable / native digital
   words: Array<{
+    id?: string;
     text: string;
-    confidence: number;
+    confidence: number | null;
     bbox?: { x0: number; y0: number; x1: number; y1: number };
+    page?: number;
+    source?: "NATIVE_PDF_TEXT" | "RASTER_OCR";
   }>;
   hierarchy?: OcrDocumentResult;
   tesseractData?: any;
@@ -227,9 +257,12 @@ export async function executeTesseractOcr(imageBuffer: Buffer): Promise<RawOcrOu
                 if (Array.isArray(line.words)) {
                   for (const w of line.words) {
                     words.push({
+                      id: `p1_w${String(words.length + 1).padStart(4, "0")}`,
                       text: w.text,
                       confidence: w.confidence,
                       bbox: w.bbox,
+                      page: 1,
+                      source: "RASTER_OCR",
                     });
                   }
                 }
@@ -296,7 +329,7 @@ export async function extractPdfTextAndOcr(
   }
 ): Promise<{
   combinedText: string;
-  meanConfidence: number;
+  meanConfidence: number | null;
   pageCount: number;
   words: RawOcrOutput["words"];
   pipelineMode: "NATIVE_PDF" | "RASTER_OCR" | "HYBRID_PER_PAGE";
@@ -311,7 +344,7 @@ export async function extractPdfTextAndOcr(
     rotation: number;
     isDigital: boolean;
     text: string;
-    ocrConfidence?: number;
+    ocrConfidence?: number | null;
     fallbackReason?: string;
   }>;
   firstPageRaster?: Buffer;
@@ -538,16 +571,19 @@ export async function extractPdfTextAndOcr(
   });
 
   const words = hierarchy.words.map((w) => ({
+    id: w.id,
     text: w.text,
-    confidence: w.confidence ?? 0,
+    confidence: w.confidence,
     bbox: w.bbox
       ? { x0: w.bbox.x0, y0: w.bbox.y0, x1: w.bbox.x1, y1: w.bbox.y1 }
       : undefined,
     page: w.pageNumber,
-    source: w.recognitionSource,
+    source: w.recognitionSource as "NATIVE_PDF_TEXT" | "RASTER_OCR" | undefined,
   }));
 
-  const validConfWords = hierarchy.words.filter((w) => w.confidence !== null);
+  const validConfWords = hierarchy.words.filter(
+    (w) => w.confidence !== null && typeof w.confidence === "number" && !isNaN(w.confidence)
+  );
   const meanConfidence =
     validConfWords.length > 0
       ? Math.round(
@@ -555,7 +591,7 @@ export async function extractPdfTextAndOcr(
             validConfWords.length) *
             10
         ) / 10
-      : 0.0;
+      : null;
 
   const nativeWordsList = hierarchy.words.filter(
     (w) => w.recognitionSource === "NATIVE_PDF_TEXT"
@@ -588,721 +624,7 @@ export async function extractPdfTextAndOcr(
   };
 }
 
-/**
- * Extracts structured FDR candidate fields from extracted document text
- */
-export interface FieldBoundingBoxQuery {
-  field: string;
-  targetValue?: string | number | null;
-  rawValue?: string | null;
-  supportingLine?: string | null;
-  words?: RawOcrOutput["words"];
-}
 
-/**
- * Maps extracted candidate text to corresponding word bounding boxes from OCR output.
- * Computes an enclosing bounding rectangle for multi-word fields (e.g. Bank Names).
- * Strictly leaves bounding box undefined if an extracted field cannot be confidently matched.
- */
-export function findFieldBoundingBox(
-  query: FieldBoundingBoxQuery
-): { x0: number; y0: number; x1: number; y1: number } | undefined {
-  const { field, targetValue, rawValue, words } = query;
-  if (!words || words.length === 0) return undefined;
-
-  const validWords = words.filter(
-    (w) =>
-      w &&
-      w.bbox &&
-      typeof w.bbox.x0 === "number" &&
-      typeof w.bbox.y0 === "number" &&
-      typeof w.bbox.x1 === "number" &&
-      typeof w.bbox.y1 === "number" &&
-      w.bbox.x1 >= w.bbox.x0 &&
-      w.bbox.y1 >= w.bbox.y0
-  );
-  if (validWords.length === 0) return undefined;
-
-  const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-
-  // 1. Amount matching (handles numeric values, currency symbols, and comma/decimal splits)
-  if (field === "amount" && typeof targetValue === "number" && targetValue > 0) {
-    // 1a. Direct token match via numeric parsing
-    for (const w of validWords) {
-      const parsed = parseNumericAmount(w.text);
-      if (parsed === targetValue) {
-        return { ...w.bbox! };
-      }
-    }
-
-    // 1b. Digit string matching (e.g. "2500000" or "250000000")
-    const targetDigits = String(Math.round(targetValue));
-    for (const w of validWords) {
-      const wDigits = w.text.replace(/[^0-9]/g, "");
-      if (wDigits === targetDigits || wDigits === targetDigits + "00") {
-        return { ...w.bbox! };
-      }
-    }
-
-    // 1c. Multi-word numeric tokens (e.g. ["Rs.", "25,00,000.00"] or ["25,", "00,000"])
-    for (let i = 0; i < validWords.length; i++) {
-      let accumDigits = "";
-      for (let j = i; j < Math.min(validWords.length, i + 4); j++) {
-        accumDigits += validWords[j].text.replace(/[^0-9]/g, "");
-        if (accumDigits === targetDigits || accumDigits === targetDigits + "00") {
-          const matched = validWords
-            .slice(i, j + 1)
-            .filter((w) => w.text.replace(/[^0-9]/g, "").length > 0);
-          if (matched.length > 0) {
-            return {
-              x0: Math.min(...matched.map((w) => w.bbox!.x0)),
-              y0: Math.min(...matched.map((w) => w.bbox!.y0)),
-              x1: Math.max(...matched.map((w) => w.bbox!.x1)),
-              y1: Math.max(...matched.map((w) => w.bbox!.y1)),
-            };
-          }
-        }
-      }
-    }
-  }
-
-  // 2. Date matching (issueDate, maturityDate)
-  if ((field === "issueDate" || field === "maturityDate") && typeof targetValue === "string") {
-    // 2a. Single token matching normalized ISO date
-    for (const w of validWords) {
-      const norm = normalizeDateString(w.text);
-      if (norm === targetValue) {
-        return { ...w.bbox! };
-      }
-    }
-
-    // 2b. Three-token date (e.g. ["15", "01", "2026"] or ["15", "Jan", "2026"])
-    for (let i = 0; i <= validWords.length - 3; i++) {
-      const combined = `${validWords[i].text} ${validWords[i + 1].text} ${validWords[i + 2].text}`;
-      const norm = normalizeDateString(combined);
-      if (norm === targetValue) {
-        const slice = validWords.slice(i, i + 3);
-        return {
-          x0: Math.min(...slice.map((w) => w.bbox!.x0)),
-          y0: Math.min(...slice.map((w) => w.bbox!.y0)),
-          x1: Math.max(...slice.map((w) => w.bbox!.x1)),
-          y1: Math.max(...slice.map((w) => w.bbox!.y1)),
-        };
-      }
-    }
-  }
-
-  // 3. Multi-word phrase matching (e.g. bankName, institutionName)
-  const targetStr = (
-    targetValue !== undefined && targetValue !== null ? String(targetValue) : (rawValue || "")
-  ).trim();
-  if (!targetStr) return undefined;
-
-  const targetTokens = targetStr
-    .split(/\s+/)
-    .map(clean)
-    .filter((t) => t.length > 0);
-
-  if (targetTokens.length > 1) {
-    let bestMatch: { startIndex: number; count: number; score: number } | null = null;
-
-    for (let i = 0; i <= validWords.length - targetTokens.length; i++) {
-      let matchedCount = 0;
-      for (let j = 0; j < targetTokens.length; j++) {
-        const wClean = clean(validWords[i + j].text);
-        if (
-          wClean === targetTokens[j] ||
-          wClean.includes(targetTokens[j]) ||
-          targetTokens[j].includes(wClean)
-        ) {
-          matchedCount++;
-        }
-      }
-
-      if (matchedCount === targetTokens.length) {
-        const matched = validWords.slice(i, i + targetTokens.length);
-        return {
-          x0: Math.min(...matched.map((w) => w.bbox!.x0)),
-          y0: Math.min(...matched.map((w) => w.bbox!.y0)),
-          x1: Math.max(...matched.map((w) => w.bbox!.x1)),
-          y1: Math.max(...matched.map((w) => w.bbox!.y1)),
-        };
-      } else if (matchedCount >= Math.max(2, Math.floor(targetTokens.length * 0.7))) {
-        if (!bestMatch || matchedCount > bestMatch.count) {
-          bestMatch = { startIndex: i, count: matchedCount, score: matchedCount / targetTokens.length };
-        }
-      }
-    }
-
-    if (bestMatch && bestMatch.score >= 0.7) {
-      const matched = validWords.slice(bestMatch.startIndex, bestMatch.startIndex + targetTokens.length);
-      return {
-        x0: Math.min(...matched.map((w) => w.bbox!.x0)),
-        y0: Math.min(...matched.map((w) => w.bbox!.y0)),
-        x1: Math.max(...matched.map((w) => w.bbox!.x1)),
-        y1: Math.max(...matched.map((w) => w.bbox!.y1)),
-      };
-    }
-  }
-
-  // 4. Single-token exact or substring match (e.g. fdrNumber, ifsc)
-  const cleanTarget = clean(targetStr);
-  if (cleanTarget.length >= 3) {
-    // 4a. Exact clean token match
-    for (const w of validWords) {
-      const wClean = clean(w.text);
-      if (wClean === cleanTarget) {
-        return { ...w.bbox! };
-      }
-    }
-
-    // 4b. Substring match for tokens containing the target
-    for (const w of validWords) {
-      const wClean = clean(w.text);
-      if (wClean.includes(cleanTarget) && cleanTarget.length >= 5) {
-        return { ...w.bbox! };
-      }
-    }
-
-    // 4c. Multiple contiguous tokens concatenating to cleanTarget (e.g. "FDR-" "2026-" "SBI-" "88210")
-    for (let i = 0; i < validWords.length; i++) {
-      let accumulated = "";
-      for (let j = i; j < Math.min(validWords.length, i + 6); j++) {
-        accumulated += clean(validWords[j].text);
-        if (accumulated === cleanTarget) {
-          const slice = validWords.slice(i, j + 1);
-          return {
-            x0: Math.min(...slice.map((w) => w.bbox!.x0)),
-            y0: Math.min(...slice.map((w) => w.bbox!.y0)),
-            x1: Math.max(...slice.map((w) => w.bbox!.x1)),
-            y1: Math.max(...slice.map((w) => w.bbox!.y1)),
-          };
-        }
-      }
-    }
-  }
-
-  return undefined;
-}
-
-export function extractCandidateFieldsFromText(
-  text: string,
-  baseConfidence: number,
-  pageNumber = 1,
-  words: RawOcrOutput["words"] = []
-): OcrStandardFieldCandidates {
-  const normalizedText = text.replace(/\r\n/g, "\n");
-  const lines = normalizedText.split("\n").map((l) => l.trim()).filter(Boolean);
-
-  function getWordConfidence(str: string): number {
-    if (!str || words.length === 0) return Math.min(Math.max(baseConfidence / 100, 0.5), 0.99);
-    const target = str.toLowerCase();
-    const matchingWords = words.filter((w) => target.includes(w.text.toLowerCase()));
-    if (matchingWords.length > 0) {
-      const avg = matchingWords.reduce((sum, w) => sum + w.confidence, 0) / matchingWords.length;
-      return Math.round((avg / 100) * 100) / 100;
-    }
-    return Math.min(Math.max(baseConfidence / 100, 0.5), 0.99);
-  }
-
-  // 1. FDR Number / Instrument Reference
-  let fdrNumberCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "fdrNumber",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-
-  const FDR_STOPWORDS = new Set([
-    "RECEIPT",
-    "DEPOSIT",
-    "CERTIFICATE",
-    "ACCOUNT",
-    "STATEMENT",
-    "CUSTOMER",
-    "BRANCH",
-    "SCHEME",
-    "PERIOD",
-    "TENURE",
-    "MONTHS",
-  ]);
-
-  const fdrRegex =
-    /(?:FDR|FD|FIXED\s+DEPOSIT|DEPOSIT|RECEIPT|CERTIFICATE|TERM\s+DEPOSIT|A\/C|ACCOUNT)\s*(?:NO\.?|NUMBER|REF|#)\s*[:.\s\-]*([A-Z0-9\-\/]{5,35})|(?:FDR|FD)\s*[:.\-]\s*([A-Z0-9\-\/]{5,35})/i;
-
-  for (const line of lines) {
-    const match = line.match(fdrRegex);
-    const rawMatch = match ? match[1] || match[2] : null;
-    if (rawMatch) {
-      const candidateVal = rawMatch.trim().toUpperCase();
-      if (!FDR_STOPWORDS.has(candidateVal) && /\d/.test(candidateVal)) {
-        fdrNumberCandidate = {
-          field: "fdrNumber",
-          value: candidateVal,
-          rawValue: rawMatch,
-          confidence: getWordConfidence(candidateVal),
-          sourcePage: pageNumber,
-          supportingTextSnippet: line,
-          boundingBox: findFieldBoundingBox({
-            field: "fdrNumber",
-            targetValue: candidateVal,
-            rawValue: rawMatch,
-            supportingLine: line,
-            words,
-          }),
-          validationStatus: "CANDIDATE",
-        };
-        break;
-      }
-    }
-  }
-
-  // 2. Issuing Bank
-  let bankNameCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "bankName",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-
-  const KNOWN_BANKS = [
-    { pattern: /STATE\s+BANK\s+OF\s+INDIA|SBI\b/i, name: "State Bank of India" },
-    { pattern: /HDFC\s+BANK|HDFC\b/i, name: "HDFC Bank Ltd" },
-    { pattern: /ICICI\s+BANK|ICICI\b/i, name: "ICICI Bank Ltd" },
-    { pattern: /PUNJAB\s+NATIONAL\s+BANK|PNB\b/i, name: "Punjab National Bank" },
-    { pattern: /CANARA\s+BANK/i, name: "Canara Bank" },
-    { pattern: /BANK\s+OF\s+BARODA|BOB\b/i, name: "Bank of Baroda" },
-    { pattern: /AXIS\s+BANK/i, name: "Axis Bank Ltd" },
-    { pattern: /UNION\s+BANK\s+OF\s+INDIA|UBI\b/i, name: "Union Bank of India" },
-    { pattern: /KOTAK\s+MAHINDRA\s+BANK/i, name: "Kotak Mahindra Bank" },
-    { pattern: /INDIAN\s+BANK/i, name: "Indian Bank" },
-    { pattern: /CENTRAL\s+BANK\s+OF\s+INDIA/i, name: "Central Bank of India" },
-  ];
-
-  for (const line of lines) {
-    for (const b of KNOWN_BANKS) {
-      if (b.pattern.test(line)) {
-        bankNameCandidate = {
-          field: "bankName",
-          value: b.name,
-          rawValue: line,
-          confidence: getWordConfidence(b.name),
-          sourcePage: pageNumber,
-          supportingTextSnippet: line,
-          boundingBox: findFieldBoundingBox({
-            field: "bankName",
-            targetValue: b.name,
-            rawValue: line,
-            supportingLine: line,
-            words,
-          }),
-          validationStatus: "CANDIDATE",
-        };
-        break;
-      }
-    }
-    if (bankNameCandidate.value) break;
-  }
-
-  // 3. Deposit Amount
-  let amountCandidate: ExtractedFieldCandidate<number | null> = {
-    field: "amount",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-
-  const amountRegex =
-    /(?:RS\.?|INR|₹|AMOUNT|SUM\s+OF|RUPEES|DEPOSIT\s+AMOUNT|PRINCIPAL)[:.\s\-]*(?:RS\.?|INR|₹)?\s*([\d,]+(?:\.\d{2})?)/i;
-
-  for (const line of lines) {
-    const match = line.match(amountRegex);
-    if (match && match[1]) {
-      const parsedAmount = parseNumericAmount(match[1]);
-      if (parsedAmount && parsedAmount > 0) {
-        amountCandidate = {
-          field: "amount",
-          value: parsedAmount,
-          rawValue: match[1],
-          confidence: getWordConfidence(match[1]),
-          sourcePage: pageNumber,
-          supportingTextSnippet: line,
-          boundingBox: findFieldBoundingBox({
-            field: "amount",
-            targetValue: parsedAmount,
-            rawValue: match[1],
-            supportingLine: line,
-            words,
-          }),
-          validationStatus: "CANDIDATE",
-        };
-        break;
-      }
-    }
-  }
-
-  // Common date regex supporting numeric DD/MM/YYYY and alphanumeric DD-MMM-YYYY (e.g. 27-Sep-2026)
-  const datePattern =
-    "(?:\\d{1,2}[\\/\\-\\.\\s]+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)[\\/\\-\\.\\s,]+\\d{2,4}|\\d{1,2}[\\/\\-\\.]\\d{1,2}[\\/\\-\\.]\\d{2,4}|\\d{4}[\\/\\-\\.]\\d{1,2}[\\/\\-\\.]\\d{1,2})";
-
-  // 4. Issue Date
-  let issueDateCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "issueDate",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-
-  const issueDateRegex = new RegExp(
-    `(?:ISSUE\\s+DATE|DATE\\s+OF\\s+ISSUE|VALUE\\s+DATE|BOOKING\\s+DATE|DEPOSIT\\s+DATE|OPENING\\s+DATE)[:.\\s\\-]*(${datePattern})`,
-    "i"
-  );
-
-  for (const line of lines) {
-    const match = line.match(issueDateRegex);
-    if (match && match[1]) {
-      const normDate = normalizeDateString(match[1]);
-      if (normDate) {
-        issueDateCandidate = {
-          field: "issueDate",
-          value: normDate,
-          rawValue: match[1],
-          confidence: getWordConfidence(match[1]),
-          sourcePage: pageNumber,
-          supportingTextSnippet: line,
-          boundingBox: findFieldBoundingBox({
-            field: "issueDate",
-            targetValue: normDate,
-            rawValue: match[1],
-            supportingLine: line,
-            words,
-          }),
-          validationStatus: "CANDIDATE",
-        };
-        break;
-      }
-    }
-  }
-
-  // 5. Maturity Date
-  let maturityDateCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "maturityDate",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-
-  const maturityDateRegex = new RegExp(
-    `(?:MATURITY\\s+DATE|DATE\\s+OF\\s+MATURITY|EXPIRY\\s+DATE|DUE\\s+DATE)[:.\\s\\-]*(${datePattern})`,
-    "i"
-  );
-
-  for (const line of lines) {
-    const match = line.match(maturityDateRegex);
-    if (match && match[1]) {
-      const normDate = normalizeDateString(match[1]);
-      if (normDate) {
-        maturityDateCandidate = {
-          field: "maturityDate",
-          value: normDate,
-          rawValue: match[1],
-          confidence: getWordConfidence(match[1]),
-          sourcePage: pageNumber,
-          supportingTextSnippet: line,
-          boundingBox: findFieldBoundingBox({
-            field: "maturityDate",
-            targetValue: normDate,
-            rawValue: match[1],
-            supportingLine: line,
-            words,
-          }),
-          validationStatus: "CANDIDATE",
-        };
-        break;
-      }
-    }
-  }
-
-  // 6. Bank IFSC Code
-  let ifscCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "ifsc",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-
-  const ifscRegex = /\b([A-Z]{4}0[A-Z0-9]{6})\b/;
-  for (const line of lines) {
-    const match = line.match(ifscRegex);
-    if (match && match[1]) {
-      ifscCandidate = {
-        field: "ifsc",
-        value: match[1].toUpperCase(),
-        rawValue: match[1],
-        confidence: getWordConfidence(match[1]),
-        sourcePage: pageNumber,
-        supportingTextSnippet: line,
-        boundingBox: findFieldBoundingBox({
-          field: "ifsc",
-          targetValue: match[1].toUpperCase(),
-          rawValue: match[1],
-          supportingLine: line,
-          words,
-        }),
-        validationStatus: "CANDIDATE",
-      };
-      break;
-    }
-  }
-
-  // 7. Institution Affiliation Name
-  let institutionNameCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "institutionName",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-
-  const instRegex =
-    /(?:IN\s+THE\s+NAME\s+OF|NAME\s+OF\s+INSTITUTION|COLLEGE|INSTITUTE|UNIVERSITY|ACADEMY|TRUST|SOCIETY)[:.\s\-]*([A-Za-z0-9\s.,&'\-]{5,80})/i;
-
-  for (const line of lines) {
-    const match = line.match(instRegex);
-    if (match && match[1]) {
-      const cleanInst = match[1].trim();
-      institutionNameCandidate = {
-        field: "institutionName",
-        value: cleanInst,
-        rawValue: match[1],
-        confidence: getWordConfidence(cleanInst),
-        sourcePage: pageNumber,
-        supportingTextSnippet: line,
-        boundingBox: findFieldBoundingBox({
-          field: "institutionName",
-          targetValue: cleanInst,
-          rawValue: match[1],
-          supportingLine: line,
-          words,
-        }),
-        validationStatus: "CANDIDATE",
-      };
-      break;
-    }
-  }
-
-  // 8. Branch Information
-  let branchNameCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "branchName",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-  const branchRegex = /(?:BRANCH|BR\.?|AT\s+BRANCH|OFFICE)[:.\s\-]*([A-Za-z0-9\s,.'\-]{3,60})/i;
-  for (const line of lines) {
-    const match = line.match(branchRegex);
-    if (match && match[1] && !/BANK/i.test(match[1])) {
-      const cleanBranch = match[1].trim();
-      branchNameCandidate = {
-        field: "branchName",
-        value: cleanBranch,
-        rawValue: match[1],
-        confidence: getWordConfidence(cleanBranch),
-        sourcePage: pageNumber,
-        supportingTextSnippet: line,
-        boundingBox: findFieldBoundingBox({
-          field: "branchName",
-          targetValue: cleanBranch,
-          rawValue: match[1],
-          supportingLine: line,
-          words,
-        }),
-        validationStatus: "CANDIDATE",
-      };
-      break;
-    }
-  }
-
-  // 9. Principal Amount in Words (Independent extraction from document text)
-  let amountInWordsCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "amountInWords",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-  const wordsRegex = /(?:RUPEES|RS\.?|SUM\s+OF\s+RUPEES|AMOUNT\s+IN\s+WORDS)[:.\s\-]*([A-Za-z\s]+(?:LAKH|CRORE|THOUSAND|HUNDRED|ONLY)[A-Za-z\s]*)/i;
-  for (const line of lines) {
-    const match = line.match(wordsRegex);
-    if (match && match[1]) {
-      const wordsText = match[1].trim().replace(/\s+/g, " ");
-      amountInWordsCandidate = {
-        field: "amountInWords",
-        value: wordsText.toUpperCase(),
-        rawValue: match[1],
-        confidence: getWordConfidence(wordsText),
-        sourcePage: pageNumber,
-        supportingTextSnippet: line,
-        boundingBox: findFieldBoundingBox({
-          field: "amountInWords",
-          targetValue: wordsText,
-          rawValue: match[1],
-          supportingLine: line,
-          words,
-        }),
-        validationStatus: "CANDIDATE",
-      };
-      break;
-    }
-  }
-
-  // 10. Applicable Interest Rate
-  let interestRateCandidate: ExtractedFieldCandidate<number | null> = {
-    field: "interestRate",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-  const interestRegex = /(?:RATE\s+OF\s+INTEREST|ROI|INT\.?\s+RATE|INTEREST)[:.\s\-]*(\d+(?:\.\d{1,2})?)\s*%/i;
-  for (const line of lines) {
-    const match = line.match(interestRegex);
-    if (match && match[1]) {
-      const parsedRate = parseFloat(match[1]);
-      if (!isNaN(parsedRate) && parsedRate > 0 && parsedRate <= 25) {
-        interestRateCandidate = {
-          field: "interestRate",
-          value: parsedRate,
-          rawValue: match[1],
-          confidence: getWordConfidence(match[1]),
-          sourcePage: pageNumber,
-          supportingTextSnippet: line,
-          boundingBox: findFieldBoundingBox({
-            field: "interestRate",
-            targetValue: match[1],
-            rawValue: match[1],
-            supportingLine: line,
-            words,
-          }),
-          validationStatus: "CANDIDATE",
-        };
-        break;
-      }
-    }
-  }
-
-  // 11. Deposit Tenure
-  let tenureCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "tenureText",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-  const tenureRegex = /(?:TENURE|PERIOD|FOR\s+A\s+PERIOD\s+OF)[:.\s\-]*(\d+\s*(?:MONTHS?|DAYS?|YEARS?))/i;
-  for (const line of lines) {
-    const match = line.match(tenureRegex);
-    if (match && match[1]) {
-      const cleanTenure = match[1].trim();
-      tenureCandidate = {
-        field: "tenureText",
-        value: cleanTenure,
-        rawValue: match[1],
-        confidence: getWordConfidence(cleanTenure),
-        sourcePage: pageNumber,
-        supportingTextSnippet: line,
-        boundingBox: findFieldBoundingBox({
-          field: "tenureText",
-          targetValue: cleanTenure,
-          rawValue: match[1],
-          supportingLine: line,
-          words,
-        }),
-        validationStatus: "CANDIDATE",
-      };
-      break;
-    }
-  }
-
-  // 12. Lien Endorsement / Security Deposit Text
-  let lienEndorsementCandidate: ExtractedFieldCandidate<string | null> = {
-    field: "lienEndorsementText",
-    value: null,
-    rawValue: null,
-    confidence: 0,
-    sourcePage: pageNumber,
-    supportingTextSnippet: null,
-    validationStatus: "NOT_FOUND",
-  };
-  const lienRegex = /(?:LIEN\s+IN\s+FAVOUR\s+OF|LIEN\s+MARKED|PLEDGED\s+TO|SECURITY\s+DEPOSIT\s+IN\s+FAVOUR\s+OF)[:.\s\-]*([A-Za-z0-9\s,.'\-\/]{5,100})/i;
-  for (const line of lines) {
-    const match = line.match(lienRegex);
-    if (match && match[1]) {
-      const cleanLien = match[1].trim();
-      lienEndorsementCandidate = {
-        field: "lienEndorsementText",
-        value: cleanLien,
-        rawValue: match[1],
-        confidence: getWordConfidence(cleanLien),
-        sourcePage: pageNumber,
-        supportingTextSnippet: line,
-        boundingBox: findFieldBoundingBox({
-          field: "lienEndorsementText",
-          targetValue: cleanLien,
-          rawValue: match[1],
-          supportingLine: line,
-          words,
-        }),
-        validationStatus: "CANDIDATE",
-      };
-      break;
-    }
-  }
-
-  return {
-    fdrNumber: fdrNumberCandidate,
-    bankName: bankNameCandidate,
-    institutionName: institutionNameCandidate,
-    amount: amountCandidate,
-    issueDate: issueDateCandidate,
-    maturityDate: maturityDateCandidate,
-    ifsc: ifscCandidate,
-    branchName: branchNameCandidate,
-    amountInWords: amountInWordsCandidate,
-    tenureText: tenureCandidate,
-    interestRate: interestRateCandidate,
-    lienEndorsementText: lienEndorsementCandidate,
-  };
-}
 
 /**
  * Main OCR & Candidate Field Extraction Pipeline
@@ -1315,7 +637,7 @@ export async function processDocumentOcr(
 ): Promise<DocumentOcrExtractionResultDto> {
   const startTime = Date.now();
   let extractedText = "";
-  let meanConfidence = 0.0;
+  let meanConfidence: number | null = null;
   let pageCount = 1;
   let words: RawOcrOutput["words"] = [];
   let status: "COMPLETED" | "PARTIAL" | "FAILED" = "COMPLETED";
@@ -1448,80 +770,39 @@ export async function processDocumentOcr(
   }
 
   const durationMs = Date.now() - startTime;
-  const normalizedConfidence = Math.round((meanConfidence / 100) * 100) / 100;
+  const normalizedConfidence =
+    meanConfidence !== null ? Math.round((meanConfidence / 100) * 100) / 100 : null;
+
+  // Pass first page dimensions if available for normalized geometry
+  const firstPageDim =
+    pageDetails && pageDetails[0]
+      ? { width: pageDetails[0].width, height: pageDetails[0].height }
+      : undefined;
 
   // Extract structured candidates
   const candidates = extractCandidateFieldsFromText(
     extractedText,
     meanConfidence,
     1,
-    words
+    words,
+    firstPageDim
   );
 
-  // Independent cross-check & discrepancy detection
-  const discrepancies: Array<{ field: string; description: string; severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" }> = [];
-
-  // Check 1: Chronological date validity
-  if (candidates.issueDate.value && candidates.maturityDate.value) {
-    const issueTime = new Date(candidates.issueDate.value).getTime();
-    const maturityTime = new Date(candidates.maturityDate.value).getTime();
-    if (!isNaN(issueTime) && !isNaN(maturityTime) && issueTime >= maturityTime) {
-      discrepancies.push({
-        field: "dates",
-        description: `Chronological Inconsistency: Issue date (${candidates.issueDate.value}) is on or after maturity date (${candidates.maturityDate.value}).`,
-        severity: "HIGH",
-      });
-    }
+  // Synchronize real candidates into canonical hierarchy (HIGH-02)
+  const standardFields = mapCandidatesToStandardFields(candidates, 1);
+  if (documentResult) {
+    documentResult.fieldCandidates = standardFields;
   }
 
-  // Check 2: Bank name vs IFSC prefix agreement
-  if (candidates.bankName.value && candidates.ifsc.value) {
-    const ifscPrefix = candidates.ifsc.value.slice(0, 4).toUpperCase();
-    const bank = candidates.bankName.value.toLowerCase();
-    if (bank.includes("state bank") && ifscPrefix !== "SBIN") {
-      discrepancies.push({
-        field: "ifsc",
-        description: `Bank Mismatch: Bank identified as '${candidates.bankName.value}' but IFSC prefix is '${ifscPrefix}'.`,
-        severity: "HIGH",
-      });
-    } else if (bank.includes("hdfc") && ifscPrefix !== "HDFC") {
-      discrepancies.push({
-        field: "ifsc",
-        description: `Bank Mismatch: Bank identified as '${candidates.bankName.value}' but IFSC prefix is '${ifscPrefix}'.`,
-        severity: "HIGH",
-      });
-    } else if (bank.includes("icici") && ifscPrefix !== "ICIC") {
-      discrepancies.push({
-        field: "ifsc",
-        description: `Bank Mismatch: Bank identified as '${candidates.bankName.value}' but IFSC prefix is '${ifscPrefix}'.`,
-        severity: "HIGH",
-      });
-    }
-  }
+  // Independent cross-check & discrepancy detection (MEDIUM-02 / Workstream E2-G)
+  const discrepancies = performDiscrepancyChecks(candidates);
 
-  // Check 3: Figures vs Words independent discrepancy detection
-  if (candidates.amount.value && candidates.amountInWords?.value) {
-    const wordsUpper = candidates.amountInWords.value.toUpperCase();
-    const amountVal = candidates.amount.value;
-    // Check common Indian denominations
-    let wordsImpliedLakhs = -1;
-    if (wordsUpper.includes("THIRTY FIVE LAKH") || wordsUpper.includes("35 LAKH")) wordsImpliedLakhs = 35;
-    else if (wordsUpper.includes("TWENTY FIVE LAKH") || wordsUpper.includes("25 LAKH")) wordsImpliedLakhs = 25;
-    else if (wordsUpper.includes("FIFTY LAKH") || wordsUpper.includes("50 LAKH")) wordsImpliedLakhs = 50;
-    else if (wordsUpper.includes("ONE CRORE") || wordsUpper.includes("1 CRORE")) wordsImpliedLakhs = 100;
-    else if (wordsUpper.includes("TEN LAKH") || wordsUpper.includes("10 LAKH")) wordsImpliedLakhs = 10;
-
-    if (wordsImpliedLakhs > 0) {
-      const expectedAmount = wordsImpliedLakhs * 100000;
-      if (Math.abs(expectedAmount - amountVal) > 1) {
-        discrepancies.push({
-          field: "amount",
-          description: `Discrepancy: Amount in figures (₹${amountVal.toLocaleString("en-IN")}) differs from amount in words ('${candidates.amountInWords.value}').`,
-          severity: "CRITICAL",
-        });
-      }
-    }
-  }
+  const confidenceStatus =
+    normalizedConfidence !== null
+      ? "MEASURED"
+      : status === "FAILED"
+      ? "FAILED"
+      : "UNMEASURED";
 
   const result: DocumentOcrExtractionResultDto = {
     id: `ocr_${documentId}`,
@@ -1540,6 +821,7 @@ export async function processDocumentOcr(
     extractedLienEndorsement: candidates.lienEndorsementText?.value || null,
     discrepancies,
     confidenceScore: normalizedConfidence,
+    confidenceStatus,
     ocrEngine: OCR_ENGINE_NAME,
     ocrVersion: OCR_ENGINE_VERSION,
     processingDurationMs: durationMs,
@@ -1594,14 +876,35 @@ export async function persistDocumentExtraction(
       include: { corrections: true },
     });
 
+    const confidenceStatus =
+      result.confidenceStatus ||
+      (result.confidenceScore !== null && result.confidenceScore !== undefined
+        ? "MEASURED"
+        : result.status === "FAILED"
+        ? "FAILED"
+        : "UNMEASURED");
+
     const provenanceJson = result.candidates ? JSON.stringify(result.candidates) : null;
     const rawExtractionJson = JSON.stringify({
       text: result.extractedText,
       confidence: result.confidenceScore,
+      confidenceStatus,
       durationMs: result.processingDurationMs,
       pageCount: result.pageCount,
       words: result.words,
+      hierarchy: result.hierarchy || result.documentResult,
+      documentResult: result.documentResult || result.hierarchy,
+      pages: result.pages,
+      pipelineMode: result.pipelineMode,
+      nativeText: result.nativeText,
+      ocrText: result.ocrText,
+      pageDetails: result.pageDetails,
     });
+
+    const confidenceScoreVal =
+      result.confidenceScore !== null && result.confidenceScore !== undefined
+        ? result.confidenceScore
+        : null;
 
     if (existing) {
       await db.documentExtraction.update({
@@ -1614,7 +917,8 @@ export async function persistDocumentExtraction(
           extractedIssueDate: result.extractedIssueDate ? new Date(result.extractedIssueDate) : undefined,
           extractedMaturityDate: result.extractedMaturityDate ? new Date(result.extractedMaturityDate) : undefined,
           extractedInstitutionName: result.extractedInstitutionName,
-          confidenceScore: result.confidenceScore ?? 0.0,
+          confidenceScore: confidenceScoreVal,
+          confidenceStatus,
           ocrEngine: result.ocrEngine,
           ocrVersion: result.ocrVersion,
           processingDurationMs: result.processingDurationMs,
@@ -1635,7 +939,8 @@ export async function persistDocumentExtraction(
           extractedIssueDate: result.extractedIssueDate ? new Date(result.extractedIssueDate) : undefined,
           extractedMaturityDate: result.extractedMaturityDate ? new Date(result.extractedMaturityDate) : undefined,
           extractedInstitutionName: result.extractedInstitutionName,
-          confidenceScore: result.confidenceScore ?? 0.0,
+          confidenceScore: confidenceScoreVal,
+          confidenceStatus,
           ocrEngine: result.ocrEngine,
           ocrVersion: result.ocrVersion,
           processingDurationMs: result.processingDurationMs,

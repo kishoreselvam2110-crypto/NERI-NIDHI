@@ -246,7 +246,8 @@ model DocumentExtraction {
   extractedIssueDate       DateTime?
   extractedMaturityDate    DateTime?
   extractedInstitutionName String?
-  confidenceScore          Float                     @default(0.0)
+  confidenceScore          Float?
+  confidenceStatus         String?                   @default("MEASURED")
   ocrEngine                String?
   ocrVersion               String?
   processingDurationMs     Int?

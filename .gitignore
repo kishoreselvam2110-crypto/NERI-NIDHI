@@ -43,6 +43,7 @@ next-env.d.ts
 # Dependencies and build output
 node_modules/
 .next/
+.next.before-eperm-20261114-113758/
 venv/
 .venv/
 __pycache__/

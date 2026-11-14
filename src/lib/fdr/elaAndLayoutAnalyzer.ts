@@ -33,7 +33,123 @@ import type {
   DocumentElaResultDto,
   ElaFinding,
   LayoutAnomalyFindingDto,
+  ElaOutcomeStatus,
 } from "./types.ts";
+
+/**
+ * Standard IJG 50% Quality Luminance Quantization Table (ITU-T T.81)
+ */
+const STD_LUMINANCE_Q50 = [
+  16, 11, 10, 16, 24, 40, 51, 61,
+  12, 12, 14, 19, 26, 58, 60, 55,
+  14, 13, 16, 24, 40, 57, 69, 56,
+  14, 17, 22, 29, 51, 87, 80, 62,
+  18, 22, 37, 56, 68, 109, 103, 77,
+  24, 35, 55, 64, 81, 104, 113, 92,
+  49, 64, 78, 87, 103, 121, 120, 101,
+  72, 92, 95, 98, 112, 100, 103, 99
+];
+
+export interface JpegQuantizationProfile {
+  tablesCount: number;
+  estimatedQuality: number | null;
+  dqtMarkersFound: number;
+  tables: Array<{ id: number; precision: number; values: number[] }>;
+}
+
+/**
+ * Extracts Discrete Cosine Transform (DCT) Quantization tables from JPEG DQT markers (0xFFDB)
+ * to evaluate native compression profile and estimate original quality factor (ITU-T T.81 / IJG).
+ */
+export function extractJpegQuantizationProfile(buffer: Buffer): JpegQuantizationProfile {
+  const profile: JpegQuantizationProfile = {
+    tablesCount: 0,
+    estimatedQuality: null,
+    dqtMarkersFound: 0,
+    tables: [],
+  };
+
+  if (!buffer || buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) {
+    return profile;
+  }
+
+  let offset = 2;
+  const estimatedQualities: number[] = [];
+
+  while (offset < buffer.length - 4) {
+    if (buffer[offset] !== 0xff) {
+      offset++;
+      continue;
+    }
+
+    const marker = buffer[offset + 1];
+
+    // Stop at Start of Scan (SOS: 0xFFDA) or End of Image (EOI: 0xFFD9)
+    if (marker === 0xda || marker === 0xd9) break;
+
+    // DQT marker is 0xFFDB
+    if (marker === 0xdb) {
+      profile.dqtMarkersFound++;
+      const len = (buffer[offset + 2] << 8) | buffer[offset + 3];
+      let tableOffset = offset + 4;
+      const markerEnd = offset + 2 + len;
+
+      while (tableOffset < markerEnd && tableOffset < buffer.length) {
+        const info = buffer[tableOffset];
+        const precision = (info >> 4) === 0 ? 8 : 16;
+        const tableId = info & 0x0f;
+        tableOffset++;
+
+        const entrySize = precision === 8 ? 1 : 2;
+        const tableValues: number[] = [];
+
+        for (let i = 0; i < 64 && tableOffset < buffer.length; i++) {
+          const val = precision === 8 ? buffer[tableOffset] : (buffer[tableOffset] << 8) | buffer[tableOffset + 1];
+          tableValues.push(val);
+          tableOffset += entrySize;
+        }
+
+        if (tableValues.length === 64) {
+          profile.tables.push({ id: tableId, precision, values: tableValues });
+          profile.tablesCount++;
+
+          // If Luminance table (tableId === 0), estimate quality factor
+          if (tableId === 0) {
+            let totalScale = 0;
+            let count = 0;
+            for (let i = 0; i < 64; i++) {
+              if (STD_LUMINANCE_Q50[i] > 0) {
+                totalScale += (tableValues[i] * 100) / STD_LUMINANCE_Q50[i];
+                count++;
+              }
+            }
+            if (count > 0) {
+              const avgScale = totalScale / count;
+              let estQ = 50;
+              if (avgScale <= 100) {
+                estQ = Math.round((200 - avgScale) / 2);
+              } else {
+                estQ = Math.round(5000 / avgScale);
+              }
+              estimatedQualities.push(Math.max(1, Math.min(100, estQ)));
+            }
+          }
+        }
+      }
+      offset = markerEnd;
+    } else {
+      // Advance by segment length
+      const segLen = (buffer[offset + 2] << 8) | buffer[offset + 3];
+      offset += 2 + segLen;
+    }
+  }
+
+  if (estimatedQualities.length > 0) {
+    profile.estimatedQuality = estimatedQualities[0];
+  }
+
+  return profile;
+}
 import { ELA_REGULATORY_DISCLAIMER } from "./types.ts";
 
 export const ELA_ANALYZER_VERSION = "1.0.0";
@@ -270,6 +386,16 @@ export async function performErrorLevelAnalysis(
 
   // Handle standard images (JPEG, PNG)
   let decoded: DecodedImage;
+  let jpegProfile: JpegQuantizationProfile | null = null;
+  const isJpegImage =
+    mimeType.includes("jpeg") ||
+    mimeType.includes("jpg") ||
+    (buffer.length > 2 && buffer[0] === 0xff && buffer[1] === 0xd8);
+
+  if (isJpegImage) {
+    jpegProfile = extractJpegQuantizationProfile(buffer);
+  }
+
   try {
     decoded = decodeImageToRgba(buffer, mimeType);
   } catch (err: unknown) {
@@ -285,6 +411,7 @@ export async function performErrorLevelAnalysis(
       diagnosticImageUrl: null,
       formatType: "UNSUPPORTED",
       status: "FAILED",
+      outcomeStatus: "ANALYSIS_FAILED",
       findings: [
         {
           id: `elaf_${Date.now()}_1`,
@@ -305,7 +432,8 @@ export async function performErrorLevelAnalysis(
     decoded,
     quality,
     decoded.formatType,
-    fdrId
+    fdrId,
+    jpegProfile
   );
 }
 
@@ -329,7 +457,8 @@ async function executeElaOnDecodedImage(
   rawDecoded: DecodedImage,
   quality: number,
   formatType: "JPEG" | "PNG" | "PDF_RASTER",
-  fdrId: string
+  fdrId: string,
+  jpegProfile?: JpegQuantizationProfile | null
 ): Promise<DocumentElaResultDto & { diagnosticBuffer?: Buffer }> {
   // Normalize excessive image dimensions (max 1280px) to guarantee sub-second ELA computation and responsive UI
   const decoded = downscaleDecodedImage(rawDecoded, 1280);
@@ -473,10 +602,29 @@ async function executeElaOnDecodedImage(
     });
   }
 
+  if (formatType === "JPEG" && jpegProfile && jpegProfile.estimatedQuality !== null) {
+    findings.push({
+      id: `elaf_${Date.now()}_dqt`,
+      severity: "INFO",
+      title: "Native JPEG DQT Quantization Profile",
+      explanation: `Analyzed ${jpegProfile.tablesCount} Discrete Cosine Transform (DCT) Quantization tables from JPEG DQT markers. Estimated source capture quality factor is ~${jpegProfile.estimatedQuality}%. Recompression was evaluated against reference quality ${quality}.`,
+      measuredValue: `Source Q~${jpegProfile.estimatedQuality}%, ELA Q${quality}`,
+      threshold: "Reference Baseline",
+      recommendedAction: "Corroborate high discrepancy areas relative to native quantization baseline.",
+    });
+  }
+
+  const outcomeStatus: ElaOutcomeStatus =
+    highDiscrepancyRatio > HIGH_DISCREPANCY_RATIO_WARNING_THRESHOLD
+      ? "ANOMALY_SIGNAL_OBSERVED"
+      : "NO_ANOMALY_SIGNAL_OBSERVED";
+
   const result: DocumentElaResultDto & { diagnosticBuffer?: Buffer } = {
     id: `ela_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     documentId,
     recompressionQuality: quality,
+    originalEstimatedQuality: jpegProfile?.estimatedQuality ?? null,
+    quantizationTablesCount: jpegProfile?.tablesCount ?? 0,
     averageErrorLevel: Math.round(averageErrorLevel * 100) / 100,
     peakError: Math.round(peakError * 100) / 100,
     highDiscrepancyRatio: Math.round(highDiscrepancyRatio * 1000) / 1000,
@@ -486,6 +634,7 @@ async function executeElaOnDecodedImage(
       : null,
     formatType,
     status: "COMPLETED",
+    outcomeStatus,
     findings,
     analyzerVersion: ELA_ANALYZER_VERSION,
     analyzedAt,
@@ -504,7 +653,7 @@ export interface BoundingBox {
 
 export interface WordToken {
   text: string;
-  confidence: number;
+  confidence?: number | null;
   bbox?: BoundingBox;
   page?: number;
 }
@@ -516,7 +665,7 @@ interface TextLine {
   medianHeight: number;
   words: Array<{
     text: string;
-    confidence: number;
+    confidence?: number | null;
     bbox: BoundingBox;
     page: number;
   }>;

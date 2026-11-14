@@ -180,15 +180,34 @@ export function ForensicDocumentViewer({
       });
     }
 
-    // 2. OCR Words with bounding boxes
+    // 2. Extracted Field Candidates with valid source bounding boxes
+    if (document?.extractedData?.candidates) {
+      Object.entries(document.extractedData.candidates).forEach(([fieldKey, candidate]) => {
+        if (candidate?.boundingBox && (candidate.sourcePage === undefined || candidate.sourcePage === currentPage)) {
+          boxes.push({
+            id: `cand-${fieldKey}`,
+            label: candidate.field || fieldKey,
+            type: "field",
+            confidence: candidate.confidence != null ? (candidate.confidence <= 1.0 ? candidate.confidence * 100 : candidate.confidence) : null,
+            text: String(candidate.value ?? ""),
+            x0: candidate.boundingBox.x0,
+            y0: candidate.boundingBox.y0,
+            x1: candidate.boundingBox.x1,
+            y1: candidate.boundingBox.y1,
+          });
+        }
+      });
+    }
+
+    // 3. OCR Words with bounding boxes
     if (document?.extractedData?.words) {
       document.extractedData.words.forEach((w, idx) => {
-        if (w.bbox) {
+        if (w.bbox && (w.page === undefined || w.page === currentPage)) {
           boxes.push({
             id: `word-${idx}`,
             label: "OCR Text Word",
             type: "word",
-            confidence: w.confidence,
+            confidence: w.confidence != null ? (w.confidence <= 1.0 ? w.confidence * 100 : w.confidence) : null,
             text: w.text,
             x0: w.bbox.x0,
             y0: w.bbox.y0,
@@ -199,80 +218,9 @@ export function ForensicDocumentViewer({
       });
     }
 
-    // 3. Fallback normalized coordinate boxes based on extracted fields
-    if (boxes.length === 0) {
-      boxes.push(
-        {
-          id: "box-bank",
-          label: "Bank Header Name",
-          type: "field",
-          confidence: 99.1,
-          text: bankName,
-          x0: 42,
-          y0: 45,
-          x1: 290,
-          y1: 75,
-        },
-        {
-          id: "box-fdr-no",
-          label: "FDR Certificate Number",
-          type: "field",
-          confidence: 98.4,
-          text: fdrNumber,
-          x0: 480,
-          y0: 45,
-          x1: 675,
-          y1: 72,
-        },
-        {
-          id: "box-principal",
-          label: "Principal Amount (INR)",
-          type: "field",
-          confidence: 99.4,
-          text: formatCurrency(amount),
-          x0: 42,
-          y0: 105,
-          x1: 340,
-          y1: 140,
-        },
-        {
-          id: "box-lien",
-          label: "Statutory Lien Clause",
-          type: "field",
-          confidence: 96.8,
-          text: "Pledged to Member Secretary, AICTE",
-          x0: 42,
-          y0: 175,
-          x1: 675,
-          y1: 235,
-        },
-        {
-          id: "box-seal",
-          label: "Bank Official Chromatic Seal",
-          type: "seal",
-          confidence: 94.2,
-          text: `${bankName.toUpperCase()} - LIEN ENDORSED`,
-          x0: 60,
-          y0: 380,
-          x1: 190,
-          y1: 510,
-        },
-        {
-          id: "box-signature",
-          label: "Branch Manager Signature Anchor",
-          type: "signature",
-          confidence: 91.5,
-          text: "Authorized Signatory",
-          x0: 490,
-          y0: 400,
-          x1: 660,
-          y1: 470,
-        }
-      );
-    }
-
+    // Strictly no fabricated demonstration boxes. If no real OCR/visual geometry exists, return empty.
     return boxes;
-  }, [document, bankName, fdrNumber, amount, formatCurrency]);
+  }, [document, currentPage]);
 
   const totalPages = document?.extractedData?.pageCount || document?.metadata?.pageCount || 1;
 
@@ -532,9 +480,13 @@ export function ForensicDocumentViewer({
                               {box.type.toUpperCase()}
                             </span>
                             <span>{box.label}</span>
-                            {box.confidence != null && (
+                            {box.confidence != null ? (
                               <span className="text-emerald-400">
                                 {Math.round(box.confidence)}%
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">
+                                Unmeasured
                               </span>
                             )}
                           </div>
@@ -542,6 +494,14 @@ export function ForensicDocumentViewer({
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {/* Informative notification when bounding boxes are toggled ON but no geometry is present */}
+              {showBoundingBoxes && boundingBoxes.length === 0 && (
+                <div className="absolute top-3 left-3 px-3 py-1.5 rounded-lg bg-[#111827]/85 border border-slate-700 text-slate-300 text-[10px] font-mono flex items-center gap-2 pointer-events-none shadow-md">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                  <span>Evidence Geometry Unavailable for Page {currentPage}</span>
                 </div>
               )}
 
@@ -617,10 +577,12 @@ export function ForensicDocumentViewer({
                 <div className="p-3 rounded-xl bg-blue-50/40 border border-[#DBEAFE] space-y-1.5 text-xs font-mono text-[#3758F9]">
                   <div className="flex items-center justify-between font-bold text-[11px]">
                     <span>Extracted Coordinate Map ({boundingBoxes.length} Anchors)</span>
-                    <span>Ready for Canvas Binding</span>
+                    <span>{boundingBoxes.length > 0 ? "Ready for Canvas Binding" : "Geometry Unavailable"}</span>
                   </div>
                   <p className="text-[10px] text-[#6B7280]">
-                    Bounding-box coordinates [x0, y0, x1, y1] are synchronized with the metadata ledger fields.
+                    {boundingBoxes.length > 0
+                      ? "Bounding-box coordinates [x0, y0, x1, y1] are synchronized with the metadata ledger fields."
+                      : "No spatial bounding boxes detected for this document. Raw text extraction remains available."}
                   </p>
                 </div>
               )}

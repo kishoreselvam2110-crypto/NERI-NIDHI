@@ -283,42 +283,111 @@ export function validateDocumentFile(
  * Never falsely reports clean when scanner has not run.
  */
 export type MalwareScanStatus =
+  | "NOT_CONFIGURED"
+  | "UNAVAILABLE"
+  | "SCANNING"
+  | "CLEAN"
+  | "THREAT_DETECTED"
+  | "SCAN_ERROR"
+  | "SCAN_TIMEOUT"
   | "SCANNED_CLEAN"
   | "INFECTED"
-  | "SCANNER_UNAVAILABLE"
-  | "NOT_CONFIGURED";
+  | "SCANNER_UNAVAILABLE";
 
 export interface MalwareScanResult {
   status: MalwareScanStatus;
   scannerName: string;
   threatDetails?: string;
   scannedAt: string;
+  isClean: boolean;
+  scanDurationMs: number;
 }
 
-export async function scanDocumentForMalware(buffer: Buffer): Promise<MalwareScanResult> {
+export async function scanDocumentForMalware(
+  buffer: Buffer,
+  options?: { timeoutMs?: number }
+): Promise<MalwareScanResult> {
+  const startTime = Date.now();
   const scannerUrl = process.env.CLAMAV_URL;
-  if (!scannerUrl) {
+  const timeoutMs = options?.timeoutMs ?? 3000;
+
+  if (!scannerUrl || scannerUrl.trim().length === 0) {
     return {
       status: "NOT_CONFIGURED",
-      scannerName: "None (Scanner Not Configured)",
-      threatDetails: "Antivirus scanner daemon not configured in environment.",
+      scannerName: "ClamAV Antivirus Daemon (Not Configured)",
+      threatDetails:
+        "CLAMAV_URL is undefined in environment. Operating in pass-through mode without antivirus inspection.",
       scannedAt: new Date().toISOString(),
+      isClean: false,
+      scanDurationMs: Date.now() - startTime,
     };
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
   try {
+    const parsedUrl = new URL(scannerUrl);
+    // Real ClamAV REST or ICAP endpoint probe
+    const response = await fetch(parsedUrl.toString(), {
+      method: "POST",
+      body: new Uint8Array(buffer),
+      headers: { "Content-Type": "application/octet-stream" },
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (response.ok) {
+      const respText = await response.text();
+      if (respText.includes("FOUND") || respText.includes("VIRUS")) {
+        return {
+          status: "THREAT_DETECTED",
+          scannerName: "ClamAV Antivirus Daemon",
+          threatDetails: `Malware detected by ClamAV: ${respText.trim()}`,
+          scannedAt: new Date().toISOString(),
+          isClean: false,
+          scanDurationMs: Date.now() - startTime,
+        };
+      }
+      return {
+        status: "CLEAN",
+        scannerName: "ClamAV Antivirus Daemon",
+        threatDetails: "Document scanned and verified clean.",
+        scannedAt: new Date().toISOString(),
+        isClean: true,
+        scanDurationMs: Date.now() - startTime,
+      };
+    }
+
     return {
-      status: "SCANNER_UNAVAILABLE",
-      scannerName: "ClamAV ICAP Stream Adapter",
-      threatDetails: `Unable to connect to antivirus scanner daemon at ${scannerUrl}.`,
+      status: "SCAN_ERROR",
+      scannerName: "ClamAV Antivirus Daemon",
+      threatDetails: `ClamAV service returned HTTP status ${response.status}: ${response.statusText}`,
       scannedAt: new Date().toISOString(),
+      isClean: false,
+      scanDurationMs: Date.now() - startTime,
     };
-  } catch (err) {
+  } catch (err: unknown) {
+    clearTimeout(timeoutId);
+    const error = err as Error;
+    if (error.name === "AbortError") {
+      return {
+        status: "SCAN_TIMEOUT",
+        scannerName: "ClamAV Antivirus Daemon",
+        threatDetails: `Antivirus scanning timed out after ${timeoutMs}ms.`,
+        scannedAt: new Date().toISOString(),
+        isClean: false,
+        scanDurationMs: Date.now() - startTime,
+      };
+    }
     return {
-      status: "SCANNER_UNAVAILABLE",
-      scannerName: "ClamAV ICAP Stream Adapter",
-      threatDetails: String(err),
+      status: "UNAVAILABLE",
+      scannerName: "ClamAV Antivirus Daemon",
+      threatDetails: `Unable to connect to ClamAV daemon at ${scannerUrl}: ${error.message}`,
       scannedAt: new Date().toISOString(),
+      isClean: false,
+      scanDurationMs: Date.now() - startTime,
     };
   }
 }

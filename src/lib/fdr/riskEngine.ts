@@ -32,8 +32,11 @@ import type {
   LayoutAnomalyFindingDto,
   DocumentVisualRegionDto,
   DocumentOcrExtractionResultDto,
+  FdrVerificationState,
 } from "./types.ts";
 import { RISK_ENGINE_REGULATORY_DISCLAIMER } from "./types.ts";
+import type { DualStreamDocumentResult } from "./dualStreamConsistency.ts";
+import type { PdfStructuralAnalysisResult } from "./pdfIntegrityAnalyzer.ts";
 
 export interface RiskWeightConfig {
   categoryWeights: Record<RiskFindingCategory, number>;
@@ -54,6 +57,9 @@ export const DEFAULT_RISK_WEIGHTS: RiskWeightConfig = {
     METADATA_REVIEW_INDICATOR: 12,
     OCR_UNCERTAINTY: 8,
     GENERAL_DISCREPANCY: 15,
+    DUAL_STREAM_DISCREPANCY: 35,
+    PDF_STRUCTURE_ANOMALY: 20,
+    PDF_SIGNATURE_ANOMALY: 30,
   },
   severityMultipliers: {
     CRITICAL: 1.0,
@@ -76,6 +82,7 @@ export interface UnifiedFindingDraft {
   evidence?: Record<string, unknown> | null;
   ruleKey: string;
   ruleVersion?: string;
+  title?: string;
   severity: AlertSeverity;
   description: string;
   recommendedAction?: string | null;
@@ -93,7 +100,7 @@ export interface FdrInstrumentContext {
   bankName: string;
   issueDate?: string;
   maturityDate?: string;
-  verificationState: string;
+  verificationState: FdrVerificationState;
   isLienMarked?: boolean;
 }
 
@@ -107,6 +114,8 @@ export interface DocumentAnalysisAggregate {
   elaResult?: DocumentElaResultDto | null;
   layoutFindings?: LayoutAnomalyFindingDto[] | null;
   visualRegions?: DocumentVisualRegionDto[] | null;
+  dualStreamResult?: DualStreamDocumentResult | null;
+  pdfStructuralResult?: PdfStructuralAnalysisResult | null;
 }
 
 /**
@@ -543,7 +552,64 @@ export function synthesizeDocumentFindings(
     }
   }
 
-  // 7. Statutory Institutional Verification Findings
+  // 7. Dual-Stream Consistency Findings (Stage F.2)
+  if (analysis.dualStreamResult && analysis.dualStreamResult.findings) {
+    for (const dsf of analysis.dualStreamResult.findings) {
+      drafts.push({
+        fdrId,
+        fdrNumber: fdr.fdrNumber,
+        institutionName: fdr.institutionName,
+        documentId: docId,
+        riskCode: dsf.anomalyType,
+        category: "DUAL_STREAM_DISCREPANCY",
+        sourceAnalysis: "DUAL_STREAM_CONSISTENCY",
+        ruleKey: dsf.anomalyType,
+        ruleVersion: "2.0.0",
+        title: dsf.title,
+        severity: dsf.severity,
+        description: dsf.description,
+        recommendedAction: dsf.recommendedAction,
+        evidence: {
+          nativeEvidence: dsf.nativeEvidence,
+          rasterEvidence: dsf.rasterEvidence,
+          fieldName: dsf.fieldName,
+          pageNumber: dsf.pageNumber,
+        },
+        evidenceJson: JSON.stringify({
+          native: dsf.nativeEvidence,
+          raster: dsf.rasterEvidence,
+        }),
+        observationTarget: dsf.fieldName ? `TARGET_${dsf.fieldName.toUpperCase()}` : "TARGET_DUAL_STREAM",
+      });
+    }
+  }
+
+  // 8. PDF Structural & Digital Signature Findings (Stages F.3 & F.4)
+  if (analysis.pdfStructuralResult && analysis.pdfStructuralResult.findings) {
+    for (const psf of analysis.pdfStructuralResult.findings) {
+      const isSig = psf.category === "PDF_SIGNATURE_ANOMALY";
+      drafts.push({
+        fdrId,
+        fdrNumber: fdr.fdrNumber,
+        institutionName: fdr.institutionName,
+        documentId: docId,
+        riskCode: psf.ruleKey,
+        category: isSig ? "PDF_SIGNATURE_ANOMALY" : "PDF_STRUCTURE_ANOMALY",
+        sourceAnalysis: isSig ? "PDF_SIGNATURE_ANALYSIS" : "PDF_STRUCTURE_ANALYSIS",
+        ruleKey: psf.ruleKey,
+        ruleVersion: "2.0.0",
+        title: psf.title,
+        severity: psf.severity,
+        description: psf.explanation,
+        recommendedAction: psf.recommendedAction,
+        evidence: psf.evidence,
+        evidenceJson: JSON.stringify(psf.evidence),
+        observationTarget: psf.ruleKey,
+      });
+    }
+  }
+
+  // 9. Statutory Institutional Verification Findings
   if (fdr.verificationState === "DEFICIENT" || fdr.verificationState === "REJECTED") {
     drafts.push({
       fdrId,

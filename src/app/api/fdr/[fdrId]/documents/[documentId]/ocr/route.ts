@@ -11,7 +11,7 @@ import {
   OCR_ENGINE_VERSION,
 } from "@/lib/fdr/ocrEngine";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import type { DocumentOcrExtractionResultDto } from "@/lib/fdr/types";
+import type { DocumentOcrExtractionResultDto, OcrConfidenceStatus } from "@/lib/fdr/types";
 
 /**
  * GET /api/fdr/[fdrId]/documents/[documentId]/ocr
@@ -77,6 +77,29 @@ export async function GET(
           createdAt: c.createdAt.toISOString(),
         }));
 
+        let rawJson: Record<string, unknown> | null = null;
+        try {
+          rawJson = ext.rawExtractionJson ? JSON.parse(ext.rawExtractionJson) : null;
+        } catch {
+          rawJson = null;
+        }
+
+        // Determine explicit confidence status
+        const rawStatus = (ext as unknown as { confidenceStatus?: string }).confidenceStatus;
+        const confidenceStatus: OcrConfidenceStatus =
+          (rawStatus as OcrConfidenceStatus) ||
+          (ext.confidenceScore === 0.0
+            ? "LEGACY_UNKNOWN"
+            : ext.confidenceScore !== null
+            ? "MEASURED"
+            : "UNMEASURED");
+
+        // Preserve null confidence for unmeasured or failed extractions
+        const confidenceScore: number | null =
+          confidenceStatus === "UNMEASURED" || confidenceStatus === "FAILED"
+            ? null
+            : ext.confidenceScore;
+
         const resultDto: DocumentOcrExtractionResultDto = {
           id: ext.id,
           documentId: ext.documentId,
@@ -87,15 +110,24 @@ export async function GET(
           extractedIssueDate: ext.extractedIssueDate?.toISOString() || null,
           extractedMaturityDate: ext.extractedMaturityDate?.toISOString() || null,
           extractedInstitutionName: ext.extractedInstitutionName,
-          confidenceScore: ext.confidenceScore,
+          confidenceScore,
+          confidenceStatus,
           ocrEngine: ext.ocrEngine || OCR_ENGINE_NAME,
           ocrVersion: ext.ocrVersion || OCR_ENGINE_VERSION,
           processingDurationMs: ext.processingDurationMs || 0,
-          extractedText: ext.rawExtractionJson ? (JSON.parse(ext.rawExtractionJson).text || "") : "",
-          pageCount: 1,
+          extractedText: rawJson && typeof rawJson.text === "string" ? rawJson.text : "",
+          pageCount: rawJson && typeof rawJson.pageCount === "number" ? rawJson.pageCount : 1,
           status: ext.status as "COMPLETED" | "PARTIAL" | "FAILED",
           candidates,
           corrections,
+          words: rawJson && Array.isArray(rawJson.words) ? (rawJson.words as DocumentOcrExtractionResultDto["words"]) : [],
+          pipelineMode: rawJson?.pipelineMode as DocumentOcrExtractionResultDto["pipelineMode"],
+          nativeText: typeof rawJson?.nativeText === "string" ? rawJson.nativeText : undefined,
+          ocrText: typeof rawJson?.ocrText === "string" ? rawJson.ocrText : undefined,
+          pageDetails: Array.isArray(rawJson?.pageDetails) ? (rawJson.pageDetails as DocumentOcrExtractionResultDto["pageDetails"]) : undefined,
+          documentResult: (rawJson?.documentResult || rawJson?.hierarchy) as DocumentOcrExtractionResultDto["documentResult"],
+          hierarchy: (rawJson?.hierarchy || rawJson?.documentResult) as DocumentOcrExtractionResultDto["hierarchy"],
+          pages: Array.isArray(rawJson?.pages) ? (rawJson.pages as DocumentOcrExtractionResultDto["pages"]) : undefined,
           createdAt: ext.createdAt.toISOString(),
         };
 

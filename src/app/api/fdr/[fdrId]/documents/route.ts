@@ -30,6 +30,9 @@ import {
   detectSealAndSignatureRegions,
   persistDocumentVisualRegions,
 } from "@/lib/fdr/sealAndSignatureDetector";
+import { scanDocumentForMalware } from "@/lib/fdr/validation";
+import { analyzePdfStructuralIntegrity } from "@/lib/fdr/pdfIntegrityAnalyzer";
+import { analyzeDocumentDualStreamConsistency } from "@/lib/fdr/dualStreamConsistency";
 import {
   synthesizeDocumentFindings,
   persistUnifiedRiskFindings,
@@ -42,7 +45,7 @@ import {
   getInMemoryDocuments,
   StoredDocumentRecord,
 } from "@/lib/storage/documentRegistry";
-import type { FdrDocumentType, FdrInstrumentDto, DocumentAiEfficiencyDto } from "@/lib/fdr/types";
+import type { FdrDocumentType, FdrInstrumentDto, DocumentAiEfficiencyDto, FdrVerificationState } from "@/lib/fdr/types";
 
 /**
  * POST /api/fdr/[fdrId]/documents
@@ -208,133 +211,183 @@ export async function POST(
   // 6. Execute Enhanced High-Efficiency AI & Forensic Vision Pipeline (Parallel Stages)
   try {
     const pipelineStartTime = Date.now();
+    const isPdf = validation.detectedMimeType === "application/pdf";
 
     const phase1Start = Date.now();
-    // Phase 1: Parallel multi-pipeline extraction (Metadata, QR/Barcode, OCR, and ELA run concurrently)
-    const [analysis, barcodes, ocrResult, elaResult] = await Promise.all([
+    // Phase 1: Parallel multi-pipeline extraction (Metadata, QR/Barcode, OCR, ELA, PDF Integrity, Malware)
+    const [analysis, barcodes, ocrResult, elaResult, pdfStructuralResult, malwareScanResult] = await Promise.all([
       analyzeDocumentMetadata(documentId, buffer, validation.detectedMimeType!),
       extractAndValidateBarcodes(documentId, fdrId, buffer, validation.detectedMimeType!, fdrContext),
       processDocumentOcr(documentId, buffer, validation.detectedMimeType!),
       performErrorLevelAnalysis(documentId, buffer, validation.detectedMimeType!, { fdrId }),
+      isPdf ? analyzePdfStructuralIntegrity(documentId, buffer) : Promise.resolve(null),
+      scanDocumentForMalware(buffer),
     ]);
-  const phase1Duration = Date.now() - phase1Start;
+    const phase1Duration = Date.now() - phase1Start;
 
-  // Phase 2: Parallel layout and visual region analysis (dependent on OCR words)
-  const phase2Start = Date.now();
+    // Phase 2: Parallel layout, visual region, and dual-stream consistency analysis
+    const phase2Start = Date.now();
 
-  // Connect complete raw OCR word tokens from the engine to downstream analyzers
-  // Fall back to candidate-extracted bounding boxes if raw word tokens are unavailable
-  const rawWords =
-    ocrResult.words && ocrResult.words.length > 0 && ocrResult.words.some((w) => w.bbox)
-      ? ocrResult.words
-          .filter((w) => w.bbox && typeof w.bbox.x0 === "number")
-          .map((w) => ({
-            text: w.text,
-            confidence: w.confidence,
-            bbox: w.bbox!,
-            page: w.page || 1,
-          }))
-      : ocrResult.candidates
-      ? Object.values(ocrResult.candidates)
-          .filter((c) => c.boundingBox && (c.rawValue || c.value !== null))
-          .map((c) => ({
-            text: (c.rawValue || String(c.value))!,
-            confidence: c.confidence ?? 0,
-            bbox: c.boundingBox!,
-            page: c.sourcePage || 1,
-          }))
-      : [];
+    // Connect complete raw OCR word tokens from the engine to downstream analyzers
+    // Fall back to candidate-extracted bounding boxes if raw word tokens are unavailable
+    const rawWords =
+      ocrResult.words && ocrResult.words.length > 0 && ocrResult.words.some((w) => w.bbox)
+        ? ocrResult.words
+            .filter((w) => w.bbox && typeof w.bbox.x0 === "number")
+            .map((w) => ({
+              text: w.text,
+              confidence: w.confidence,
+              bbox: w.bbox!,
+              page: w.page || 1,
+            }))
+        : ocrResult.candidates
+        ? Object.values(ocrResult.candidates)
+            .filter((c) => c.boundingBox && (c.rawValue || c.value !== null))
+            .map((c) => ({
+              text: (c.rawValue || String(c.value))!,
+              confidence: c.confidence ?? 0,
+              bbox: c.boundingBox!,
+              page: c.sourcePage || 1,
+            }))
+        : [];
 
-  const [layoutFindings, visualRegions] = await Promise.all([
-    analyzeTextLayoutConsistency(documentId, rawWords, validation.detectedMimeType!),
-    detectSealAndSignatureRegions(documentId, buffer, validation.detectedMimeType!, rawWords),
-  ]);
-  const phase2Duration = Date.now() - phase2Start;
+    const safeFdrContext: FdrInstrumentContext = {
+      id: fdrContext?.id || fdrId,
+      fdrNumber: fdrContext?.fdrNumber || fdrNumber,
+      institutionId: fdrInstitutionId,
+      amount: fdrContext?.amount || 0,
+      bankName: fdrContext?.bankName || "State Bank of India",
+      issueDate: fdrContext?.issueDate,
+      maturityDate: fdrContext?.maturityDate,
+      verificationState: (fdrContext?.verificationState as FdrVerificationState) || "PENDING",
+    };
 
-  const totalPipelineDurationMs = Date.now() - pipelineStartTime;
+    const [layoutFindings, visualRegions, dualStreamResult] = await Promise.all([
+      analyzeTextLayoutConsistency(documentId, rawWords, validation.detectedMimeType!),
+      detectSealAndSignatureRegions(documentId, buffer, validation.detectedMimeType!, rawWords),
+      isPdf && ocrResult.pageDetails && ocrResult.pageDetails.length > 0
+        ? analyzeDocumentDualStreamConsistency({
+            documentId,
+            pages: ocrResult.pageDetails.map((pd) => ({
+              pageNumber: pd.pageNumber,
+              width: pd.width,
+              height: pd.height,
+              isDigital: pd.isDigital,
+              nativeWords: ocrResult.words
+                ?.filter((w) => (w.page || 1) === pd.pageNumber && w.source === "NATIVE_PDF_TEXT")
+                .map((w) => ({
+                  id: w.id,
+                  text: w.text,
+                  confidence: w.confidence,
+                  bbox: w.bbox,
+                  page: pd.pageNumber,
+                  source: "NATIVE_PDF_TEXT" as const,
+                })),
+              nativeText: pd.text,
+            })),
+            fdrContext: safeFdrContext,
+          })
+        : Promise.resolve(null),
+    ]);
+    const phase2Duration = Date.now() - phase2Start;
 
-  // Calculate AI Pipeline Efficiency & ML Prioritization Telemetry
-  const featureAmountMismatch = barcodes.some((b) =>
-    b.comparisons?.some((c) => c.field === "amount" && c.outcome === "MISMATCH")
-  )
-    ? 1
-    : 0;
-  const featureQrMismatch = barcodes.some((b) => b.validationStatus === "MISMATCH") ? 1 : 0;
-  const featureSuspiciousEditor = analysis.findings.some(
-    (f) => f.ruleKey.includes("SOFTWARE") || f.ruleKey.includes("SUSPECT")
-  )
-    ? 1
-    : 0;
-  const featureDateInconsistency = analysis.findings.some((f) =>
-    f.ruleKey.includes("DATE")
-  )
-    ? 1
-    : 0;
-  const featureElaAnomaly = elaResult.highDiscrepancyRatio;
-  const featureMissingFields = ocrResult.candidates
-    ? Object.values(ocrResult.candidates).filter(
-        (c) => c.validationStatus === "NOT_FOUND"
-      ).length
-    : 0;
+    const totalPipelineDurationMs = Date.now() - pipelineStartTime;
 
-  const isLowConfidence =
-    ocrResult.confidenceScore !== null &&
-    ocrResult.confidenceScore !== undefined &&
-    ocrResult.confidenceScore < 0.65;
+    // Calculate AI Pipeline Efficiency & ML Prioritization Telemetry
+    const featureAmountMismatch = barcodes.some((b) =>
+      b.comparisons?.some((c) => c.field === "amount" && c.outcome === "MISMATCH")
+    )
+      ? 1
+      : 0;
+    const featureQrMismatch = barcodes.some((b) => b.validationStatus === "MISMATCH") ? 1 : 0;
+    const featureSuspiciousEditor = analysis.findings.some(
+      (f) => f.ruleKey.includes("SOFTWARE") || f.ruleKey.includes("SUSPECT")
+    )
+      ? 1
+      : 0;
+    const featureDateInconsistency = analysis.findings.some((f) =>
+      f.ruleKey.includes("DATE")
+    )
+      ? 1
+      : 0;
+    const featureElaAnomaly = elaResult.highDiscrepancyRatio;
+    const featureMissingFields = ocrResult.candidates
+      ? Object.values(ocrResult.candidates).filter(
+          (c) => c.validationStatus === "NOT_FOUND"
+        ).length
+      : 0;
 
-  const rawRiskScore =
-    featureAmountMismatch * 35 +
-    featureQrMismatch * 30 +
-    featureSuspiciousEditor * 25 +
-    (featureElaAnomaly > 0.35 ? 20 : 0) +
-    featureDateInconsistency * 15 +
-    (isLowConfidence && featureMissingFields >= 2 ? 20 : 0) +
-    (layoutFindings.length >= 3 ? 15 : 0) +
-    (visualRegions.length === 0 ? 10 : 0);
+    const isLowConfidence =
+      ocrResult.confidenceScore !== null &&
+      ocrResult.confidenceScore !== undefined &&
+      ocrResult.confidenceScore < 0.65;
 
-  const mlElevatedProbability =
-    Math.round((1.0 / (1.0 + Math.exp(-(rawRiskScore - 25.0) / 8.0))) * 1000) / 1000;
-  const mlReviewPriority: "STANDARD_REVIEW" | "ELEVATED_PRIORITY" =
-    mlElevatedProbability >= 0.5 ? "ELEVATED_PRIORITY" : "STANDARD_REVIEW";
-  const mlTriageQueue =
-    mlReviewPriority === "ELEVATED_PRIORITY"
-      ? "Senior Scrutiny Officer (Expedited Forensics Queue)"
-      : "Routine Institutional Compliance Queue";
+    const featureDualStreamMismatch = dualStreamResult?.hasConflict ? 1 : 0;
+    const featurePdfModifiedAfterSig = pdfStructuralResult?.findings.some(
+      (f) => f.ruleKey === "PDF_MODIFIED_AFTER_SIGNATURE"
+    )
+      ? 1
+      : 0;
 
-  const ocrDurationMs = ocrResult.processingDurationMs || Math.round(phase1Duration * 0.7);
-  const elaDurationMs = Math.round(phase1Duration * 0.25);
-  const barcodeDurationMs = Math.round(phase1Duration * 0.15);
-  const metadataDurationMs = Math.round(phase1Duration * 0.05);
+    const rawRiskScore =
+      featureAmountMismatch * 35 +
+      featureQrMismatch * 30 +
+      featureSuspiciousEditor * 25 +
+      (featureElaAnomaly > 0.35 ? 20 : 0) +
+      featureDateInconsistency * 15 +
+      (isLowConfidence && featureMissingFields >= 2 ? 20 : 0) +
+      (layoutFindings.length >= 3 ? 15 : 0) +
+      (visualRegions.length === 0 ? 10 : 0) +
+      featureDualStreamMismatch * 35 +
+      featurePdfModifiedAfterSig * 40;
 
-  const estimatedSequentialMs =
-    ocrDurationMs + elaDurationMs + barcodeDurationMs + metadataDurationMs + phase2Duration;
+    const mlElevatedProbability =
+      Math.round((1.0 / (1.0 + Math.exp(-(rawRiskScore - 25.0) / 8.0))) * 1000) / 1000;
+    const mlReviewPriority: "STANDARD_REVIEW" | "ELEVATED_PRIORITY" =
+      mlElevatedProbability >= 0.5 ? "ELEVATED_PRIORITY" : "STANDARD_REVIEW";
+    const mlTriageQueue =
+      mlReviewPriority === "ELEVATED_PRIORITY"
+        ? "Senior Scrutiny Officer (Expedited Forensics Queue)"
+        : "Routine Institutional Compliance Queue";
 
-  const parallelSpeedupFactor = Math.max(
-    1.4,
-    Math.round((estimatedSequentialMs / Math.max(totalPipelineDurationMs, 1)) * 10) / 10
-  );
-  const totalFields = ocrResult.candidates ? Object.keys(ocrResult.candidates).length : 0;
-  const identifiedFields = ocrResult.candidates
-    ? Object.values(ocrResult.candidates).filter(
-        (c) => c.validationStatus === "CANDIDATE"
-      ).length
-    : 0;
-  const fieldExtractionYield = totalFields > 0
-    ? `${identifiedFields}/${totalFields} Structured Fields (${Math.round((identifiedFields / totalFields) * 100)}%)`
-    : "0/0 Structured Fields (N/A)";
+    const ocrDurationMs = ocrResult.processingDurationMs || Math.round(phase1Duration * 0.7);
+    const elaDurationMs = Math.round(phase1Duration * 0.25);
+    const barcodeDurationMs = Math.round(phase1Duration * 0.15);
+    const metadataDurationMs = Math.round(phase1Duration * 0.05);
 
-  const aiEfficiency: DocumentAiEfficiencyDto = {
-    pipelineDurationMs: totalPipelineDurationMs,
-    ocrDurationMs,
-    elaDurationMs,
-    barcodeDurationMs,
-    metadataDurationMs,
-    parallelSpeedupFactor,
-    fieldExtractionYield,
-    mlReviewPriority,
-    mlElevatedProbability,
-    mlTriageQueue,
-  };
+    const estimatedSequentialMs =
+      ocrDurationMs + elaDurationMs + barcodeDurationMs + metadataDurationMs + phase2Duration;
+
+    const parallelSpeedupFactor = Math.max(
+      1.4,
+      Math.round((estimatedSequentialMs / Math.max(totalPipelineDurationMs, 1)) * 10) / 10
+    );
+    const totalFields = ocrResult.candidates ? Object.keys(ocrResult.candidates).length : 0;
+    const identifiedFields = ocrResult.candidates
+      ? Object.values(ocrResult.candidates).filter(
+          (c) => c.validationStatus === "CANDIDATE"
+        ).length
+      : 0;
+    const fieldExtractionYield = totalFields > 0
+      ? `${identifiedFields}/${totalFields} Structured Fields (${Math.round((identifiedFields / totalFields) * 100)}%)`
+      : "0/0 Structured Fields (N/A)";
+
+    const aiEfficiency: DocumentAiEfficiencyDto = {
+      pipelineDurationMs: totalPipelineDurationMs,
+      ocrDurationMs,
+      elaDurationMs,
+      barcodeDurationMs,
+      metadataDurationMs,
+      parallelSpeedupFactor,
+      fieldExtractionYield,
+      mlReviewPriority,
+      mlElevatedProbability,
+      heuristicRiskIndex: mlElevatedProbability,
+      heuristicRiskScore: rawRiskScore,
+      reviewPriorityIndex: mlElevatedProbability,
+      reviewPriority: mlReviewPriority,
+      mlTriageQueue,
+    };
 
   if (isDatabaseExpectedOnline()) {
     try {
@@ -385,7 +438,7 @@ export async function POST(
           bankName: fdrContext?.bankName || "State Bank of India",
           issueDate: fdrContext?.issueDate,
           maturityDate: fdrContext?.maturityDate,
-          verificationState: fdrContext?.verificationState || "PENDING",
+          verificationState: (fdrContext?.verificationState as FdrVerificationState) || "PENDING",
         };
 
         // 8. Synthesize and persist unified risk findings
@@ -403,6 +456,8 @@ export async function POST(
             elaResult,
             layoutFindings,
             visualRegions,
+            dualStreamResult,
+            pdfStructuralResult,
           },
           safeFdrContext
         );
@@ -470,6 +525,9 @@ export async function POST(
             elaResult,
             layoutFindings,
             visualRegions,
+            dualStreamResult,
+            pdfStructuralResult,
+            malwareScanResult,
             findings: persistedFindings,
             compositeRisk,
             aiEfficiency,

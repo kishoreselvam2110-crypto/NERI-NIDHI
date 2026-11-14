@@ -273,9 +273,9 @@ describe("1. End-to-End Forensic Processing Lifecycle", () => {
     });
 
     assert.strictEqual(verifyRes.verificationMode, "SANDBOX_SIMULATED");
-    assert.strictEqual(verifyRes.outcome, "SANDBOX_MATCH");
+    assert.strictEqual(verifyRes.outcome, "UNAVAILABLE");
     assert.notStrictEqual(verifyRes.outcome, "EXTERNAL_VERIFIED");
-    assert.strictEqual(verifyRes.disclaimer, BANK_VERIFICATION_SANDBOX_DISCLAIMER);
+    assert.ok(verifyRes.disclaimer.includes("QUARANTINED"), "Disclaimer must disclose quarantine of sandbox fixtures");
 
     // Scrutiny officer resolves a finding with mandatory decision and justification
     const syntheticFinding: RiskFindingDto = {
