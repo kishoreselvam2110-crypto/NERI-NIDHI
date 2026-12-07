@@ -61,6 +61,59 @@ export function constructAlertDeduplicationKey(
 }
 
 /**
+ * Reconciles an alert's title, description, and status against current authoritative instrument state.
+ * Eliminates stale persisted strings (e.g. "Maturity in 14 days" when instrument has since matured or moved).
+ */
+export function reconcileAlertWithInstrument(
+  alert: AlertDto,
+  inst?: FdrInstrumentDto
+): AlertDto {
+  if (!inst) return alert;
+
+  // Reconcile maturity alerts with the instrument's authoritative calculated countdown
+  if (
+    alert.alertType === "MATURITY_CRITICAL_30D" ||
+    alert.alertType === "EXPIRED_NO_RENEWAL" ||
+    alert.alertType === "MATURITY_WARNING_60D"
+  ) {
+    if (inst.daysToMaturity <= 0) {
+      const overdueDays = Math.abs(inst.daysToMaturity);
+      return {
+        ...alert,
+        alertType: "EXPIRED_NO_RENEWAL",
+        severity: "CRITICAL",
+        title:
+          overdueDays === 0
+            ? `Statutory Deposit Matured Today: ${inst.fdrNumber}`
+            : `Statutory Deposit Expired: ${inst.fdrNumber}`,
+        description:
+          overdueDays === 0
+            ? `Fixed Deposit Receipt matured today. Immediate renewal or legal encashment action required for ₹${inst.amount.toLocaleString("en-IN")}.`
+            : `Deposit matured ${overdueDays} days ago. No active renewal certificate on record for ₹${inst.amount.toLocaleString("en-IN")}.`,
+      };
+    } else if (inst.daysToMaturity <= 30) {
+      return {
+        ...alert,
+        alertType: "MATURITY_CRITICAL_30D",
+        severity: "CRITICAL",
+        title: `Maturity Deadline Approaching (${inst.daysToMaturity}d): ${inst.fdrNumber}`,
+        description: `Fixed deposit matures in ${inst.daysToMaturity} days. Renewal advice or encashment clearance required immediately.`,
+      };
+    } else if (inst.daysToMaturity <= 60) {
+      return {
+        ...alert,
+        alertType: "MATURITY_WARNING_60D",
+        severity: "WARNING",
+        title: `Upcoming Maturity Horizon (${inst.daysToMaturity}d): ${inst.fdrNumber}`,
+        description: `Fixed deposit enters 60-day maturity horizon in ${inst.daysToMaturity} days. Prepare renewal petition.`,
+      };
+    }
+  }
+
+  return alert;
+}
+
+/**
  * Evaluates instruments and findings to produce potential alert candidates
  */
 export function evaluateAlertCandidates(
@@ -178,6 +231,12 @@ export async function syncPersistentAlerts(
     ? instruments.filter((i) => i.institutionId === institutionId)
     : instruments;
 
+  const instLookup = new Map<string, FdrInstrumentDto>();
+  for (const inst of scopedInstruments) {
+    instLookup.set(inst.id, inst);
+    if (inst.fdrNumber) instLookup.set(inst.fdrNumber, inst);
+  }
+
   const candidates = evaluateAlertCandidates(scopedInstruments, unresolvedFindings);
   let createdCount = 0;
   let existingCount = 0;
@@ -210,19 +269,23 @@ export async function syncPersistentAlerts(
 
     // If no new candidates need creation, return existing DB alerts immediately (zero extra DB calls)
     if (newCandidates.length === 0) {
-      const activeAlerts: AlertDto[] = existingDbAlerts.map((a) => ({
-        id: a.id,
-        fdrId: a.fdrId,
-        fdrNumber: a.fdr?.fdrNumber,
-        institutionId: a.institutionId,
-        institutionName: a.institution?.name || "Institution",
-        alertType: a.alertType,
-        severity: a.severity,
-        title: a.title,
-        description: a.description,
-        isResolved: a.isResolved,
-        createdAt: a.createdAt.toISOString(),
-      }));
+      const activeAlerts: AlertDto[] = existingDbAlerts.map((a) => {
+        const base: AlertDto = {
+          id: a.id,
+          fdrId: a.fdrId,
+          fdrNumber: a.fdr?.fdrNumber,
+          institutionId: a.institutionId,
+          institutionName: a.institution?.name || "Institution",
+          alertType: a.alertType,
+          severity: a.severity,
+          title: a.title,
+          description: a.description,
+          isResolved: a.isResolved,
+          createdAt: a.createdAt.toISOString(),
+        };
+        const inst = instLookup.get(a.fdrId || "") || instLookup.get(a.fdr?.fdrNumber || "");
+        return reconcileAlertWithInstrument(base, inst);
+      });
 
       return {
         createdCount: 0,
@@ -277,19 +340,23 @@ export async function syncPersistentAlerts(
       orderBy: { createdAt: "desc" },
     });
 
-    const activeAlerts: AlertDto[] = refreshedDbAlerts.map((a) => ({
-      id: a.id,
-      fdrId: a.fdrId,
-      fdrNumber: a.fdr?.fdrNumber,
-      institutionId: a.institutionId,
-      institutionName: a.institution.name,
-      alertType: a.alertType,
-      severity: a.severity,
-      title: a.title,
-      description: a.description,
-      isResolved: a.isResolved,
-      createdAt: a.createdAt.toISOString(),
-    }));
+    const activeAlerts: AlertDto[] = refreshedDbAlerts.map((a) => {
+      const base: AlertDto = {
+        id: a.id,
+        fdrId: a.fdrId,
+        fdrNumber: a.fdr?.fdrNumber,
+        institutionId: a.institutionId,
+        institutionName: a.institution.name,
+        alertType: a.alertType,
+        severity: a.severity,
+        title: a.title,
+        description: a.description,
+        isResolved: a.isResolved,
+        createdAt: a.createdAt.toISOString(),
+      };
+      const inst = instLookup.get(a.fdrId || "") || instLookup.get(a.fdr?.fdrNumber || "");
+      return reconcileAlertWithInstrument(base, inst);
+    });
 
     return {
       createdCount,
@@ -329,9 +396,14 @@ export async function syncPersistentAlerts(
       }
     }
 
-    const activeAlerts = Array.from(inMemoryAlertsVault.values())
+    const rawActiveAlerts = Array.from(inMemoryAlertsVault.values())
       .filter((a) => !a.isResolved && (!institutionId || a.institutionId === institutionId))
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    const activeAlerts = rawActiveAlerts.map((a) => {
+      const inst = instLookup.get(a.fdrId || "") || instLookup.get(a.fdrNumber || "");
+      return reconcileAlertWithInstrument(a, inst);
+    });
 
     return {
       createdCount,

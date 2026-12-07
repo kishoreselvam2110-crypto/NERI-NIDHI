@@ -3,61 +3,140 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* TailGrids Enterprise Design Tokens */
-  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  /* Typography Variables linked to Next.js Font Optimization */
+  --font-sans: var(--font-sans), "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
-  /* Primary Brand: TailGrids Blue */
-  --color-primary: #3758F9;
-  --color-primary-hover: #2B44C9;
-  --color-primary-active: #1E3BB8;
-  --color-primary-soft: rgba(55, 88, 249, 0.12);
-  --color-primary-border: rgba(55, 88, 249, 0.28);
+  /* Primary Brand: Deep Institutional Cobalt */
+  --color-cobalt-50: #EFF6FF;
+  --color-cobalt-100: #DBEAFE;
+  --color-cobalt-200: #BFDBFE;
+  --color-cobalt-300: #93C5FD;
+  --color-cobalt-400: #60A5FA;
+  --color-cobalt-500: #3B82F6;
+  --color-cobalt-600: #2563EB;
+  --color-cobalt-700: #1D4ED8;
+  --color-cobalt-800: #1E40AF;
+  --color-cobalt-900: #1E3A8A;
+  --color-cobalt-950: #172554;
 
-  /* Semantic State Colors */
-  --color-success: #13C296;
-  --color-success-hover: #0EA881;
-  --color-success-soft: rgba(19, 194, 150, 0.12);
-  --color-success-border: rgba(19, 194, 150, 0.28);
+  /* Authority Dark Navy: Institutional Surfaces */
+  --color-navy-700: #334155;
+  --color-navy-800: #1E293B;
+  --color-navy-900: #0F172A;
+  --color-navy-950: #0A0F1D;
 
-  --color-warning: #F59E0B;
-  --color-warning-hover: #D97706;
-  --color-warning-soft: rgba(245, 158, 11, 0.12);
-  --color-warning-border: rgba(245, 158, 11, 0.28);
+  /* Semantic State Colors - Emerald (Verified & Active) */
+  --color-emerald-50: #ECFDF5;
+  --color-emerald-100: #D1FAE5;
+  --color-emerald-200: #A7F3D0;
+  --color-emerald-300: #6EE7B7;
+  --color-emerald-400: #34D399;
+  --color-emerald-500: #10B981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-emerald-800: #065F46;
+  --color-emerald-900: #064E3B;
 
-  --color-danger: #EF4444;
-  --color-danger-hover: #DC2626;
-  --color-danger-soft: rgba(239, 68, 68, 0.12);
-  --color-danger-border: rgba(239, 68, 68, 0.28);
+  /* Semantic State Colors - Amber (Maturing & Attention) */
+  --color-amber-50: #FFFBEB;
+  --color-amber-100: #FEF3C7;
+  --color-amber-200: #FDE68A;
+  --color-amber-300: #FCD34D;
+  --color-amber-400: #FBBF24;
+  --color-amber-500: #F59E0B;
+  --color-amber-600: #D97706;
+  --color-amber-700: #B45309;
+  --color-amber-800: #92400E;
+  --color-amber-900: #78350F;
 
-  --color-info: #3B82F6;
-  --color-info-hover: #2563EB;
-  --color-info-soft: rgba(59, 130, 246, 0.12);
-  --color-info-border: rgba(59, 130, 246, 0.28);
+  /* Semantic State Colors - Rose (Discrepant, Critical & Forfeited) */
+  --color-rose-50: #FEF2F2;
+  --color-rose-100: #FEE2E2;
+  --color-rose-200: #FECACA;
+  --color-rose-300: #FCA5A5;
+  --color-rose-400: #F87171;
+  --color-rose-500: #EF4444;
+  --color-rose-600: #DC2626;
+  --color-rose-700: #B91C1C;
+  --color-rose-800: #991B1B;
+  --color-rose-900: #7F1D1D;
 
-  /* Enterprise Institutional Surfaces & Canvas (Light Institutional Default) */
-  --color-canvas-bg: #F4F7FA;
+  /* Auxiliary Tones: Indigo, Teal, Cyan, Violet */
+  --color-indigo-50: #EEF2FF;
+  --color-indigo-100: #E0E7FF;
+  --color-indigo-500: #6366F1;
+  --color-indigo-600: #4F46E5;
+  --color-indigo-700: #4338CA;
+
+  --color-teal-50: #F0FDFA;
+  --color-teal-100: #CCFBF1;
+  --color-teal-500: #14B8A6;
+  --color-teal-600: #0D9488;
+  --color-teal-700: #0F766E;
+
+  --color-cyan-50: #ECFEFF;
+  --color-cyan-100: #CFFAFE;
+  --color-cyan-500: #06B6D4;
+  --color-cyan-600: #0891B2;
+  --color-cyan-700: #0E7490;
+
+  --color-violet-50: #F5F3FF;
+  --color-violet-100: #EDE9FE;
+  --color-violet-500: #8B5CF6;
+  --color-violet-600: #7C3AED;
+  --color-violet-700: #6D28D9;
+
+  /* Backward-Compatibility Brand Tokens */
+  --color-primary: #1E40AF;
+  --color-primary-hover: #1D4ED8;
+  --color-primary-active: #172554;
+  --color-primary-soft: rgba(30, 64, 175, 0.12);
+  --color-primary-border: rgba(30, 64, 175, 0.28);
+
+  --color-success: #059669;
+  --color-success-hover: #047857;
+  --color-success-soft: rgba(5, 150, 105, 0.12);
+  --color-success-border: rgba(5, 150, 105, 0.28);
+
+  --color-warning: #D97706;
+  --color-warning-hover: #B45309;
+  --color-warning-soft: rgba(217, 119, 6, 0.12);
+  --color-warning-border: rgba(217, 119, 6, 0.28);
+
+  --color-danger: #DC2626;
+  --color-danger-hover: #B91C1C;
+  --color-danger-soft: rgba(220, 38, 38, 0.12);
+  --color-danger-border: rgba(220, 38, 38, 0.28);
+
+  --color-info: #2563EB;
+  --color-info-hover: #1D4ED8;
+  --color-info-soft: rgba(37, 99, 235, 0.12);
+  --color-info-border: rgba(37, 99, 235, 0.28);
+
+  /* Surfaces & Canvas */
+  --color-canvas-bg: #F8FAFC;
   --color-sidebar-bg: #FFFFFF;
   --color-surface-1: #FFFFFF;
   --color-surface-2: #F8FAFC;
   --color-surface-3: #F1F5F9;
-  --color-surface-hover: #F8FAFC;
+  --color-surface-hover: #F1F5F9;
 
-  /* Restrained Dividers and Framing */
-  --color-border-subtle: #E5E7EB;
-  --color-border-medium: #D1D5DB;
-  --color-border-strong: #9CA3AF;
+  /* Dividers & Borders */
+  --color-border-subtle: #E2E8F0;
+  --color-border-medium: #CBD5E1;
+  --color-border-strong: #94A3B8;
 
-  /* Typography Colors */
-  --color-text-primary: #111827;
-  --color-text-secondary: #64748B;
-  --color-text-muted: #94A3B8;
+  /* Typography */
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #475569;
+  --color-text-muted: #64748B;
 
-  /* Legacy Compat Tokens for Existing Class References */
-  --color-navy-base: #111827;
-  --color-accent-cyan: #3758F9;
-  --color-accent-cyan-hover: #2B44C9;
-  --color-accent-cyan-glow: rgba(55, 88, 249, 0.15);
+  /* Legacy references */
+  --color-navy-base: #0F172A;
+  --color-accent-cyan: #2563EB;
+  --color-accent-cyan-hover: #1D4ED8;
+  --color-accent-cyan-glow: rgba(37, 99, 235, 0.15);
   --color-accent-emerald: #10B981;
   --color-accent-emerald-dim: rgba(16, 185, 129, 0.15);
   --color-accent-amber: #F59E0B;
@@ -67,22 +146,23 @@
 }
 
 :root {
-  --background: #F4F7FA;
-  --foreground: #111827;
+  --background: #F8FAFC;
+  --foreground: #0F172A;
   --surface-1: #FFFFFF;
   --surface-2: #F8FAFC;
   --surface-3: #F1F5F9;
   --card-bg: #FFFFFF;
-  --card-border: #E5E7EB;
-  --primary-accent: #3758F9;
-  --primary-hover: #2B44C9;
-  --secondary-accent: #10B981;
-  --amber-warning: #F59E0B;
-  --rose-alert: #EF4444;
+  --card-border: #E2E8F0;
+  --primary-accent: #1E40AF;
+  --primary-hover: #1D4ED8;
+  --secondary-accent: #059669;
+  --amber-warning: #D97706;
+  --rose-alert: #DC2626;
+  --focus-ring: #2563EB;
 }
 
 .dark {
-  --background: #090D16;
+  --background: #0A0F1D;
   --foreground: #F8FAFC;
   --surface-1: #0F172A;
   --surface-2: #1E293B;
@@ -94,9 +174,10 @@
   --secondary-accent: #34D399;
   --amber-warning: #FBBF24;
   --rose-alert: #F87171;
+  --focus-ring: #3B82F6;
 
-  --color-canvas-bg: #090D16;
-  --color-sidebar-bg: #0B0F19;
+  --color-canvas-bg: #0A0F1D;
+  --color-sidebar-bg: #0F172A;
   --color-surface-1: #0F172A;
   --color-surface-2: #1E293B;
   --color-surface-3: #334155;
@@ -119,7 +200,7 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: -0.011em;
@@ -133,15 +214,15 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #F4F7FA;
+  background: #F1F5F9;
 }
 
 .dark ::-webkit-scrollbar-track {
-  background: #090D16;
+  background: #0A0F1D;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D1D5DB;
+  background: #CBD5E1;
   border-radius: 4px;
 }
 
@@ -151,19 +232,19 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9CA3AF;
+  background: #94A3B8;
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
   background: #334155;
 }
 
-/* TailGrids Enterprise File Manager Cards & Subtle Borders */
+/* Institutional Enterprise Cards & Subtle Borders */
 .forensic-card {
   background-color: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #E2E8F0;
   border-radius: 0.75rem;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
 }
 
 .dark .forensic-card {
@@ -174,9 +255,9 @@ body {
 
 .forensic-card-elevated {
   background-color: #FFFFFF;
-  border: 1px solid #D1D5DB;
+  border: 1px solid #CBD5E1;
   border-radius: 0.75rem;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.07);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.06), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
 }
 
 .dark .forensic-card-elevated {
@@ -186,7 +267,7 @@ body {
 }
 
 .forensic-header {
-  border-bottom: 1px solid #E5E7EB;
+  border-bottom: 1px solid #E2E8F0;
   background-color: #FFFFFF;
 }
 
@@ -215,45 +296,46 @@ body {
     linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
 }
 
-/* Glowing Neon Utility Shadows */
+/* Subtle Institutional Shadows */
 .glow-blue {
-  box-shadow: 0 0 20px -3px rgba(55, 88, 249, 0.35);
+  box-shadow: 0 0 15px -3px rgba(30, 64, 175, 0.25);
 }
 
 .dark .glow-blue {
-  box-shadow: 0 0 25px -2px rgba(55, 88, 249, 0.5);
+  box-shadow: 0 0 20px -2px rgba(96, 165, 250, 0.35);
 }
 
 .glow-emerald {
-  box-shadow: 0 0 20px -3px rgba(16, 185, 129, 0.35);
+  box-shadow: 0 0 15px -3px rgba(5, 150, 105, 0.25);
 }
 
 .dark .glow-emerald {
-  box-shadow: 0 0 25px -2px rgba(16, 185, 129, 0.5);
+  box-shadow: 0 0 20px -2px rgba(52, 211, 153, 0.35);
 }
 
 .glow-amber {
-  box-shadow: 0 0 20px -3px rgba(245, 158, 11, 0.35);
+  box-shadow: 0 0 15px -3px rgba(217, 119, 6, 0.25);
 }
 
 .dark .glow-amber {
-  box-shadow: 0 0 25px -2px rgba(245, 158, 11, 0.5);
+  box-shadow: 0 0 20px -2px rgba(251, 191, 36, 0.35);
 }
 
 .glow-rose {
-  box-shadow: 0 0 20px -3px rgba(239, 68, 68, 0.35);
+  box-shadow: 0 0 15px -3px rgba(220, 38, 38, 0.25);
 }
 
 .dark .glow-rose {
-  box-shadow: 0 0 25px -2px rgba(239, 68, 68, 0.5);
+  box-shadow: 0 0 20px -2px rgba(248, 113, 113, 0.35);
 }
 
-.glow-purple {
-  box-shadow: 0 0 20px -3px rgba(168, 85, 247, 0.35);
+/* Standardized Accessible Focus Ring Utility */
+.focus-ring {
+  outline: none;
 }
-
-.dark .glow-purple {
-  box-shadow: 0 0 25px -2px rgba(168, 85, 247, 0.5);
+.focus-ring:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 /* Accessible animations & reduced motion */

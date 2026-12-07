@@ -6,6 +6,8 @@ import { AppShell } from "@/components/shell/AppShell";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Dialog } from "@/components/ui/Dialog";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import type {
   CommandCenterMetricsDto,
@@ -28,7 +30,6 @@ import {
 } from "@/lib/fdr/riskEngine";
 import { useFdrSync } from "@/lib/fdr/useFdrSync";
 import { SyncStatusIndicator } from "@/components/fdr/SyncStatusIndicator";
-import { NotificationCenter } from "@/components/fdr/NotificationCenter";
 import { FdrForensicWorkbench } from "./FdrForensicWorkbench";
 import { MaturityRadarView } from "@/components/fdr/MaturityRadarView";
 import { InstrumentLifecycleExplorer } from "@/components/fdr/InstrumentLifecycleExplorer";
@@ -720,10 +721,67 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
     },
   ];
 
+  const getTabTitleAndSubtitle = (tab: string) => {
+    switch (tab) {
+      case "overview":
+        return {
+          title: "Regulatory Command Center",
+          subtitle: "Institutional fixed deposit surveillance, capital tracking, and statutory compliance telemetry",
+        };
+      case "workbench":
+        return {
+          title: "Forensic Document Workbench",
+          subtitle: "Multi-layer forensic document analysis, OCR extraction verification, and discrepancy scrutiny",
+        };
+      case "maturity":
+        return {
+          title: "Maturity Radar",
+          subtitle: "Surveillance of deposit tenures, approaching maturities, renewal petitions, and post-lock-in actions",
+        };
+      case "register":
+        return {
+          title: "Master Security Deposit Register",
+          subtitle: "Central statutory ledger of institutional fixed deposit certificates, lien markers, and tenures",
+        };
+      case "renewals":
+        return {
+          title: "Renewal & Extension Petition Desk",
+          subtitle: "Adjudication of institution renewal petitions, bank confirmation letters, and supersession lineage",
+        };
+      case "releases":
+        return {
+          title: "Lien Discharge & Release Authorization Desk",
+          subtitle: "Post-lock-in security deposit release petitions, tripartite verification, and committee clearances",
+        };
+      case "alerts":
+        return {
+          title: "Regulatory Alerts & Escalations Desk",
+          subtitle: "Priority compliance exceptions, unverified deposits, maturity breaches, and forensic findings",
+        };
+      case "intelligence":
+        return {
+          title: "Institutional Intelligence & Risk Analytics",
+          subtitle: "Predictive risk profiling, bank concentration telemetry, and cross-institutional forensics",
+        };
+      case "settings":
+        return {
+          title: "Surveillance Configuration & Governance",
+          subtitle: "Regulatory policy thresholds, scanning rules, and audit trail retention parameters",
+        };
+      default:
+        return {
+          title: "Regulatory Operations Console",
+          subtitle: "FDR Guardian AI • Master ledger tracking institutional security deposits and bank lien verifications",
+        };
+    }
+  };
+
+  const { title: currentRouteTitle, subtitle: currentRouteSubtitle } = getTabTitleAndSubtitle(currentTab);
+
   return (
     <AppShell
-      pageTitle="Regulatory Operations Control Room"
-      pageSubtitle="FDR Guardian AI • Master ledger tracking institutional security deposits, bank lien verifications, and statutory maturities"
+      pageTitle={currentRouteTitle}
+      pageSubtitle={currentRouteSubtitle}
       searchQuery={searchQuery}
       onSearchChange={(q) => {
         setSearchQuery(q);
@@ -737,6 +795,15 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
       }}
       alerts={persistentAlerts}
       unreadAlertsCount={persistentAlerts.filter((a) => !a.isResolved).length}
+      syncState={syncState}
+      syncError={syncError}
+      isSyncing={isSyncing}
+      dataSource={data.source}
+      lastSuccessfulSyncTime={lastSuccessfulSyncTime}
+      lastSyncTime={lastSyncTime}
+      intervalSeconds={intervalSeconds}
+      isPaused={isPaused}
+      onRefresh={refreshNow}
       onSelectAlertInstrument={(fdrNum) => {
         setSearchQuery(fdrNum);
         const params = new URLSearchParams(searchParams.toString());
@@ -751,26 +818,16 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
       }}
       contextualActions={
         <>
-          <SyncStatusIndicator
-            syncState={syncState}
-            lastSyncTime={lastSyncTime}
-            lastSuccessfulSyncTime={lastSuccessfulSyncTime}
-            intervalSeconds={intervalSeconds}
-            isPaused={isPaused}
-            isSyncing={isSyncing}
-            onRefresh={refreshNow}
-            error={syncError}
-          />
-
-          <NotificationCenter
-            alerts={persistentAlerts}
-            onResolveAlert={resolveAlertItem}
-            onResolveAll={resolveAllAlertsList}
-            onSelectInstrument={(fdrNum) => {
-              setSearchQuery(fdrNum);
-              router.push("/fdr?tab=overview");
-            }}
-          />
+          <button
+            type="button"
+            onClick={refreshNow}
+            disabled={isSyncing}
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            title="Refresh Ledger & Metrics"
+          >
+            <span className={isSyncing ? "animate-spin" : ""}>↻</span>
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
 
           <button
             type="button"
@@ -792,72 +849,6 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         {/* Screen Reader Live Announcement */}
         <div className="sr-only" aria-live="polite" aria-atomic="true">
           {liveAnnouncement}
-        </div>
-
-        {/* Offline / Connection Failure Recovery Banner */}
-        {syncState === "OFFLINE" && (
-          <div className="p-3.5 rounded-xl border border-rose-300 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-800 dark:text-rose-300 animate-in fade-in duration-200">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-sm">⚠ Banking Gateway Unreachable:</span>
-              <span>
-                {syncError || "Could not connect to live operations node."} Showing last verified data snapshot from{" "}
-                <strong>
-                  {lastSuccessfulSyncTime
-                    ? lastSuccessfulSyncTime.toLocaleTimeString("en-IN")
-                    : "initial state"}
-                </strong>
-                .
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={refreshNow}
-              disabled={isSyncing}
-              className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shrink-0 cursor-pointer text-xs transition-colors flex items-center gap-1 self-start sm:self-auto"
-            >
-              <span className={isSyncing ? "animate-spin" : ""}>↻</span>
-              <span>Retry Connection</span>
-            </button>
-          </div>
-        )}
-
-        {/* Data Source & Regulatory Telemetry Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-white text-xs text-[#6B7280] font-mono shadow-xs">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <span
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold ${
-                data.source === "database"
-                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                  : "bg-amber-50 text-amber-700 border border-amber-200"
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  data.source === "database" ? "bg-[#10B981]" : "bg-[#F59E0B]"
-                }`}
-              />
-              {data.source === "database"
-                ? "● LIVE POSTGRESQL REPOSITORY"
-                : "▲ DATABASE DISCONNECTED / ZERO VERIFIED RECORDS"}
-            </span>
-            <span className="text-[#D1D5DB]">•</span>
-            <span className="font-semibold text-[#111827]">
-              Scope: {data.scope.institutionName}
-            </span>
-            <span className="text-[#D1D5DB]">•</span>
-            <span className="font-mono text-[11px] text-[#3758F9] font-medium">
-              Controlled Polling: {intervalSeconds}s Interval{" "}
-              {isPaused ? "(Paused — Tab Hidden)" : "(Active)"}
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-[11px] font-mono text-[#6B7280]">
-            <span>
-              Server Event Time:{" "}
-              {lastSyncTime
-                ? lastSyncTime.toLocaleTimeString("en-IN")
-                : new Date(data.timestamp).toLocaleTimeString("en-IN")}
-            </span>
-          </div>
         </div>
 
         {/* Operational Metrics Ribbon for Register & Workflow queues */}
@@ -946,8 +937,8 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           </div>
         )}
 
-        {/* Critical Alerts Banner (If any) */}
-        {data.criticalAlerts.length > 0 && (
+        {/* Critical Alerts Banner (Display on Alerts desk or Command Center overview only) */}
+        {(currentTab === "alerts" || currentTab === "overview") && data.criticalAlerts.length > 0 && (
           <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50/70 space-y-2 shadow-xs">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-rose-800 flex items-center gap-1.5 font-mono">
@@ -1133,6 +1124,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         {currentTab === "maturity" && (
           <MaturityRadarView
             instruments={data.instruments}
+            dataSource={data.source}
             onSelectInstrument={(fdrId) => router.push(`/fdr?tab=lifecycle&fdrId=${fdrId}`)}
             onOpenWorkbench={(fdrId) => router.push(`/fdr?tab=workbench&fdrId=${fdrId}`)}
             onOpenRenewalModal={(instrument) =>
@@ -1760,80 +1752,84 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
       />
 
       {/* Renewal Submission Dialog */}
-      {renewalModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white border border-[#E5E7EB] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 text-[#111827]">
-            <h3 className="text-base font-bold text-[#111827]">
-              Submit FDR Renewal Petition
-            </h3>
-            <p className="text-xs text-[#6B7280]">
-              Certificate:{" "}
-              <strong className="text-[#111827] font-mono">
-                {renewalModal.instrument?.fdrNumber}
-              </strong>{" "}
-              ({renewalModal.instrument?.institutionName})
-            </p>
+      <Dialog
+        isOpen={renewalModal.isOpen}
+        onClose={() =>
+          setRenewalModal({ isOpen: false, instrument: null, tenureMonths: 60, remarks: "" })
+        }
+        title="Submit FDR Renewal Petition"
+        description={`Certificate: ${renewalModal.instrument?.fdrNumber || ""} (${renewalModal.instrument?.institutionName || ""})`}
+        maxWidth="md"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Mandated tenure extensions to maintain continuous security deposit lock-in under joint lien.
+          </p>
 
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-semibold text-[#374151] block mb-1">
-                  Requested Extension Tenure
-                </label>
-                <select
-                  value={renewalModal.tenureMonths}
-                  onChange={(e) =>
-                    setRenewalModal((prev) => ({
-                      ...prev,
-                      tenureMonths: Number(e.target.value),
-                    }))
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] font-mono focus:border-[#3758F9] focus:bg-white focus:outline-none"
-                >
-                  <option value={12}>12 Months (1 Year)</option>
-                  <option value={36}>36 Months (3 Years)</option>
-                  <option value={60}>60 Months (5 Years - Standard)</option>
-                  <option value={96}>96 Months (8 Years - Full Lock-in)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="font-semibold text-[#374151] block mb-1">
-                  Officer Remarks &amp; Bank Confirmation Note
-                </label>
-                <textarea
-                  rows={3}
-                  value={renewalModal.remarks}
-                  onChange={(e) =>
-                    setRenewalModal((prev) => ({ ...prev, remarks: e.target.value }))
-                  }
-                  placeholder="e.g. Branch confirmation received for reinvestment at revised interest rate..."
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] placeholder:text-[#9CA3AF] focus:border-[#3758F9] focus:bg-white focus:outline-none"
-                />
-              </div>
+          <div className="space-y-3 text-xs">
+            <div>
+              <label htmlFor="renewal-tenure-select" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                Requested Extension Tenure
+              </label>
+              <select
+                id="renewal-tenure-select"
+                value={renewalModal.tenureMonths}
+                onChange={(e) =>
+                  setRenewalModal((prev) => ({
+                    ...prev,
+                    tenureMonths: Number(e.target.value),
+                  }))
+                }
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+              >
+                <option value={12}>12 Months (1 Year)</option>
+                <option value={36}>36 Months (3 Years)</option>
+                <option value={60}>60 Months (5 Years - Standard)</option>
+                <option value={96}>96 Months (8 Years - Full Lock-in)</option>
+              </select>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
-              <button
-                type="button"
-                onClick={() =>
-                  setRenewalModal({ isOpen: false, instrument: null, tenureMonths: 60, remarks: "" })
+            <div>
+              <label htmlFor="renewal-remarks-textarea" className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                Officer Remarks &amp; Bank Confirmation Note
+              </label>
+              <textarea
+                id="renewal-remarks-textarea"
+                rows={3}
+                value={renewalModal.remarks}
+                onChange={(e) =>
+                  setRenewalModal((prev) => ({ ...prev, remarks: e.target.value }))
                 }
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isPending}
-                onClick={handleRenewalSubmit}
-                className="px-4 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white transition-colors cursor-pointer disabled:opacity-50 shadow-xs"
-              >
-                {isPending ? "Submitting..." : "Submit Renewal"}
-              </button>
+                placeholder="e.g. Branch confirmation received for reinvestment at revised interest rate..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+              />
             </div>
           </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setRenewalModal({ isOpen: false, instrument: null, tenureMonths: 60, remarks: "" })
+              }
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              isLoading={isPending}
+              disabled={isPending}
+              onClick={handleRenewalSubmit}
+            >
+              Submit Renewal
+            </Button>
+          </div>
         </div>
-      )}
+      </Dialog>
 
       {/* Secure Document Ingestion Upload Dialog */}
       {uploadModal.isOpen && (
@@ -2164,68 +2160,65 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
       )}
 
       {/* ASSIGN REVIEWER MODAL (PHASE 5.A) */}
-      {assignReviewerModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white border border-[#E5E7EB] rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150 text-[#111827]">
-            <div className="border-b border-[#E5E7EB] pb-3">
-              <h3 className="text-base font-bold text-[#111827]">
-                Assign Regulatory Scrutiny Officer
-              </h3>
-              <p className="text-xs text-[#6B7280] mt-0.5">
-                Assign responsible scrutiny officer for maturity follow-up and forensic review.
-              </p>
-            </div>
-
-            <form onSubmit={handleAssignReviewerSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-[#374151] mb-1">
-                  Assign Officer:
-                </label>
-                <select
-                  value={assignReviewerModal.officerId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    const officers: Record<string, { name: string; role: string }> = {
-                      "usr-officer-01": { name: "Dr. R. Ramanathan", role: "Regulatory Scrutiny Officer" },
-                      "usr-officer-02": { name: "S. Kulkarni", role: "Finance Committee Member" },
-                      "usr-officer-03": { name: "A. Sengupta", role: "Central Audit Inspector" },
-                    };
-                    const selected = officers[id] || officers["usr-officer-01"];
-                    setAssignReviewerModal((prev) => ({
-                      ...prev,
-                      officerId: id,
-                      officerName: selected.name,
-                      officerRole: selected.role,
-                    }));
-                  }}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] text-[#111827] focus:border-[#3758F9] focus:bg-white focus:outline-none"
-                >
-                  <option value="usr-officer-01">Dr. R. Ramanathan (Regulatory Scrutiny Officer)</option>
-                  <option value="usr-officer-02">S. Kulkarni (Finance Committee Member)</option>
-                  <option value="usr-officer-03">A. Sengupta (Central Audit Inspector)</option>
-                </select>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E7EB]">
-                <button
-                  type="button"
-                  onClick={() => setAssignReviewerModal((prev) => ({ ...prev, isOpen: false }))}
-                  className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={assignReviewerModal.isSubmitting}
-                  className="px-4 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white cursor-pointer disabled:opacity-50 transition-colors shadow-xs"
-                >
-                  {assignReviewerModal.isSubmitting ? "Assigning..." : "Confirm Assignment"}
-                </button>
-              </div>
-            </form>
+      <Dialog
+        isOpen={assignReviewerModal.isOpen}
+        onClose={() => setAssignReviewerModal((prev) => ({ ...prev, isOpen: false }))}
+        title="Assign Regulatory Scrutiny Officer"
+        description="Assign responsible scrutiny officer for maturity follow-up and forensic review."
+        maxWidth="md"
+      >
+        <form onSubmit={handleAssignReviewerSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="assign-officer-select" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Assign Officer:
+            </label>
+            <select
+              id="assign-officer-select"
+              value={assignReviewerModal.officerId}
+              onChange={(e) => {
+                const id = e.target.value;
+                const officers: Record<string, { name: string; role: string }> = {
+                  "usr-officer-01": { name: "Dr. R. Ramanathan", role: "Regulatory Scrutiny Officer" },
+                  "usr-officer-02": { name: "S. Kulkarni", role: "Finance Committee Member" },
+                  "usr-officer-03": { name: "A. Sengupta", role: "Central Audit Inspector" },
+                };
+                const selected = officers[id] || officers["usr-officer-01"];
+                setAssignReviewerModal((prev) => ({
+                  ...prev,
+                  officerId: id,
+                  officerName: selected.name,
+                  officerRole: selected.role,
+                }));
+              }}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-medium focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
+            >
+              <option value="usr-officer-01">Dr. R. Ramanathan (Regulatory Scrutiny Officer)</option>
+              <option value="usr-officer-02">S. Kulkarni (Finance Committee Member)</option>
+              <option value="usr-officer-03">A. Sengupta (Central Audit Inspector)</option>
+            </select>
           </div>
-        </div>
-      )}
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAssignReviewerModal((prev) => ({ ...prev, isOpen: false }))}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={assignReviewerModal.isSubmitting}
+              disabled={assignReviewerModal.isSubmitting}
+            >
+              Confirm Assignment
+            </Button>
+          </div>
+        </form>
+      </Dialog>
       {/* Contextual Quick Detail Drawer (Preserves Dashboard State) */}
       <InstrumentQuickDetailDrawer
         instrument={drawerInstrument}

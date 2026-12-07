@@ -1,10 +1,17 @@
-import React from "react";
+"use client";
 
-interface ErrorStateProps {
+import React from "react";
+import { AlertCircle, RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Button } from "./Button";
+import { IconContainer } from "./icons";
+
+export interface ErrorStateProps {
   title?: string;
   message?: string;
   code?: string;
   onRetry?: () => void;
+  className?: string;
 }
 
 export function ErrorState({
@@ -12,29 +19,42 @@ export function ErrorState({
   message = "Failed to synchronize ledger records. Check gateway network status or credential access.",
   code,
   onRetry,
+  className,
 }: ErrorStateProps) {
   return (
-    <div className="w-full min-h-[300px] flex flex-col items-center justify-center p-8 text-center space-y-4">
-      <div className="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 flex items-center justify-center text-rose-600 dark:text-rose-400 font-black text-xl">
-        !
-      </div>
-      <div className="max-w-md">
-        <h4 className="text-base font-bold text-slate-900 dark:text-slate-100">{title}</h4>
-        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">{message}</p>
+    <div
+      className={cn(
+        "w-full min-h-[300px] flex flex-col items-center justify-center p-8 text-center space-y-4 bg-white dark:bg-[#0F172A] border border-rose-100 dark:border-rose-950/60 rounded-xl",
+        className
+      )}
+    >
+      <IconContainer tone="rose" size="xl" className="shadow-xs">
+        <AlertCircle className="w-6 h-6 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+      </IconContainer>
+
+      <div className="max-w-md space-y-1">
+        <h4 className="text-base font-bold text-slate-900 dark:text-slate-100">
+          {title}
+        </h4>
+        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+          {message}
+        </p>
         {code && (
-          <code className="inline-block mt-2 font-mono text-[10px] bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-slate-600 dark:text-slate-400">
+          <code className="inline-block mt-2 font-mono text-[10px] bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-md text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
             ERR_CODE: {code}
           </code>
         )}
       </div>
+
       {onRetry && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={onRetry}
-          className="px-4 py-2 text-xs font-bold rounded-lg bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 hover:opacity-90 transition-opacity"
+          leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
         >
-          Retry Connection ↺
-        </button>
+          Retry Connection
+        </Button>
       )}
     </div>
   );

@@ -9,7 +9,7 @@ export interface NavItem {
   shortcut?: string;
   iconName: string;
   description: string;
-  phase?: "active" | "phase2" | "phase3" | "phase4";
+  roles?: string[];
 }
 
 export interface NavSection {
@@ -97,8 +97,6 @@ export const NAV_ITEMS: NavItem[] = [
     name: "Maturity Radar",
     href: "/fdr?tab=maturity",
     tabKey: "maturity",
-    badge: "14 Due",
-    badgeVariant: "amber",
     section: "MATURITY_RELEASE",
     shortcut: "2",
     iconName: "crosshair",
@@ -128,8 +126,19 @@ export const NAV_ITEMS: NavItem[] = [
     iconName: "unlock",
     description: "Institutional security deposit refund dossiers post statutory lock-in clearance",
   },
+  {
+    id: "renewals-desk",
+    name: "Renewal Queue",
+    href: "/fdr?tab=renewals",
+    tabKey: "renewals",
+    badge: "Queue",
+    badgeVariant: "amber",
+    section: "MATURITY_RELEASE",
+    iconName: "refresh-cw",
+    description: "Instruments approaching maturity requiring renewal petitions, tenure extensions and lien rollovers",
+  },
 
-  // Secondary / Governance
+  // 4. GOVERNANCE
   {
     id: "trust-guard",
     name: "FDR Trust Guard",
@@ -170,7 +179,54 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Maturity & Release",
     items: NAV_ITEMS.filter((i) => i.section === "MATURITY_RELEASE"),
   },
+  {
+    id: "GOVERNANCE",
+    title: "Governance & Risk",
+    items: NAV_ITEMS.filter((i) => i.section === "GOVERNANCE"),
+  },
 ];
+
+/**
+ * Robust, segment-aware active route determination.
+ * Accurately matches tab query parameters on `/fdr` and absolute paths on other routes.
+ * Avoids accidental prefix matching collisions.
+ */
+export function isRouteActive(
+  item: NavItem,
+  currentPathname: string,
+  currentTab: string | null
+): boolean {
+  if (currentPathname === "/fdr") {
+    const effectiveTab = currentTab || "overview";
+    const itemTab = item.tabKey || (item.href.includes("?tab=") ? item.href.split("?tab=")[1].split("&")[0] : "");
+    return itemTab === effectiveTab;
+  }
+
+  // Exact matching for standalone routes
+  if (currentPathname === item.href) {
+    return true;
+  }
+
+  // Segment-aware nested route matching
+  if (item.href !== "/" && item.href !== "/fdr") {
+    const itemPath = item.href.split("?")[0];
+    if (currentPathname === itemPath || currentPathname.startsWith(`${itemPath}/`)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Returns the currently active navigation item given the pathname and search tab
+ */
+export function getActiveNavItem(
+  currentPathname: string,
+  currentTab: string | null
+): NavItem | undefined {
+  return NAV_ITEMS.find((item) => isRouteActive(item, currentPathname, currentTab));
+}
 
 // Backward-compatibility alias
 export const FDR_NAVIGATION_ITEMS = NAV_ITEMS;

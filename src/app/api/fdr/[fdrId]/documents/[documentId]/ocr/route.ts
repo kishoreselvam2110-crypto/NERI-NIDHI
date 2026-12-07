@@ -11,7 +11,11 @@ import {
   OCR_ENGINE_VERSION,
 } from "@/lib/fdr/ocrEngine";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
-import type { DocumentOcrExtractionResultDto, OcrConfidenceStatus } from "@/lib/fdr/types";
+import {
+  resolveOcrConfidencePair,
+  type DocumentOcrExtractionResultDto,
+  type OcrConfidenceStatus,
+} from "@/lib/fdr/types";
 
 /**
  * GET /api/fdr/[fdrId]/documents/[documentId]/ocr
@@ -84,21 +88,11 @@ export async function GET(
           rawJson = null;
         }
 
-        // Determine explicit confidence status
-        const rawStatus = (ext as unknown as { confidenceStatus?: string }).confidenceStatus;
-        const confidenceStatus: OcrConfidenceStatus =
-          (rawStatus as OcrConfidenceStatus) ||
-          (ext.confidenceScore === 0.0
-            ? "LEGACY_UNKNOWN"
-            : ext.confidenceScore !== null
-            ? "MEASURED"
-            : "UNMEASURED");
-
-        // Preserve null confidence for unmeasured or failed extractions
-        const confidenceScore: number | null =
-          confidenceStatus === "UNMEASURED" || confidenceStatus === "FAILED"
-            ? null
-            : ext.confidenceScore;
+        // Canonical confidence status and score resolution with observable diagnostics
+        const { confidenceStatus, confidenceScore, diagnostic, diagnosticMessage } =
+          resolveOcrConfidencePair(ext.confidenceStatus, ext.confidenceScore, {
+            documentId: ext.documentId,
+          });
 
         const resultDto: DocumentOcrExtractionResultDto = {
           id: ext.id,
@@ -112,6 +106,8 @@ export async function GET(
           extractedInstitutionName: ext.extractedInstitutionName,
           confidenceScore,
           confidenceStatus,
+          diagnostic,
+          ...(diagnosticMessage ? { diagnosticMessage } : {}),
           ocrEngine: ext.ocrEngine || OCR_ENGINE_NAME,
           ocrVersion: ext.ocrVersion || OCR_ENGINE_VERSION,
           processingDurationMs: ext.processingDurationMs || 0,
@@ -134,6 +130,7 @@ export async function GET(
         return NextResponse.json({
           success: true,
           source: "database",
+          persistenceStatus: "PERSISTED",
           documentId,
           fdrId,
           data: resultDto,
@@ -182,6 +179,7 @@ export async function GET(
     return NextResponse.json({
       success: true,
       source: "memory_cache",
+      persistenceStatus: cached.persistenceProvenance || "OFFLINE_CACHED",
       documentId,
       fdrId,
       data: cached,
@@ -195,11 +193,12 @@ export async function GET(
       const fileData = await retrieveDocument(storageKey);
       if (fileData) {
         const ocrResult = await processDocumentOcr(documentId, fileData.buffer, mimeType);
-        await persistDocumentExtraction(documentId, ocrResult);
+        const persistenceOutcome = await persistDocumentExtraction(documentId, ocrResult);
 
         return NextResponse.json({
           success: true,
-          source: "on_the_fly_vault_ocr",
+          source: persistenceOutcome.status === "PERSISTED" ? "on_the_fly_vault_ocr" : "on_the_fly_vault_ocr_offline_cached",
+          persistenceStatus: persistenceOutcome.status,
           documentId,
           fdrId,
           data: ocrResult,
@@ -304,7 +303,7 @@ export async function POST(
   }
 
   const ocrResult = await processDocumentOcr(documentId, fileData.buffer, mimeType);
-  await persistDocumentExtraction(documentId, ocrResult);
+  const persistenceOutcome = await persistDocumentExtraction(documentId, ocrResult);
 
   try {
     await prisma.fdrAuditLog.create({
@@ -322,6 +321,7 @@ export async function POST(
           ocrEngine: ocrResult.ocrEngine,
           confidenceScore: ocrResult.confidenceScore,
           durationMs: ocrResult.processingDurationMs,
+          persistenceStatus: persistenceOutcome.status,
         }),
       },
     });
@@ -332,6 +332,7 @@ export async function POST(
   return NextResponse.json({
     success: true,
     reprocessed: true,
+    persistenceStatus: persistenceOutcome.status,
     documentId,
     fdrId,
     data: ocrResult,

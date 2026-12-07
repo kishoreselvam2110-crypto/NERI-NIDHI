@@ -102,6 +102,7 @@ async function main() {
           extractedIfsc: "SBIN0004132",
           extractedMaturityDate: fdr1Mat,
           confidenceScore: 0.98,
+          confidenceStatus: "MEASURED",
         },
       },
     },

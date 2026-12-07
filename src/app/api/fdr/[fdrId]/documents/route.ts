@@ -19,6 +19,10 @@ import {
 import {
   processDocumentOcr,
   persistDocumentExtraction,
+  persistDocumentExtractionInTransaction,
+  OcrTransactionCoordinator,
+  classifyPrismaWriteFailure,
+  sanitizeDiagnosticMessage,
 } from "@/lib/fdr/ocrEngine";
 import {
   performErrorLevelAnalysis,
@@ -390,6 +394,8 @@ export async function POST(
     };
 
   if (isDatabaseExpectedOnline()) {
+    const coordinator = new OcrTransactionCoordinator();
+    let callbackSucceeded = false;
     try {
       // Execute the entire document persistence in ONE single Prisma interactive transaction
       const { createdDb, persistedFindings } = await prisma.$transaction(async (tx) => {
@@ -418,8 +424,8 @@ export async function POST(
         // 3. Persist extracted barcodes and discrepancy risk findings
         await persistDocumentBarcodes(documentId, fdrId, barcodes, tx);
 
-        // 4. Persist OCR extraction results
-        await persistDocumentExtraction(documentId, ocrResult, tx);
+        // 4. Persist OCR extraction results (staged, not published to global cache until tx commits)
+        await coordinator.stage(documentId, ocrResult, tx);
 
         // 5. Persist ELA results
         await persistDocumentElaResult(documentId, fdrId, elaResult, tx);
@@ -507,8 +513,12 @@ export async function POST(
           },
         });
 
+        callbackSucceeded = true;
         return { createdDb: doc, persistedFindings: findingsResult };
       });
+
+      // Outer transaction committed: publish staged extraction to global in-memory vault
+      coordinator.commitAll();
 
       const compositeRisk = calculateCompositeFdrRisk(fdrId, persistedFindings);
       invalidateSyncCache();
@@ -536,7 +546,37 @@ export async function POST(
         { status: 201 }
       );
     } catch (dbWriteErr: unknown) {
-      markDatabaseUnreachable();
+      let isAmbiguous = false;
+      if (callbackSucceeded) {
+        // Outer commit failed after callback succeeded
+        const classification = classifyPrismaWriteFailure(dbWriteErr, "COMMIT");
+        if (classification === "AMBIGUOUS_WRITE_OUTCOME") {
+          isAmbiguous = true;
+          coordinator.markAllUnknown(sanitizeDiagnosticMessage(dbWriteErr));
+          console.warn(
+            `[OCR_RESILIENCE_NOTICE] Ambiguous outer transaction commit failure detected for document '${documentId}'. Staged entry marked PERSISTENCE_UNKNOWN.`
+          );
+        } else {
+          coordinator.abortAll();
+          markDatabaseUnreachable();
+        }
+      } else {
+        // Callback threw before outer commit: transaction rolled back by Prisma
+        coordinator.abortAll();
+        markDatabaseUnreachable();
+      }
+
+      if (isAmbiguous) {
+        return NextResponse.json(
+          {
+            error: "PERSISTENCE_UNCERTAIN",
+            code: "PERSISTENCE_UNKNOWN",
+            message: "Transaction commit acknowledgement timed out. Document persistence outcome is uncertain.",
+          },
+          { status: 503 }
+        );
+      }
+
       // Safe cleanup of uncommitted private storage bytes with durable failure tracking: deleteDocument(storageKey)
       await cleanupUncommittedDocument(storageKey, {
         sha256Checksum: storageResult.checksum,
@@ -575,7 +615,7 @@ export async function POST(
     return NextResponse.json(
       {
         error: "PIPELINE_ERROR",
-        message: pipelineErr instanceof Error ? pipelineErr.message : "Forensic document processing pipeline failed",
+        message: sanitizeDiagnosticMessage(pipelineErr) || "Forensic document processing pipeline failed",
       },
       { status: 500 }
     );

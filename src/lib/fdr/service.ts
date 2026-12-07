@@ -10,18 +10,20 @@ function safeRevalidatePath(path: string) {
     // Next.js static store missing outside request context (e.g. test environment)
   }
 }
-import type {
-  CommandCenterMetricsDto,
-  FdrInstrumentDto,
-  ReleaseRequestDto,
-  AlertDto,
-  AuditLogDto,
-  RiskFindingDto,
-  DocumentDto,
-  CompositeRiskScoreDto,
-  RiskFindingCategory,
-  RiskFindingSourceAnalysis,
-  RiskFindingResolutionState,
+import {
+  resolveOcrConfidencePair,
+  type CommandCenterMetricsDto,
+  type FdrInstrumentDto,
+  type ReleaseRequestDto,
+  type AlertDto,
+  type AuditLogDto,
+  type RiskFindingDto,
+  type DocumentDto,
+  type CompositeRiskScoreDto,
+  type RiskFindingCategory,
+  type RiskFindingSourceAnalysis,
+  type RiskFindingResolutionState,
+  type OcrConfidenceStatus,
 } from "./types.ts";
 import { compileMetricsPayload, calculateDaysDifference } from "./calculations.ts";
 import { markDatabaseUnreachable, markDatabaseReachable } from "../db.ts";
@@ -355,7 +357,11 @@ export async function getFdrDocuments(fdrId: string): Promise<DocumentDto[]> {
               extractedIssueDate: d.extractions[0].extractedIssueDate?.toISOString() || null,
               extractedMaturityDate: d.extractions[0].extractedMaturityDate?.toISOString() || null,
               extractedInstitutionName: d.extractions[0].extractedInstitutionName,
-              confidenceScore: d.extractions[0].confidenceScore,
+              ...resolveOcrConfidencePair(
+                d.extractions[0].confidenceStatus,
+                d.extractions[0].confidenceScore,
+                { documentId: d.id }
+              ),
               ocrEngine: d.extractions[0].ocrEngine,
               ocrVersion: d.extractions[0].ocrVersion,
               processingDurationMs: d.extractions[0].processingDurationMs,

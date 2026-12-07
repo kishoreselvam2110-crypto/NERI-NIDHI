@@ -144,6 +144,7 @@ describe("FDR OCR Reviewer Corrections & Audit Trail", () => {
       extractedMaturityDate: "2031-01-15",
       extractedInstitutionName: null,
       confidenceScore: 0.94,
+      confidenceStatus: "MEASURED" as const,
       ocrEngine: OCR_ENGINE_NAME,
       ocrVersion: "7.0.0",
       processingDurationMs: 450,

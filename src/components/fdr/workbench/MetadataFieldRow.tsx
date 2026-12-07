@@ -1,6 +1,19 @@
 "use client";
 
 import React from "react";
+import { Badge, type BadgeVariant, Button } from "@/components/ui";
+import {
+  CheckCircle2,
+  AlertTriangle,
+  AlertCircle,
+  Clock,
+  Crosshair,
+  Edit3,
+  ShieldCheck,
+  Building2,
+  FileText,
+  HelpCircle,
+} from "lucide-react";
 
 export type FieldVerificationState =
   | "BANK_CONFIRMED"
@@ -17,6 +30,7 @@ export interface MetadataFieldRowProps {
   extractedValue?: string | number | null;
   submittedValue?: string | number | null;
   confidence?: number | null;
+  confidenceStatus?: string | null;
   source?: string;
   verificationState: FieldVerificationState;
   mismatchExplanation?: string;
@@ -31,6 +45,7 @@ export function MetadataFieldRow({
   extractedValue,
   submittedValue,
   confidence,
+  confidenceStatus,
   source = "Tesseract Neural OCR",
   verificationState,
   mismatchExplanation,
@@ -41,173 +56,202 @@ export function MetadataFieldRow({
 }: MetadataFieldRowProps) {
   const isAvailable = extractedValue != null && extractedValue !== "";
 
+  // Map semantic confidence status
+  let confStatusVariant: BadgeVariant = "slate";
+  let confStatusLabel = "";
+  if (confidenceStatus) {
+    if (confidenceStatus === "HIGH_CONFIDENCE" || confidenceStatus === "HIGH") {
+      confStatusVariant = "emerald";
+      confStatusLabel = "High Confidence";
+    } else if (confidenceStatus === "MEDIUM_CONFIDENCE" || confidenceStatus === "MEDIUM") {
+      confStatusVariant = "amber";
+      confStatusLabel = "Medium Confidence";
+    } else if (confidenceStatus === "LOW_CONFIDENCE" || confidenceStatus === "LOW") {
+      confStatusVariant = "rose";
+      confStatusLabel = "Low Confidence";
+    } else if (confidenceStatus === "NEEDS_REVIEW") {
+      confStatusVariant = "amber";
+      confStatusLabel = "Needs Review";
+    }
+  }
+
   return (
     <div
-      className={`p-3.5 rounded-xl border transition-all duration-150 space-y-2 ${
+      className={`p-3.5 rounded-xl border transition-all duration-150 space-y-2.5 ${
         isHighlighted
-          ? "bg-blue-50/50 border-[#3758F9] ring-2 ring-[#3758F9]/20"
+          ? "bg-blue-50/60 dark:bg-blue-950/40 border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/20"
           : verificationState === "DATA_MISMATCH"
-          ? "bg-rose-50/60 border-rose-200"
-          : "bg-white border-[#E5E7EB] hover:border-[#D1D5DB]"
+          ? "bg-rose-50/70 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800"
+          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-2xs"
       }`}
     >
       {/* Top Row: Label, Status Badge & Action Controls */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[11px] font-mono font-semibold text-[#6B7280] uppercase tracking-wider truncate">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider truncate">
             {label}
           </span>
+
           {confidence != null && (
-            <span
-              className={`text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded border ${
+            <Badge
+              variant={
                 confidence >= 90
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                  ? "emerald"
                   : confidence >= 70
-                  ? "bg-amber-50 text-amber-700 border-amber-200"
-                  : "bg-rose-50 text-rose-700 border-rose-200"
-              }`}
+                  ? "amber"
+                  : "rose"
+              }
+              size="sm"
               title={`OCR Extraction Confidence: ${confidence.toFixed(1)}%`}
             >
               {confidence.toFixed(0)}% OCR
-            </span>
+            </Badge>
+          )}
+
+          {confStatusLabel && (
+            <Badge variant={confStatusVariant} size="sm">
+              {confStatusLabel}
+            </Badge>
           )}
         </div>
 
         {/* Verification Status Pill */}
         <div className="flex items-center gap-1.5 shrink-0">
           {verificationState === "BANK_CONFIRMED" && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-500/60" title="Authoritative bank channel confirmed (Tier 3)">
-              <svg className="w-3 h-3 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-              </svg>
+            <Badge variant="emerald" size="sm" title="Authoritative bank channel confirmed (Tier 3)">
+              <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
               <span>BANK CONFIRMED</span>
-            </span>
+            </Badge>
           )}
 
           {verificationState === "BANK_ENDORSEMENT_REVIEWED" && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-50 text-sky-800 border border-sky-300" title="Bank lien endorsement document verified by scrutiny officer (Tier 2)">
-              <svg className="w-3 h-3 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              <span>BANK ENDORSEMENT REVIEWED</span>
-            </span>
+            <Badge variant="teal" size="sm" title="Bank lien endorsement document verified by scrutiny officer (Tier 2)">
+              <ShieldCheck className="w-3 h-3 text-teal-600 dark:text-teal-400" />
+              <span>ENDORSEMENT REVIEWED</span>
+            </Badge>
           )}
 
           {verificationState === "MANUAL_LIEN_MARKED" && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-300" title="Internal manual lien recorded by authorized officer (Tier 1) — Not bank channel confirmed">
-              <svg className="w-3 h-3 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-              <span>MANUAL LIEN MARKED</span>
-            </span>
+            <Badge variant="amber" size="sm" title="Internal manual lien recorded by authorized officer (Tier 1) — Not bank channel confirmed">
+              <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+              <span>MANUAL LIEN</span>
+            </Badge>
           )}
 
           {verificationState === "REGISTRY_VERIFIED" && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" title="Authoritative institutional regulatory registry verified (AICTE) — Not bank channel confirmed">
-              <svg className="w-3 h-3 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
+            <Badge variant="indigo" size="sm" title="Authoritative institutional regulatory registry verified (AICTE) — Not bank channel confirmed">
+              <Building2 className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
               <span>REGISTRY VERIFIED</span>
-            </span>
+            </Badge>
           )}
 
           {verificationState === "DATA_MISMATCH" && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-100 text-rose-800 border border-rose-300">
-              <svg className="w-3 h-3 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
+            <Badge variant="rose" size="sm">
+              <AlertCircle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
               <span>DATA MISMATCH</span>
-            </span>
+            </Badge>
           )}
 
           {verificationState === "PENDING" && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-blue-50 text-[#3758F9] border border-blue-200">
+            <Badge variant="cobalt" size="sm">
+              <Clock className="w-3 h-3 text-blue-600 dark:text-blue-400" />
               <span>PENDING REVIEW</span>
-            </span>
+            </Badge>
           )}
 
           {verificationState === "UNAVAILABLE" && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono text-[#9CA3AF] bg-[#F3F4F6] border border-[#E5E7EB]">
+            <Badge variant="slate" size="sm">
               UNAVAILABLE
-            </span>
+            </Badge>
           )}
 
           {verificationState === "SANDBOX" && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-purple-50 text-purple-700 border border-purple-200" title="Simulated Sandbox Outcome — Not Live Production">
-              <span>SANDBOX SIMULATION</span>
-            </span>
+            <Badge variant="violet" size="sm" title="Simulated Sandbox Outcome — Not Live Production">
+              SANDBOX SIMULATION
+            </Badge>
           )}
         </div>
       </div>
 
-      {/* Value Display Row */}
-      <div className="flex items-baseline justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          {isAvailable ? (
-            <div className="font-mono font-bold text-sm text-[#111827] truncate">
-              {String(extractedValue)}
-            </div>
-          ) : (
-            <span className="text-xs text-[#9CA3AF] italic font-mono">
-              Not extracted from document
+      {/* Value Display Row: Extracted vs Registered */}
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-baseline gap-2">
+            <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+              Scan Extracted:
             </span>
-          )}
+            {isAvailable ? (
+              <span className="font-mono font-bold text-sm text-slate-900 dark:text-white truncate">
+                {String(extractedValue)}
+              </span>
+            ) : (
+              <span className="text-xs text-slate-400 dark:text-slate-500 italic font-mono">
+                Not extracted from document
+              </span>
+            )}
+          </div>
 
-          {submittedValue != null && submittedValue !== extractedValue && (
-            <div className="text-[11px] font-mono text-[#6B7280] mt-0.5">
-              <span>Registered value: </span>
-              <strong className="text-[#111827]">{String(submittedValue)}</strong>
+          {submittedValue != null && (
+            <div className="flex items-baseline gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+              <span className="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                Registered Principal:
+              </span>
+              <strong className="text-slate-900 dark:text-slate-100 font-bold">
+                {String(submittedValue)}
+              </strong>
             </div>
           )}
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-auto">
           {hasBoundingBox && onJumpToBoundingBox && (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="xs"
+              leftIcon={<Crosshair className="w-3 h-3 text-blue-600 dark:text-blue-400" />}
               onClick={onJumpToBoundingBox}
-              className="px-2 py-1 text-[11px] font-mono font-semibold text-[#3758F9] bg-[#EFF4FB] hover:bg-[#DBEAFE] border border-[#DBEAFE] rounded-md transition-colors cursor-pointer flex items-center gap-1"
               title="Locate and highlight bounding box on document scan"
             >
-              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-              </svg>
-              <span>Canvas</span>
-            </button>
+              Canvas
+            </Button>
           )}
 
           {onCorrectField && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="xs"
+              leftIcon={<Edit3 className="w-3 h-3 text-slate-600 dark:text-slate-300" />}
               onClick={onCorrectField}
-              className="px-2 py-1 text-[11px] font-mono font-semibold text-[#6B7280] hover:text-[#111827] bg-[#F9FAFB] hover:bg-[#F3F4F6] border border-[#E5E7EB] rounded-md transition-colors cursor-pointer"
               title="Record manual field correction with audit justification"
             >
-              Correct ✎
-            </button>
+              Correct
+            </Button>
           )}
         </div>
       </div>
 
       {/* Mismatch Conflict Detail Container */}
       {verificationState === "DATA_MISMATCH" && mismatchExplanation && (
-        <div className="p-2.5 rounded-lg bg-rose-100/70 border border-rose-300 text-xs font-mono text-rose-900 space-y-1">
-          <div className="flex items-center gap-1.5 font-bold text-[11px] text-rose-800">
-            <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
+        <div className="p-3 rounded-lg bg-rose-100/90 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-xs font-mono text-rose-950 dark:text-rose-200 space-y-1">
+          <div className="flex items-center gap-1.5 font-bold text-[11px] text-rose-800 dark:text-rose-300">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
             <span>Conflicting Field Records Detected</span>
           </div>
-          <p className="text-[11px] leading-relaxed">{mismatchExplanation}</p>
+          <p className="text-[11px] leading-relaxed text-rose-900 dark:text-rose-200">
+            {mismatchExplanation}
+          </p>
         </div>
       )}
 
       {/* Footer Provenance Info */}
-      <div className="flex items-center justify-between text-[10px] font-mono text-[#9CA3AF] pt-1 border-t border-[#F3F4F6]">
+      <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 dark:text-slate-500 pt-1 border-t border-slate-100 dark:border-slate-800">
         <span>Source: {source}</span>
-        {isAvailable && <span className="text-[#059669]">Extraction Active</span>}
+        {isAvailable && (
+          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+            Extraction Active
+          </span>
+        )}
       </div>
     </div>
   );

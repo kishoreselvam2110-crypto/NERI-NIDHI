@@ -305,6 +305,187 @@ export type OcrConfidenceStatus =
   | "LEGACY_UNKNOWN";
 
 /**
+ * Permitted confidence statuses produced by modern active OCR pipeline execution (new or reprocessed documents).
+ * Crucially excludes 'LEGACY_UNKNOWN', which is reserved exclusively for historical records.
+ */
+export type OcrPipelineConfidenceStatus = "MEASURED" | "UNMEASURED" | "FAILED";
+
+/**
+ * Canonical permitted array of active OCR pipeline confidence statuses.
+ */
+export const OCR_PIPELINE_CONFIDENCE_STATUSES = [
+  "MEASURED",
+  "UNMEASURED",
+  "FAILED",
+] as const;
+
+/**
+ * Type guard for OcrPipelineConfidenceStatus.
+ */
+export function isPipelineOcrConfidenceStatus(value: unknown): value is OcrPipelineConfidenceStatus {
+  return (
+    typeof value === "string" &&
+    (OCR_PIPELINE_CONFIDENCE_STATUSES as readonly string[]).includes(value as OcrPipelineConfidenceStatus)
+  );
+}
+
+/**
+ * Canonical permitted array of OCR confidence statuses.
+ */
+export const VALID_OCR_CONFIDENCE_STATUSES = [
+  "MEASURED",
+  "UNMEASURED",
+  "FAILED",
+  "LEGACY_UNKNOWN",
+] as const;
+
+/**
+ * Type guard for OcrConfidenceStatus.
+ */
+export function isValidOcrConfidenceStatus(value: unknown): value is OcrConfidenceStatus {
+  return (
+    typeof value === "string" &&
+    (VALID_OCR_CONFIDENCE_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Canonical resolution boundary for OCR confidence status.
+ *
+ * Rules:
+ * 1. An explicitly persisted valid status ("MEASURED", "UNMEASURED", "FAILED", "LEGACY_UNKNOWN") must be preserved.
+ * 2. A genuinely null or undefined database status must remain null (never silently replaced with a fabricated status).
+ * 3. Never infer LEGACY_UNKNOWN from confidenceScore === 0.0 alone; a numeric zero does not prove legacy provenance.
+ * 4. Unexpected non-null values are rejected at the data boundary and normalized to null,
+ *    preventing invalid values from passing through via type assertions, while refusing to
+ *    silently convert unknown values into MEASURED, UNMEASURED, or LEGACY_UNKNOWN.
+ */
+export function resolveOcrConfidenceStatus(rawStatus: unknown): OcrConfidenceStatus | null {
+  if (rawStatus === null || rawStatus === undefined) {
+    return null;
+  }
+  if (isValidOcrConfidenceStatus(rawStatus)) {
+    return rawStatus;
+  }
+  return null;
+}
+
+/**
+ * Diagnostic indicator distinguishing valid, genuinely null, and anomalous stored states.
+ */
+export type OcrConfidenceDiagnostic =
+  | "VALID_STATUS"
+  | "GENUINELY_NULL"
+  | "INVALID_STATUS_VALUE"
+  | "SCORE_OUT_OF_RANGE"
+  | "SCORE_NON_FINITE";
+
+/**
+ * Result structure produced by canonical confidence resolution.
+ */
+export interface OcrConfidenceResolution {
+  confidenceStatus: OcrConfidenceStatus | null;
+  confidenceScore: number | null;
+  /**
+   * Diagnostic indicator distinguishing valid, genuinely null, and anomalous stored states.
+   * - "VALID_STATUS": An explicitly contracted status was validated and preserved.
+   * - "GENUINELY_NULL": Database status was null/undefined (truthfully preserved without fabrication).
+   * - "INVALID_STATUS_VALUE": Stored status was non-null but not a permitted OcrConfidenceStatus.
+   * - "SCORE_OUT_OF_RANGE": Numeric confidence score fell outside valid [0.0, 1.0] interval.
+   * - "SCORE_NON_FINITE": Confidence score was NaN or non-finite.
+   */
+  diagnostic: OcrConfidenceDiagnostic;
+  /**
+   * Explanatory diagnostic message when a stored status or score violates contractual invariants.
+   */
+  diagnosticMessage?: string;
+}
+
+/**
+ * Canonical normalization boundary for the (confidenceStatus, confidenceScore) pair across all response boundaries.
+ *
+ * Invariants:
+ * 1. Status is resolved via canonical resolveOcrConfidenceStatus().
+ * 2. MEASURED retains its associated confidence score without alteration (including 0.0 or non-zero float).
+ * 3. UNMEASURED and FAILED preserve a nullable confidence score (null if unmeasured or failed).
+ * 4. LEGACY_UNKNOWN preserves its legacy score representation (e.g. 0.0).
+ * 5. Genuinely null status preserves its score without inferring LEGACY_UNKNOWN from score === 0.0.
+ * 6. Non-finite scores (NaN, Infinity, -Infinity) are normalized to null with diagnostic 'SCORE_NON_FINITE'.
+ * 7. Out-of-range scores (< 0.0 or > 1.0) are normalized to null with diagnostic 'SCORE_OUT_OF_RANGE'.
+ * 8. A genuinely null status and an invalid status are distinguished via .diagnostic ('GENUINELY_NULL' vs 'INVALID_STATUS_VALUE').
+ * 9. Anomalous diagnostics are observable via structured console warning without logging sensitive document data.
+ */
+export function resolveOcrConfidencePair(
+  rawStatus: unknown,
+  rawScore: number | null | undefined,
+  context?: { documentId?: string }
+): OcrConfidenceResolution {
+  // 1. Differentiate genuinely null vs invalid non-null status
+  let confidenceStatus: OcrConfidenceStatus | null = null;
+  let diagnostic: OcrConfidenceDiagnostic = "VALID_STATUS";
+  let diagnosticMessage: string | undefined = undefined;
+
+  if (rawStatus === null || rawStatus === undefined) {
+    confidenceStatus = null;
+    diagnostic = "GENUINELY_NULL";
+  } else if (isValidOcrConfidenceStatus(rawStatus)) {
+    confidenceStatus = rawStatus;
+    diagnostic = "VALID_STATUS";
+  } else {
+    // Unexpected non-null status string: explicitly observable as INVALID_STATUS_VALUE
+    confidenceStatus = null;
+    diagnostic = "INVALID_STATUS_VALUE";
+    diagnosticMessage = `Stored confidenceStatus '${String(rawStatus)}' is not a canonical OcrConfidenceStatus. Rejected at boundary.`;
+  }
+
+  // 2. Score validation & normalization
+  let confidenceScore: number | null = null;
+
+  if (confidenceStatus === "UNMEASURED" || confidenceStatus === "FAILED") {
+    // UNMEASURED and FAILED extractions must strictly retain null score
+    confidenceScore = null;
+  } else if (rawScore === null || rawScore === undefined) {
+    confidenceScore = null;
+  } else if (typeof rawScore === "number") {
+    if (!Number.isFinite(rawScore)) {
+      confidenceScore = null;
+      if (diagnostic === "VALID_STATUS" || diagnostic === "GENUINELY_NULL") {
+        diagnostic = "SCORE_NON_FINITE";
+        diagnosticMessage = `Stored confidenceScore is non-finite (${String(rawScore)}). Normalized to null.`;
+      }
+    } else if (rawScore < 0.0 || rawScore > 1.0) {
+      confidenceScore = null; // Stage I.4.4: Invalid out-of-range scores normalized to null in resolved pair
+      if (diagnostic === "VALID_STATUS" || diagnostic === "GENUINELY_NULL") {
+        diagnostic = "SCORE_OUT_OF_RANGE";
+        diagnosticMessage = `Stored confidenceScore (${rawScore}) is outside canonical [0.0, 1.0] interval. Normalized to null.`;
+      }
+    } else {
+      // Valid finite score within [0.0, 1.0] preserved exactly without rounding
+      confidenceScore = rawScore;
+    }
+  } else {
+    confidenceScore = null;
+  }
+
+  // 3. Observable diagnostic logging for anomalies (preserves privacy: no PII, text, or bank data)
+  if (
+    diagnostic === "INVALID_STATUS_VALUE" ||
+    diagnostic === "SCORE_OUT_OF_RANGE" ||
+    diagnostic === "SCORE_NON_FINITE"
+  ) {
+    const docPrefix = context?.documentId ? `[doc:${context.documentId}] ` : "";
+    console.warn(`[OCR_CONFIDENCE_DIAGNOSTIC] ${docPrefix}${diagnostic}: ${diagnosticMessage}`);
+  }
+
+  return {
+    confidenceStatus,
+    confidenceScore,
+    diagnostic,
+    ...(diagnosticMessage ? { diagnosticMessage } : {}),
+  };
+}
+
+/**
  * Validation message documenting syntactic or cross-field validation outcomes.
  */
 export interface OcrFieldValidationMessage {
@@ -476,7 +657,9 @@ export interface DocumentOcrExtractionResultDto {
     severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
   }>;
   confidenceScore: number | null; // Float in [0.0, 1.0] or null if unavailable / failed recognition
-  confidenceStatus?: OcrConfidenceStatus;
+  confidenceStatus?: OcrConfidenceStatus | null;
+  diagnostic?: OcrConfidenceDiagnostic;
+  diagnosticMessage?: string;
   ocrEngine: string;
   ocrVersion: string;
   processingDurationMs: number;
@@ -516,6 +699,134 @@ export interface DocumentOcrExtractionResultDto {
   pages?: OcrPage[];
   lines?: OcrLine[];
   blocks?: OcrBlock[];
+
+  // Stage I.5.2.7 persistence provenance metadata
+  persistenceProvenance?: OcrPersistenceProvenance;
+}
+
+/**
+ * Canonical persistence provenance of an OCR extraction result.
+ * Truthfully reflects the durable storage status of the record.
+ */
+export type OcrPersistenceProvenance =
+  | "PERSISTED"            // Confirmed committed in PostgreSQL
+  | "OFFLINE_CACHED"       // Local in-memory cache only (intentional offline or confirmed pre-write transport drop)
+  | "LOCAL_MODIFIED"       // Offline modification/correction of a previously persisted or offline extraction
+  | "PERSISTENCE_UNKNOWN"; // Ambiguous outcome: write was dispatched or timed out, commit state uncertain
+
+/**
+ * Explicit terminal lifecycle states for staged cache publication handles.
+ */
+export type StagedPublicationState = "STAGED" | "COMMITTED" | "ABORTED" | "REJECTED_STALE";
+
+/**
+ * Read-only receipt returned to callers inside a transactional staging scope.
+ * Structurally encapsulates internal lifecycle operations without exposing commit() or abort().
+ */
+export interface OcrStagedReceipt {
+  readonly documentId: string;
+  readonly candidate: PipelineDocumentOcrExtractionResultDto;
+  readonly state: StagedPublicationState;
+  readonly generation: number;
+}
+
+/**
+ * Scoped staging interface provided to transaction callbacks.
+ * Enforces transaction-local staging while strictly forbidding callback-driven global publication.
+ */
+export interface OcrStagingScope {
+  stage: (
+    documentId: string,
+    result: PipelineDocumentOcrExtractionResultDto,
+    tx: unknown
+  ) => Promise<OcrStagedReceipt>;
+  getStagedCount: () => number;
+}
+
+/**
+ * Strongly typed extraction result produced by active OCR pipeline execution (new or reprocessed).
+ * Structurally requires a valid OcrPipelineConfidenceStatus ("MEASURED" | "UNMEASURED" | "FAILED")
+ * and strictly excludes "LEGACY_UNKNOWN", "null", or "undefined".
+ */
+export interface PipelineDocumentOcrExtractionResultDto
+  extends Omit<DocumentOcrExtractionResultDto, "confidenceStatus"> {
+  confidenceStatus: OcrPipelineConfidenceStatus;
+}
+
+/**
+ * Authoritative outcome of the PostgreSQL database transaction.
+ */
+export type DatabaseWriteOutcome = "COMMITTED" | "ROLLED_BACK" | "UNKNOWN";
+
+/**
+ * Independent outcome of the in-memory cache publication step.
+ * Crucially decoupled from DatabaseWriteOutcome: cache stale rejection after commit
+ * must never be represented as a database transaction rollback.
+ */
+export type CachePublicationOutcome = "PUBLISHED" | "REJECTED_STALE" | "NOT_APPLICABLE";
+
+/**
+ * Outcome of an OCR extraction persistence attempt.
+ * Truthfully distinguishes between durable PostgreSQL persistence, temporary in-memory caching,
+ * local offline modifications, ambiguous write outcomes, and explicitly separates database transaction
+ * outcome from in-memory cache publication outcome.
+ */
+export type ExtractionPersistenceOutcome =
+  | {
+      status: "PERSISTED";
+      documentId: string;
+      provenance?: "PERSISTED";
+      databaseOutcome?: DatabaseWriteOutcome;
+      cacheOutcome?: CachePublicationOutcome;
+      reason?: string;
+    }
+  | {
+      status: "OFFLINE_CACHED";
+      documentId: string;
+      provenance?: "OFFLINE_CACHED";
+      databaseOutcome?: DatabaseWriteOutcome;
+      cacheOutcome?: CachePublicationOutcome;
+      reason?: string;
+    }
+  | {
+      status: "LOCAL_MODIFIED";
+      documentId: string;
+      provenance?: "LOCAL_MODIFIED";
+      databaseOutcome?: DatabaseWriteOutcome;
+      cacheOutcome?: CachePublicationOutcome;
+      reason?: string;
+    }
+  | {
+      status: "PERSISTENCE_UNKNOWN";
+      documentId: string;
+      provenance?: "PERSISTENCE_UNKNOWN";
+      databaseOutcome?: DatabaseWriteOutcome;
+      cacheOutcome?: CachePublicationOutcome;
+      error?: string;
+      reason?: string;
+    }
+  | {
+      status: "TRANSACTION_ABORTED";
+      documentId: string;
+      databaseOutcome?: DatabaseWriteOutcome;
+      cacheOutcome?: CachePublicationOutcome;
+      reason?: string;
+    };
+
+/**
+ * Handle returned by transactional persistence operations.
+ * Allows the transaction coordinator to publish the staged candidate to the global
+ * in-memory cache strictly AFTER the outer transaction successfully commits.
+ * Governed by an explicit terminal state machine (STAGED -> COMMITTED / ABORTED).
+ */
+export interface StagedExtractionPublication {
+  readonly documentId: string;
+  readonly candidate: PipelineDocumentOcrExtractionResultDto;
+  readonly state: StagedPublicationState;
+  readonly generation: number;
+  readonly revisionToken: string;
+  commit: () => ExtractionPersistenceOutcome;
+  abort: () => void;
 }
 
 // =============================================================================
@@ -961,6 +1272,9 @@ export interface DocumentDto {
     extractedMaturityDate?: string | null;
     extractedInstitutionName?: string | null;
     confidenceScore?: number | null;
+    confidenceStatus?: OcrConfidenceStatus | null;
+    diagnostic?: OcrConfidenceDiagnostic;
+    diagnosticMessage?: string;
     ocrEngine?: string | null;
     ocrVersion?: string | null;
     processingDurationMs?: number | null;

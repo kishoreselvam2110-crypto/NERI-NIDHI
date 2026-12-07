@@ -2,6 +2,24 @@
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import type { DocumentDto } from "@/lib/fdr/types";
+import { Badge } from "@/components/ui/Badge";
+import {
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Maximize2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Layers,
+  Activity,
+  FileText,
+  AlertTriangle,
+  Scale,
+  ShieldCheck,
+  Loader2,
+  Image as ImageIcon,
+} from "lucide-react";
 
 export interface BoundingBoxItem {
   id: string;
@@ -46,13 +64,17 @@ export function ForensicDocumentViewer({
   const [hoveredBox, setHoveredBox] = useState<BoundingBoxItem | null>(null);
 
   // Document file loading state
-  const [loadingState, setLoadingState] = useState<"IDLE" | "LOADING" | "LOADED" | "UNAVAILABLE">("IDLE");
+  const [loadingState, setLoadingState] = useState<
+    "IDLE" | "LOADING" | "LOADED" | "UNAVAILABLE"
+  >("IDLE");
   const [fileBlobUrl, setFileBlobUrl] = useState<string | null>(null);
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const activeFdrId = fdrId || document?.fdrId || "";
-  const downloadRoute = document ? `/api/fdr/${activeFdrId}/documents/${document.id}/download` : null;
+  const downloadRoute = document
+    ? `/api/fdr/${activeFdrId}/documents/${document.id}/download`
+    : null;
 
   // Zoom controls
   const handleZoomIn = () => setZoom((z) => Math.min(z + 0.25, 3));
@@ -182,21 +204,32 @@ export function ForensicDocumentViewer({
 
     // 2. Extracted Field Candidates with valid source bounding boxes
     if (document?.extractedData?.candidates) {
-      Object.entries(document.extractedData.candidates).forEach(([fieldKey, candidate]) => {
-        if (candidate?.boundingBox && (candidate.sourcePage === undefined || candidate.sourcePage === currentPage)) {
-          boxes.push({
-            id: `cand-${fieldKey}`,
-            label: candidate.field || fieldKey,
-            type: "field",
-            confidence: candidate.confidence != null ? (candidate.confidence <= 1.0 ? candidate.confidence * 100 : candidate.confidence) : null,
-            text: String(candidate.value ?? ""),
-            x0: candidate.boundingBox.x0,
-            y0: candidate.boundingBox.y0,
-            x1: candidate.boundingBox.x1,
-            y1: candidate.boundingBox.y1,
-          });
+      Object.entries(document.extractedData.candidates).forEach(
+        ([fieldKey, candidate]) => {
+          if (
+            candidate?.boundingBox &&
+            (candidate.sourcePage === undefined ||
+              candidate.sourcePage === currentPage)
+          ) {
+            boxes.push({
+              id: `cand-${fieldKey}`,
+              label: candidate.field || fieldKey,
+              type: "field",
+              confidence:
+                candidate.confidence != null
+                  ? candidate.confidence <= 1.0
+                    ? candidate.confidence * 100
+                    : candidate.confidence
+                  : null,
+              text: String(candidate.value ?? ""),
+              x0: candidate.boundingBox.x0,
+              y0: candidate.boundingBox.y0,
+              x1: candidate.boundingBox.x1,
+              y1: candidate.boundingBox.y1,
+            });
+          }
         }
-      });
+      );
     }
 
     // 3. OCR Words with bounding boxes
@@ -207,7 +240,12 @@ export function ForensicDocumentViewer({
             id: `word-${idx}`,
             label: "OCR Text Word",
             type: "word",
-            confidence: w.confidence != null ? (w.confidence <= 1.0 ? w.confidence * 100 : w.confidence) : null,
+            confidence:
+              w.confidence != null
+                ? w.confidence <= 1.0
+                  ? w.confidence * 100
+                  : w.confidence
+                : null,
             text: w.text,
             x0: w.bbox.x0,
             y0: w.bbox.y0,
@@ -222,19 +260,20 @@ export function ForensicDocumentViewer({
     return boxes;
   }, [document, currentPage]);
 
-  const totalPages = document?.extractedData?.pageCount || document?.metadata?.pageCount || 1;
+  const totalPages =
+    document?.extractedData?.pageCount || document?.metadata?.pageCount || 1;
 
   if (!document) {
     return (
-      <div className="h-full min-h-[520px] flex flex-col items-center justify-center p-8 bg-white dark:bg-[#0B0F19] border border-[#E5E7EB] dark:border-slate-800 rounded-2xl text-center space-y-3 shadow-xs">
-        <div className="w-12 h-12 rounded-xl bg-[#EFF4FB] dark:bg-blue-950/60 border border-[#DBEAFE] dark:border-blue-800 flex items-center justify-center text-xl text-[#3758F9] dark:text-blue-400">
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-          </svg>
+      <div className="h-full min-h-[560px] flex flex-col items-center justify-center p-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-center space-y-3 shadow-xs">
+        <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 flex items-center justify-center text-blue-600 dark:text-blue-400">
+          <FileText className="w-6 h-6" />
         </div>
         <div className="space-y-1">
-          <h4 className="text-sm font-bold text-[#111827] dark:text-white">No Document Scan Selected</h4>
-          <p className="text-xs text-[#6B7280] dark:text-slate-400 max-w-sm">
+          <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+            No Document Scan Selected
+          </h4>
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
             Select or attach a Fixed Deposit Receipt (PDF, PNG, or JPEG) to initialize interactive bounding-box scrutiny and forensic verification.
           </p>
         </div>
@@ -246,40 +285,45 @@ export function ForensicDocumentViewer({
   const isImage = document.mimeType.startsWith("image/");
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-[#0B0F19] border border-[#E5E7EB] dark:border-slate-800 rounded-2xl overflow-hidden select-none shadow-xs">
-      {/* 1. TOP VIEWER TOOLBAR */}
-      <div className="px-4 py-2.5 bg-[#F9FAFB] dark:bg-slate-900 border-b border-[#E5E7EB] dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+    <div className="flex flex-col h-full min-h-[560px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden select-none shadow-xs transition-colors">
+      {/* ===================================================================== */}
+      {/* 1. TOP VIEWER TOOLBAR                                                 */}
+      {/* ===================================================================== */}
+      <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
         {/* Left: Document Info & Page Navigator */}
-        <div className="flex items-center gap-2 text-[#4B5563] dark:text-slate-400">
-          <span className="font-bold text-[#111827] dark:text-white truncate max-w-[180px]" title={document.fileName}>
+        <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
+          <span
+            className="font-bold text-slate-900 dark:text-white truncate max-w-[180px]"
+            title={document.fileName}
+          >
             {document.fileName}
           </span>
-          <span className="text-[#D1D5DB] dark:text-slate-600">&bull;</span>
-          <span className="text-[11px] font-semibold text-[#3758F9] dark:text-blue-400 bg-[#EFF4FB] dark:bg-blue-950/60 px-2 py-0.5 rounded border border-[#DBEAFE] dark:border-blue-800">
-            {isPdf ? "PDF Document" : isImage ? "Raster Image" : "Binary Document"}
-          </span>
-          <span className="text-[#D1D5DB] dark:text-slate-600">&bull;</span>
+          <span className="text-slate-300 dark:text-slate-700">&bull;</span>
+          <Badge variant="cobalt" size="sm">
+            {isPdf ? "PDF Document" : isImage ? "Raster Image" : "Binary"}
+          </Badge>
+          <span className="text-slate-300 dark:text-slate-700">&bull;</span>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
               disabled={currentPage <= 1}
-              className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 disabled:opacity-40 hover:border-[#3758F9] text-[#111827] dark:text-slate-200 cursor-pointer"
-              title="Previous Page"
+              aria-label="Previous Page"
+              className="p-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:border-blue-500 text-slate-700 dark:text-slate-200 transition-colors"
             >
-              &larr;
+              <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 py-0.5 text-[11px] font-semibold text-[#111827] dark:text-slate-200">
+            <span className="px-1.5 py-0.5 text-[11px] font-semibold text-slate-900 dark:text-slate-200">
               {currentPage} / {totalPages}
             </span>
             <button
               type="button"
               onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
               disabled={currentPage >= totalPages}
-              className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 disabled:opacity-40 hover:border-[#3758F9] text-[#111827] dark:text-slate-200 cursor-pointer"
-              title="Next Page"
+              aria-label="Next Page"
+              className="p-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 disabled:opacity-40 hover:border-blue-500 text-slate-700 dark:text-slate-200 transition-colors"
             >
-              &rarr;
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -291,12 +335,13 @@ export function ForensicDocumentViewer({
             onClick={() => setShowBoundingBoxes((b) => !b)}
             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
               showBoundingBoxes
-                ? "bg-[#3758F9]/10 dark:bg-blue-950/60 text-[#3758F9] dark:text-blue-400 border-[#3758F9]/40"
-                : "bg-white dark:bg-slate-800 text-[#6B7280] dark:text-slate-400 border-[#E5E7EB] dark:border-slate-700 hover:text-[#111827] dark:hover:text-white"
+                ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800"
+                : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white"
             }`}
           >
-            <span>⛶ Bounding Boxes</span>
-            <span className="text-[9px] px-1 rounded bg-[#E5E7EB] dark:bg-slate-700 text-[#111827] dark:text-slate-200">
+            <Layers className="w-3.5 h-3.5" />
+            <span>Bounding Boxes</span>
+            <span className="text-[9px] px-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 font-mono">
               {boundingBoxes.length}
             </span>
           </button>
@@ -308,10 +353,11 @@ export function ForensicDocumentViewer({
               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1.5 ${
                 showElaOverlay
                   ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800"
-                  : "bg-white dark:bg-slate-800 text-[#6B7280] dark:text-slate-400 border-[#E5E7EB] dark:border-slate-700 hover:text-[#111827] dark:hover:text-white"
+                  : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              <span>🔬 ELA Overlay</span>
+              <Activity className="w-3.5 h-3.5" />
+              <span>ELA Overlay</span>
             </button>
           )}
         </div>
@@ -321,37 +367,41 @@ export function ForensicDocumentViewer({
           <button
             type="button"
             onClick={handleZoomOut}
-            className="px-2 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#4B5563] dark:text-slate-300 hover:text-[#111827] dark:hover:text-white hover:border-[#3758F9] cursor-pointer"
+            className="p-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-blue-500 transition-colors"
             title="Zoom Out (-)"
+            aria-label="Zoom Out"
           >
-            -
+            <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <span className="px-1.5 py-1 text-[11px] text-[#3758F9] dark:text-blue-400 font-bold tabular-nums min-w-[42px] text-center">
+          <span className="px-1.5 py-1 text-[11px] text-blue-700 dark:text-blue-400 font-bold tabular-nums min-w-[42px] text-center">
             {Math.round(zoom * 100)}%
           </span>
           <button
             type="button"
             onClick={handleZoomIn}
-            className="px-2 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#4B5563] dark:text-slate-300 hover:text-[#111827] dark:hover:text-white hover:border-[#3758F9] cursor-pointer"
+            className="p-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-blue-500 transition-colors"
             title="Zoom In (+)"
+            aria-label="Zoom In"
           >
-            +
+            <ZoomIn className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={handleFitWidth}
-            className="px-2 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white hover:border-[#3758F9] cursor-pointer"
+            className="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-blue-500 transition-colors flex items-center gap-1"
             title="Fit Width"
           >
-            Fit
+            <Maximize2 className="w-3 h-3" />
+            <span className="text-[10px]">Fit</span>
           </button>
           <button
             type="button"
             onClick={handleResetZoom}
-            className="px-2 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#6B7280] dark:text-slate-400 hover:text-[#111827] dark:hover:text-white hover:border-[#3758F9] cursor-pointer"
+            className="px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-blue-500 transition-colors flex items-center gap-1"
             title="Reset (1:1)"
           >
-            1:1
+            <RotateCcw className="w-3 h-3" />
+            <span className="text-[10px]">1:1</span>
           </button>
 
           {/* Authorized Direct Download */}
@@ -359,26 +409,26 @@ export function ForensicDocumentViewer({
             <a
               href={downloadRoute}
               download={document.fileName}
-              className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 border border-[#E5E7EB] dark:border-slate-700 text-[#3758F9] dark:text-blue-400 hover:bg-[#EFF4FB] dark:hover:bg-blue-950/60 font-semibold flex items-center gap-1 transition-colors"
+              className="px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/60 font-semibold flex items-center gap-1.5 transition-colors text-[11px]"
               title="Download authenticated vault copy"
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
+              <Download className="w-3.5 h-3.5" />
               <span>Vault File</span>
             </a>
           )}
         </div>
       </div>
 
-      {/* 2. MAIN DOCUMENT CANVAS WITH PAN & ZOOM */}
+      {/* ===================================================================== */}
+      {/* 2. MAIN DOCUMENT CANVAS WITH PAN & ZOOM                               */}
+      {/* ===================================================================== */}
       <div
         ref={containerRef}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        className={`relative flex-1 overflow-hidden bg-[#F4F7FA] dark:bg-slate-950/90 min-h-[520px] flex items-center justify-center ${
+        className={`relative flex-1 overflow-hidden bg-slate-100 dark:bg-slate-950/90 min-h-[500px] flex items-center justify-center ${
           isDragging ? "cursor-grabbing" : "cursor-grab"
         }`}
       >
@@ -393,18 +443,18 @@ export function ForensicDocumentViewer({
         >
           {/* Actual Document Rendering Container */}
           {loadingState === "LOADING" ? (
-            <div className="w-[680px] h-[520px] rounded-xl bg-white border border-[#E5E7EB] shadow-md flex flex-col items-center justify-center p-8 space-y-3">
-              <div className="w-8 h-8 border-3 border-[#3758F9] border-t-transparent rounded-full animate-spin" />
-              <p className="text-xs font-mono font-semibold text-[#111827]">
+            <div className="w-[680px] h-[520px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-md flex flex-col items-center justify-center p-8 space-y-3">
+              <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
+              <p className="text-xs font-mono font-semibold text-slate-900 dark:text-white">
                 Retrieving physical scan from secure vault...
               </p>
-              <span className="text-[11px] font-mono text-[#6B7280]">
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                 {document.fileName} (SHA-256 authenticated)
               </span>
             </div>
           ) : loadingState === "LOADED" && fileBlobUrl ? (
             /* Actual Uploaded File Rendering */
-            <div className="relative rounded-xl border border-[#D1D5DB] shadow-xl overflow-hidden bg-white">
+            <div className="relative rounded-xl border border-slate-300 dark:border-slate-700 shadow-xl overflow-hidden bg-white dark:bg-slate-900">
               {isImage ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
@@ -426,7 +476,7 @@ export function ForensicDocumentViewer({
                   />
                 </object>
               ) : (
-                <div className="p-8 text-center text-xs font-mono">
+                <div className="p-8 text-center text-xs font-mono text-slate-600 dark:text-slate-400">
                   Unsupported preview format: {document.mimeType}
                 </div>
               )}
@@ -438,18 +488,18 @@ export function ForensicDocumentViewer({
                     const isSelected = selectedRegionId === box.id;
                     const isHovered = hoveredBox?.id === box.id;
 
-                    let borderColor = "border-[#3758F9]/80";
-                    let bgHover = "hover:bg-[#3758F9]/15";
-                    let badgeBg = "bg-[#3758F9] text-white";
+                    let borderColor = "border-blue-600/80";
+                    let bgHover = "hover:bg-blue-600/15";
+                    let badgeBg = "bg-blue-600 text-white";
 
                     if (box.type === "seal") {
-                      borderColor = "border-[#8B5CF6]/90";
-                      bgHover = "hover:bg-[#8B5CF6]/20";
-                      badgeBg = "bg-[#8B5CF6] text-white";
+                      borderColor = "border-purple-600/90";
+                      bgHover = "hover:bg-purple-600/20";
+                      badgeBg = "bg-purple-600 text-white";
                     } else if (box.type === "signature") {
-                      borderColor = "border-[#10B981]/90";
-                      bgHover = "hover:bg-[#10B981]/20";
-                      badgeBg = "bg-[#10B981] text-white";
+                      borderColor = "border-emerald-600/90";
+                      bgHover = "hover:bg-emerald-600/20";
+                      badgeBg = "bg-emerald-600 text-white";
                     }
 
                     return (
@@ -470,12 +520,12 @@ export function ForensicDocumentViewer({
                         }}
                         className={`border-2 rounded transition-all cursor-pointer ${borderColor} ${bgHover} ${
                           isSelected
-                            ? "ring-2 ring-[#3758F9] border-[#3758F9] bg-[#3758F9]/20 z-20"
+                            ? "ring-2 ring-blue-600 border-blue-600 bg-blue-600/20 z-20"
                             : "z-10"
                         }`}
                       >
                         {(isHovered || isSelected) && (
-                          <div className="absolute -top-7 left-0 px-2 py-0.5 rounded text-[9px] font-mono font-bold whitespace-nowrap shadow-md z-30 pointer-events-none flex items-center gap-1.5 bg-[#111827] text-white border border-gray-700">
+                          <div className="absolute -top-7 left-0 px-2 py-0.5 rounded text-[9px] font-mono font-bold whitespace-nowrap shadow-md z-30 pointer-events-none flex items-center gap-1.5 bg-slate-900 text-white border border-slate-700">
                             <span className={`px-1 rounded text-[8px] ${badgeBg}`}>
                               {box.type.toUpperCase()}
                             </span>
@@ -499,7 +549,7 @@ export function ForensicDocumentViewer({
 
               {/* Informative notification when bounding boxes are toggled ON but no geometry is present */}
               {showBoundingBoxes && boundingBoxes.length === 0 && (
-                <div className="absolute top-3 left-3 px-3 py-1.5 rounded-lg bg-[#111827]/85 border border-slate-700 text-slate-300 text-[10px] font-mono flex items-center gap-2 pointer-events-none shadow-md">
+                <div className="absolute top-3 left-3 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700 text-slate-300 text-[10px] font-mono flex items-center gap-2 pointer-events-none shadow-md">
                   <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                   <span>Evidence Geometry Unavailable for Page {currentPage}</span>
                 </div>
@@ -508,7 +558,7 @@ export function ForensicDocumentViewer({
               {/* ELA Heatmap Overlay */}
               {showElaOverlay && (
                 <div className="absolute inset-0 bg-rose-500/10 pointer-events-none p-4">
-                  <div className="absolute top-3 right-3 px-2 py-1 rounded bg-[#111827]/90 border border-rose-500 text-rose-400 text-[10px] font-mono font-bold flex items-center gap-1.5 shadow-md">
+                  <div className="absolute top-3 right-3 px-2 py-1 rounded bg-slate-900/90 border border-rose-500 text-rose-400 text-[10px] font-mono font-bold flex items-center gap-1.5 shadow-md">
                     <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
                     <span>ELA COMPRESSION HEATMAP</span>
                   </div>
@@ -519,67 +569,71 @@ export function ForensicDocumentViewer({
             </div>
           ) : (
             /* Explicit Fallback When Physical File Is Missing (No Fabricated Document) */
-            <div className="w-[680px] min-h-[480px] rounded-2xl bg-white border border-[#E5E7EB] shadow-md p-8 flex flex-col justify-between space-y-6">
+            <div className="w-[680px] min-h-[480px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-md p-8 flex flex-col justify-between space-y-6">
               <div className="space-y-4">
-                <div className="flex items-start justify-between border-b border-[#F3F4F6] pb-4">
+                <div className="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
-                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                      </svg>
+                    <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                      <AlertTriangle className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-[#111827]">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                         Physical Vault File Not Available in Local Storage
                       </h4>
-                      <p className="text-xs text-[#6B7280] font-mono mt-0.5">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
                         {fallbackReason === "PHYSICAL_FILE_MISSING"
                           ? "Database record registered &bull; Physical scan archived off-site"
                           : "Storage provider disconnected or unlinked"}
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold uppercase">
+                  <Badge variant="amber" size="sm">
                     OFF-SITE VAULT
-                  </span>
+                  </Badge>
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] space-y-2 text-xs font-mono text-[#6B7280]">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2 text-xs font-mono text-slate-600 dark:text-slate-400">
                   <div className="flex items-center justify-between">
                     <span>Registered File Name:</span>
-                    <strong className="text-[#111827]">{document.fileName}</strong>
+                    <strong className="text-slate-900 dark:text-slate-200">{document.fileName}</strong>
                   </div>
                   <div className="flex items-center justify-between">
                     <span>MIME Type / Size:</span>
-                    <strong className="text-[#111827]">
+                    <strong className="text-slate-900 dark:text-slate-200">
                       {document.mimeType} &bull; {(document.fileSizeBytes / 1024).toFixed(0)} KB
                     </strong>
                   </div>
                   <div className="flex items-center justify-between">
                     <span>Cryptographic Hash:</span>
-                    <strong className="text-[#3758F9] font-mono">
-                      {document.sha256Checksum ? `${document.sha256Checksum.substring(0, 24)}...` : "Unregistered"}
+                    <strong className="text-blue-700 dark:text-blue-400 font-mono">
+                      {document.sha256Checksum
+                        ? `${document.sha256Checksum.substring(0, 24)}...`
+                        : "Unregistered"}
                     </strong>
                   </div>
                   <div className="flex items-center justify-between">
                     <span>Vault Ingestion Time:</span>
-                    <strong className="text-[#111827]">{document.createdAt}</strong>
+                    <strong className="text-slate-900 dark:text-slate-200">{document.createdAt}</strong>
                   </div>
                 </div>
 
-                <p className="text-xs text-[#6B7280] leading-relaxed">
-                  Notice: Automated OCR candidate tables, ELA anomaly scores, QR barcode payloads, and statutory metadata remain fully accessible in the Extracted Intelligence ledger on the right. To view rendered pixels on this canvas, upload an authentic scan via <strong>+ Ingest Document Scan</strong>.
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Notice: Automated OCR candidate tables, ELA anomaly scores, QR barcode payloads, and statutory metadata remain fully accessible in the Extracted Intelligence ledger on the right. To view rendered pixels on this canvas, upload an authentic scan via <strong>+ Ingest Scan</strong>.
                 </p>
               </div>
 
               {/* Bounding box layer preview in fallback */}
               {showBoundingBoxes && (
-                <div className="p-3 rounded-xl bg-blue-50/40 border border-[#DBEAFE] space-y-1.5 text-xs font-mono text-[#3758F9]">
+                <div className="p-3.5 rounded-xl bg-blue-50/50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-1.5 text-xs font-mono text-blue-700 dark:text-blue-300">
                   <div className="flex items-center justify-between font-bold text-[11px]">
                     <span>Extracted Coordinate Map ({boundingBoxes.length} Anchors)</span>
-                    <span>{boundingBoxes.length > 0 ? "Ready for Canvas Binding" : "Geometry Unavailable"}</span>
+                    <span>
+                      {boundingBoxes.length > 0
+                        ? "Ready for Canvas Binding"
+                        : "Geometry Unavailable"}
+                    </span>
                   </div>
-                  <p className="text-[10px] text-[#6B7280]">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
                     {boundingBoxes.length > 0
                       ? "Bounding-box coordinates [x0, y0, x1, y1] are synchronized with the metadata ledger fields."
                       : "No spatial bounding boxes detected for this document. Raw text extraction remains available."}
@@ -591,17 +645,19 @@ export function ForensicDocumentViewer({
         </div>
       </div>
 
-      {/* 3. STATUTORY DISCLAIMER FOOTER */}
-      <div className="px-4 py-2 bg-[#F9FAFB] border-t border-[#E5E7EB] flex items-center justify-between text-[11px] font-mono text-[#6B7280]">
+      {/* ===================================================================== */}
+      {/* 3. STATUTORY DISCLAIMER FOOTER                                        */}
+      {/* ===================================================================== */}
+      <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-500 dark:text-slate-400">
         <div className="flex items-center gap-2 truncate">
-          <span className="text-amber-600 font-bold">⚖</span>
+          <Scale className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
           <span className="truncate">
             Statutory Rule 14-B: OCR bounding boxes and ELA indicators guide scrutiny. Bank branch certification is required for legal clearance.
           </span>
         </div>
-        <span className="text-[10px] text-[#3758F9] shrink-0 font-bold ml-2">
+        <Badge variant="cobalt" size="sm">
           SHA-256 Vaulted
-        </span>
+        </Badge>
       </div>
     </div>
   );

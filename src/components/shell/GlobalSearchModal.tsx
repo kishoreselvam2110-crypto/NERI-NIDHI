@@ -2,87 +2,49 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { FDR_NAVIGATION_ITEMS } from "@/lib/navigation";
+import { NAV_ITEMS, type NavItem } from "@/lib/navigation";
+import {
+  Search,
+  DynamicIcon,
+  X,
+  ArrowRight,
+  Layers,
+  Filter,
+  ShieldCheck,
+  Sun,
+  Moon,
+} from "@/components/ui/icons";
+import { cn } from "@/lib/utils";
 
-export interface SearchableItem {
+export interface CommandPaletteItem {
   id: string;
   title: string;
   subtitle?: string;
-  category: "Navigation" | "Instrument" | "Quick Filter" | "Operation";
+  category: "Navigation" | "Quick Filter" | "System Action";
   href?: string;
   action?: () => void;
+  shortcut?: string;
+  iconName?: string;
   badge?: string;
-  badgeVariant?: "teal" | "amber" | "rose" | "slate";
+  badgeVariant?: "brand" | "amber" | "rose" | "neutral" | "emerald";
 }
 
-interface GlobalSearchModalProps {
+export interface GlobalSearchModalProps {
   isOpen: boolean;
   onClose: () => void;
-  customItems?: SearchableItem[];
+  customItems?: CommandPaletteItem[];
+  onToggleTheme?: () => void;
+  onOpenRoleModal?: () => void;
 }
 
-const DEFAULT_COMMANDS: SearchableItem[] = [
-  {
-    id: "cmd-nav-overview",
-    title: "Master Register & Ledger",
-    subtitle: "Active institutional security deposits and regulatory liens",
-    category: "Navigation",
-    href: "/fdr?tab=overview",
-    badge: "Tab 1",
-    badgeVariant: "teal",
-  },
-  {
-    id: "cmd-nav-maturity",
-    title: "FDR Maturity Radar",
-    subtitle: "Predictive maturity horizon tracking and overdue follow-ups",
-    category: "Navigation",
-    href: "/fdr?tab=maturity",
-    badge: "Tab 2",
-    badgeVariant: "amber",
-  },
-  {
-    id: "cmd-nav-workbench",
-    title: "Forensic Evidence Workbench",
-    subtitle: "3-way comparison matrix: Submitted vs OCR vs Bank Verified",
-    category: "Navigation",
-    href: "/fdr?tab=workbench",
-    badge: "Tab 3",
-    badgeVariant: "teal",
-  },
-  {
-    id: "cmd-nav-lifecycle",
-    title: "Instrument Lifecycle Explorer",
-    subtitle: "Non-overwriting predecessor/replacement node graph & chronological timeline",
-    category: "Navigation",
-    href: "/fdr?tab=lifecycle&fdrId=fdr-synth-102",
-    badge: "Tab 4",
-    badgeVariant: "slate",
-  },
-  {
-    id: "cmd-nav-releases",
-    title: "Release-Readiness Dossier",
-    subtitle: "5-criteria statutory checklist and 5-state release workflow",
-    category: "Navigation",
-    href: "/fdr?tab=releases",
-    badge: "Tab 5",
-    badgeVariant: "rose",
-  },
-  {
-    id: "cmd-nav-admin",
-    title: "Affiliation Scrutiny Console",
-    subtitle: "Institutional compliance evaluation and deficiencies register",
-    category: "Navigation",
-    href: "/admin/dashboard",
-    badge: "Admin",
-    badgeVariant: "slate",
-  },
+const QUICK_FILTER_COMMANDS: CommandPaletteItem[] = [
   {
     id: "cmd-filter-action",
     title: "Filter: Action Required",
     subtitle: "Show instruments with pending liens, open discrepancies, or overdue renewals",
     category: "Quick Filter",
     href: "/fdr?tab=overview&filter=ACTION_REQUIRED",
-    badge: "Quick Filter",
+    badge: "Attention",
     badgeVariant: "amber",
   },
   {
@@ -91,7 +53,7 @@ const DEFAULT_COMMANDS: SearchableItem[] = [
     subtitle: "Show instruments approaching mandatory extension horizon",
     category: "Quick Filter",
     href: "/fdr?tab=overview&filter=MATURING_SOON",
-    badge: "Quick Filter",
+    badge: "Maturity",
     badgeVariant: "amber",
   },
   {
@@ -100,53 +62,118 @@ const DEFAULT_COMMANDS: SearchableItem[] = [
     subtitle: "Show instruments with open discrepancies or missing bank liens",
     category: "Quick Filter",
     href: "/fdr?tab=overview&filter=BLOCKED",
-    badge: "Quick Filter",
+    badge: "Critical",
     badgeVariant: "rose",
-  }
+  },
+  {
+    id: "cmd-filter-verified",
+    title: "Filter: Active & Verified",
+    subtitle: "Show verified instruments with confirmed bank lien markers",
+    category: "Quick Filter",
+    href: "/fdr?tab=overview&filter=VERIFIED",
+    badge: "Verified",
+    badgeVariant: "emerald",
+  },
 ];
 
-export function GlobalSearchModal({ isOpen, onClose, customItems = [] }: GlobalSearchModalProps) {
+export function GlobalSearchModal({
+  isOpen,
+  onClose,
+  customItems = [],
+  onToggleTheme,
+  onOpenRoleModal,
+}: GlobalSearchModalProps) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
+  const previousActiveElementRef = useRef<HTMLElement | null>(null);
+
+  // Convert central NAV_ITEMS to CommandPaletteItem records
+  const navCommands = useMemo<CommandPaletteItem[]>(() => {
+    return NAV_ITEMS.map((item) => ({
+      id: `cmd-nav-${item.id}`,
+      title: item.name,
+      subtitle: item.description,
+      category: "Navigation" as const,
+      href: item.href,
+      shortcut: item.shortcut,
+      iconName: item.iconName,
+      badge: item.badge,
+      badgeVariant: item.badgeVariant,
+    }));
+  }, []);
+
+  // System utility action commands
+  const systemCommands = useMemo<CommandPaletteItem[]>(() => {
+    const list: CommandPaletteItem[] = [];
+    if (onToggleTheme) {
+      list.push({
+        id: "cmd-sys-theme",
+        title: "Toggle Light / Dark Mode",
+        subtitle: "Switch dashboard appearance theme",
+        category: "System Action",
+        action: onToggleTheme,
+      });
+    }
+    if (onOpenRoleModal) {
+      list.push({
+        id: "cmd-sys-role",
+        title: "Switch Scrutiny Officer Persona",
+        subtitle: "Change role permissions view (Regional Director, Verifier, Auditor)",
+        category: "System Action",
+        action: onOpenRoleModal,
+      });
+    }
+    return list;
+  }, [onToggleTheme, onOpenRoleModal]);
 
   const allItems = useMemo(() => {
-    return [...customItems, ...DEFAULT_COMMANDS];
-  }, [customItems]);
+    return [...navCommands, ...QUICK_FILTER_COMMANDS, ...systemCommands, ...customItems];
+  }, [navCommands, systemCommands, customItems]);
 
   const filteredItems = useMemo(() => {
-    if (!query.trim()) return allItems.slice(0, 10);
-    const q = query.toLowerCase();
+    if (!query.trim()) return allItems.slice(0, 12);
+    const q = query.toLowerCase().trim();
     return allItems
       .filter(
         (item) =>
           item.title.toLowerCase().includes(q) ||
           (item.subtitle && item.subtitle.toLowerCase().includes(q)) ||
           item.category.toLowerCase().includes(q) ||
-          item.id.toLowerCase().includes(q)
+          (item.shortcut && item.shortcut.toLowerCase() === q)
       )
       .slice(0, 12);
   }, [allItems, query]);
 
+  // Reset selected index when query results change
   useEffect(() => {
     setSelectedIndex(0);
   }, [query]);
 
-  // Focus input when opened
+  // Capture previous active element and restore focus on close
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
+      previousActiveElementRef.current = document.activeElement as HTMLElement | null;
+      document.body.style.overflow = "hidden";
+      setTimeout(() => inputRef.current?.focus(), 40);
     } else {
+      document.body.style.overflow = "";
       setQuery("");
+      if (previousActiveElementRef.current) {
+        previousActiveElementRef.current.focus();
+      }
     }
+    return () => {
+      document.body.style.overflow = "";
+    };
   }, [isOpen]);
 
-  // Listen for keyboard navigation
+  // Keyboard navigation inside modal
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return;
+    if (!isOpen) return;
 
+    const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
@@ -166,9 +193,9 @@ export function GlobalSearchModal({ isOpen, onClose, customItems = [] }: GlobalS
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, filteredItems, selectedIndex]);
+  }, [isOpen, filteredItems, selectedIndex, onClose]);
 
-  const handleExecute = (item: SearchableItem) => {
+  const handleExecute = (item: CommandPaletteItem) => {
     onClose();
     if (item.action) {
       item.action();
@@ -183,98 +210,144 @@ export function GlobalSearchModal({ isOpen, onClose, customItems = [] }: GlobalS
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Command & Search Palette"
+      aria-label="Navigation & Command Palette"
       className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-100 motion-reduce:animate-none"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-100 motion-reduce:animate-none"
+        className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-100 motion-reduce:animate-none flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Search Input Box */}
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40">
-          <span className="text-slate-400 font-bold text-sm shrink-0">⌘</span>
+        {/* Command Search Input Box */}
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 shrink-0">
+          <Search className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="command-palette-results"
+            aria-activedescendant={
+              filteredItems[selectedIndex] ? `cmd-item-${filteredItems[selectedIndex].id}` : undefined
+            }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Type a command or search FDR #, bank, or quick filter (e.g. 'Maturity', 'HDFC', 'Blocked')..."
+            placeholder="Type a route or command (e.g., 'Forensic', 'Maturity', 'Register', 'Filter')..."
             className="w-full bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none font-sans"
-            aria-autocomplete="list"
           />
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono text-slate-400 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-900">
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 shadow-2xs select-none">
             ESC
           </kbd>
         </div>
 
         {/* Results List */}
-        <div className="max-h-[60vh] overflow-y-auto p-2 space-y-1 text-xs">
+        <div
+          id="command-palette-results"
+          role="listbox"
+          className="max-h-[60vh] overflow-y-auto p-2 space-y-1 text-xs"
+        >
           {filteredItems.length === 0 ? (
-            <div className="py-8 text-center text-slate-400 text-xs font-mono">
-              No matching records or commands for &ldquo;{query}&rdquo;.
+            <div className="py-10 text-center text-slate-500 dark:text-slate-400 text-xs font-mono space-y-2">
+              <p>No navigation destination or command matches &ldquo;{query}&rdquo;.</p>
+              <p className="text-[11px] text-slate-400">
+                Try searching for &ldquo;Command Center&rdquo;, &ldquo;Workbench&rdquo;, or &ldquo;Maturity&rdquo;.
+              </p>
             </div>
           ) : (
             filteredItems.map((item, index) => {
               const isSelected = index === selectedIndex;
               return (
-                <button
+                <div
                   key={item.id}
-                  type="button"
+                  id={`cmd-item-${item.id}`}
+                  role="option"
+                  aria-selected={isSelected}
                   onClick={() => handleExecute(item)}
                   onMouseEnter={() => setSelectedIndex(index)}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 transition-colors motion-reduce:transition-none cursor-pointer ${
+                  className={cn(
+                    "w-full text-left px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 transition-colors cursor-pointer select-none",
                     isSelected
-                      ? "bg-teal-50 dark:bg-teal-950/60 ring-1 ring-inset ring-teal-500/40"
+                      ? "bg-blue-50 dark:bg-blue-950/60 ring-1 ring-inset ring-blue-500/40"
                       : "hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                  }`}
+                  )}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        {item.title}
-                      </span>
-                      {item.badge && (
-                        <span
-                          className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded uppercase ${
-                            item.badgeVariant === "amber"
-                              ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                              : item.badgeVariant === "rose"
-                              ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
-                              : item.badgeVariant === "teal"
-                              ? "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300"
-                              : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div
+                      className={cn(
+                        "p-1.5 rounded-lg shrink-0",
+                        isSelected
+                          ? "bg-blue-700 text-white"
+                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                      )}
+                    >
+                      {item.iconName ? (
+                        <DynamicIcon name={item.iconName} size={16} />
+                      ) : item.category === "Quick Filter" ? (
+                        <Filter className="w-4 h-4" />
+                      ) : (
+                        <Layers className="w-4 h-4" />
                       )}
                     </div>
-                    {item.subtitle && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {item.subtitle}
-                      </p>
-                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
+                          {item.title}
+                        </span>
+                        {item.badge && (
+                          <span
+                            className={cn(
+                              "text-[9px] font-mono font-bold px-1.5 py-0.2 rounded uppercase",
+                              item.badgeVariant === "amber"
+                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300"
+                                : item.badgeVariant === "rose"
+                                ? "bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300"
+                                : item.badgeVariant === "emerald"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300"
+                                : "bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300"
+                            )}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </div>
+                      {item.subtitle && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {item.subtitle}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
-                  <span className="text-[10px] text-slate-400 font-mono shrink-0">
-                    {item.category} ↵
-                  </span>
-                </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {item.shortcut && (
+                      <kbd className="hidden sm:inline-block px-1.5 py-0.2 text-[9px] font-mono rounded border bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700">
+                        {item.shortcut}
+                      </kbd>
+                    )}
+                    <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
+                      <span>{item.category}</span>
+                      <ArrowRight className="w-3 h-3 text-slate-400" />
+                    </span>
+                  </div>
+                </div>
               );
             })
           )}
         </div>
 
         {/* Footer shortcuts hint */}
-        <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 flex items-center justify-between text-[11px] text-slate-500 font-mono">
+        <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono shrink-0">
           <div className="flex items-center gap-3">
-            <span>↑↓ to navigate</span>
-            <span>↵ to select</span>
+            <span>↑↓ Navigate</span>
+            <span>↵ Select</span>
           </div>
-          <span>esc to close</span>
+          <span>Esc to Close</span>
         </div>
       </div>
     </div>
   );
 }
+
+// Backward compatibility alias
+export const CommandPalette = GlobalSearchModal;
