@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
-import { retrieveDocument, computeSha256 } from "@/lib/storage/fdrStorage";
-import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
+import { resolveAuthContext } from "@/lib/fdr/auth";
+import {
+  authorizeFdrDocumentAccess,
+  authorizationFailureResponse,
+} from "@/lib/fdr/documentAuthorization";
+import {
+  InvalidStorageKeyError,
+  resolveCategoryForDocumentType,
+  retrieveDocument,
+  StorageChecksumMismatchError,
+  StorageUnavailableError,
+} from "@/lib/storage/fdrStorage";
 
 /**
  * GET /api/fdr/[fdrId]/documents/[documentId]/download
@@ -27,6 +36,7 @@ export async function GET(
   let docRecord: {
     id: string;
     fdrId: string;
+    documentType: string;
     fileName: string;
     mimeType: string;
     fileSizeBytes: number;
@@ -45,6 +55,7 @@ export async function GET(
       docRecord = {
         id: dbDoc.id,
         fdrId: dbDoc.fdrId,
+        documentType: dbDoc.documentType,
         fileName: dbDoc.fileName,
         mimeType: dbDoc.mimeType,
         fileSizeBytes: dbDoc.fileSizeBytes,
@@ -70,22 +81,23 @@ export async function GET(
     );
   }
 
-  // Verify that document belongs to requested FDR instrument
-  if (docRecord.fdrId !== fdrId) {
-    return NextResponse.json(
-      { error: "Bad Request", message: `Document '${documentId}' does not belong to FDR '${fdrId}'.` },
-      { status: 400 }
-    );
-  }
-
-  // 3. Enforce institutional access control
+  // 3. Enforce FDR association, user role, institutional tenancy, reviewer assignment & optional signed token
+  const urlObj = new URL(req.url, "http://localhost");
+  const accessToken = urlObj.searchParams.get("accessToken");
   const fdrInstitutionId = docRecord.fdr?.institutionId || "UNKNOWN";
-  const authCheck = verifyFdrAccess(auth, fdrInstitutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
+  const authz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId,
+    documentFdrId: docRecord.fdrId,
+    institutionId: fdrInstitutionId,
+    operation: "download",
+    storageKey: docRecord.storageKey,
+    kind: "document",
+    accessToken,
+  });
+  if (!authz.allowed) {
+    return authorizationFailureResponse(authz);
   }
 
   // 4. Retrieve file from private storage
@@ -96,7 +108,39 @@ export async function GET(
     );
   }
 
-  const storageFile = await retrieveDocument(docRecord.storageKey);
+  const category = resolveCategoryForDocumentType(docRecord.documentType);
+  let storageFile;
+  try {
+    storageFile = await retrieveDocument(docRecord.storageKey, {
+      category,
+      mimeType: docRecord.mimeType,
+      sha256Checksum: docRecord.sha256Checksum,
+    });
+  } catch (err: unknown) {
+    if (err instanceof InvalidStorageKeyError) {
+      return NextResponse.json(
+        { error: "Invalid Storage Key", message: err.message },
+        { status: 400 }
+      );
+    }
+    if (err instanceof StorageChecksumMismatchError) {
+      return NextResponse.json(
+        {
+          error: "Integrity Violation",
+          message: "Security Alert: Stored file checksum does not match registered cryptographic signature.",
+        },
+        { status: 500 }
+      );
+    }
+    if (err instanceof StorageUnavailableError) {
+      return NextResponse.json(
+        { error: "STORAGE_UNAVAILABLE", message: "Private document storage provider is unavailable." },
+        { status: 503 }
+      );
+    }
+    throw err;
+  }
+
   if (!storageFile) {
     return NextResponse.json(
       { error: "File Missing", message: "Physical document is missing from the secure vault." },

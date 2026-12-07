@@ -542,7 +542,10 @@ async function executeElaOnDecodedImage(
   let diagnosticStorageKey: string | null = null;
   try {
     diagnosticStorageKey = generateStorageKey();
-    await saveDocument(diagnosticStorageKey, diagnosticBuffer);
+    await saveDocument(diagnosticStorageKey, diagnosticBuffer, {
+      category: "FORENSIC_DIAGNOSTIC",
+      mimeType: "image/png",
+    });
   } catch {
     // If vault write fails, diagnosticStorageKey remains null
   }

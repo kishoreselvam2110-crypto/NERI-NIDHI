@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
-import { retrieveDocument } from "@/lib/storage/fdrStorage";
+import { resolveAuthContext } from "@/lib/fdr/auth";
+import {
+  authorizeFdrDocumentAccess,
+  authorizationFailureResponse,
+} from "@/lib/fdr/documentAuthorization";
+import {
+  InvalidStorageKeyError,
+  resolveCategoryForDocumentType,
+  retrieveDocument,
+  StorageUnavailableError,
+} from "@/lib/storage/fdrStorage";
 import {
   analyzeDocumentMetadata,
   persistDocumentMetadata,
@@ -34,6 +43,7 @@ export async function GET(
   let docRecord: {
     id: string;
     fdrId: string;
+    documentType: string;
     fileName: string;
     mimeType: string;
     storageKey: string | null;
@@ -51,6 +61,7 @@ export async function GET(
       docRecord = {
         id: dbDoc.id,
         fdrId: dbDoc.fdrId,
+        documentType: dbDoc.documentType,
         fileName: dbDoc.fileName,
         mimeType: dbDoc.mimeType,
         storageKey: dbDoc.storageKey,
@@ -106,6 +117,7 @@ export async function GET(
       docRecord = {
         id: inMemDoc.id,
         fdrId: inMemDoc.fdrId,
+        documentType: inMemDoc.documentType || "FDR_CERTIFICATE_SCAN",
         fileName: inMemDoc.fileName,
         mimeType: inMemDoc.mimeType,
         storageKey: inMemDoc.storageKey,
@@ -121,21 +133,18 @@ export async function GET(
     );
   }
 
-  if (docRecord.fdrId !== fdrId) {
-    return NextResponse.json(
-      { error: "Bad Request", message: `Document '${documentId}' does not belong to FDR '${fdrId}'.` },
-      { status: 400 }
-    );
-  }
-
-  // 3. Enforce institutional access control
+  // 3. Enforce FDR association, user role, institutional access control & reviewer assignment
   const fdrInstitutionId = docRecord.fdr?.institutionId || "UNKNOWN";
-  const authCheck = verifyFdrAccess(auth, fdrInstitutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
+  const authz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId,
+    documentFdrId: docRecord.fdrId,
+    institutionId: fdrInstitutionId,
+    operation: "forensic",
+  });
+  if (!authz.allowed) {
+    return authorizationFailureResponse(authz);
   }
 
   // 4. If metadata already exists and matches current version, return it
@@ -159,7 +168,24 @@ export async function GET(
     );
   }
 
-  const storageFile = await retrieveDocument(docRecord.storageKey);
+  let storageFile;
+  try {
+    storageFile = await retrieveDocument(docRecord.storageKey, {
+      category: resolveCategoryForDocumentType(docRecord.documentType),
+      mimeType: docRecord.mimeType,
+    });
+  } catch (err: unknown) {
+    if (err instanceof InvalidStorageKeyError) {
+      return NextResponse.json({ error: "Invalid Storage Key", message: err.message }, { status: 400 });
+    }
+    if (err instanceof StorageUnavailableError) {
+      return NextResponse.json(
+        { error: "STORAGE_UNAVAILABLE", message: "Private document storage provider is unavailable." },
+        { status: 503 }
+      );
+    }
+    throw err;
+  }
   if (!storageFile) {
     return NextResponse.json(
       { error: "File Missing", message: "Physical document is missing from vault storage." },
@@ -198,6 +224,8 @@ export async function POST(
 
   // Locate document storage key
   let storageKey: string | null = null;
+  let documentFdrId = fdrId;
+  let documentType = "FDR_CERTIFICATE_SCAN";
   let mimeType: string = "application/pdf";
   let fdrInstitutionId: string = "UNKNOWN";
 
@@ -208,6 +236,8 @@ export async function POST(
     });
     if (dbDoc) {
       storageKey = dbDoc.storageKey;
+      documentFdrId = dbDoc.fdrId;
+      documentType = dbDoc.documentType;
       mimeType = dbDoc.mimeType;
       fdrInstitutionId = dbDoc.fdr.institutionId;
     }
@@ -238,12 +268,36 @@ export async function POST(
     );
   }
 
-  const authCheck = verifyFdrAccess(auth, fdrInstitutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json({ error: "Forbidden", message: authCheck.reason }, { status: 403 });
+  const postAuthz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId,
+    documentFdrId,
+    institutionId: fdrInstitutionId,
+    operation: "forensic",
+  });
+  if (!postAuthz.allowed) {
+    return authorizationFailureResponse(postAuthz);
   }
 
-  const storageFile = await retrieveDocument(storageKey);
+  let storageFile;
+  try {
+    storageFile = await retrieveDocument(storageKey, {
+      category: resolveCategoryForDocumentType(documentType),
+      mimeType,
+    });
+  } catch (err: unknown) {
+    if (err instanceof InvalidStorageKeyError) {
+      return NextResponse.json({ error: "Invalid Storage Key", message: err.message }, { status: 400 });
+    }
+    if (err instanceof StorageUnavailableError) {
+      return NextResponse.json(
+        { error: "STORAGE_UNAVAILABLE", message: "Private document storage provider is unavailable." },
+        { status: 503 }
+      );
+    }
+    throw err;
+  }
   if (!storageFile) {
     return NextResponse.json(
       { error: "File Missing", message: "Physical document is missing from vault storage." },

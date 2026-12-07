@@ -2,134 +2,123 @@
 
 **Project:** FDR Guardian AI — SIH 2026 — SIH26265  
 **Workspace:** `C:\Users\Kishore\OneDrive\Desktop\SIH 2026`  
-**Audit / Execution Date:** 2026-12-07  
-**Prisma Version:** `6.19.3` | **Next.js:** `15.5.28`  
-**Phase Status:** **BLOCKED ON LIVE SUPABASE DATABASE CONNECTIVITY** (Schema, Client Generation, and Static Migration Parity Verified; Remote DB Unreachable via `NXDOMAIN`)
+**Audit / Stabilization Date:** 2026-12-07  
+**Prisma Version:** `6.19.3` | **PostgreSQL Engine:** `PostgreSQL 17.11 (Supabase)` | **Next.js:** `15.5.28`  
+**Phase Status:** **COMPLETE & VERIFIED ON LIVE SUPABASE** *(with documented legacy offline-test isolation findings)*
 
 ---
 
 ## 1. Executive Summary
 
-Phase 01 inspected `prisma/schema.prisma`, all 13 SQL migrations in `prisma/migrations/`, `.env` connection metadata (without exposing secrets), DNS resolution, Prisma client generation, and PostgreSQL integration tests.
+Phase 01 established verified, TLS-encrypted PostgreSQL connectivity against the user's Supabase project (`db.djpyafebswcydvexdqzc.supabase.co:5432`), reconciled an uninitialized `_prisma_migrations` history against pre-existing database tables without data loss, deployed all 3 missing migrations cleanly, and proved end-to-end persistence and transaction rollback via a live integration suite.
 
-- **Prisma Schema & Client:** `prisma/schema.prisma` (607 lines, 24 models, 7 enums) passes `npx prisma validate` and `prisma generate` (`v6.19.3`) with zero syntax or relational errors.
-- **Line 459 / `FdrBankVerificationRequest` Audit:** Inspected lines 427–460; the previously reported schema validation error around line 459 (`@@map("fdr_bank_verification_requests")`) is already resolved in the current working tree (`HEAD 70324c9`).
-- **Live Supabase Blocker:** `.env` configures `DATABASE_URL` pointing to `db.djpyafebswcydvexdqzc.supabase.co:5432`. Host-network DNS queries (`nslookup` for both `A` and `AAAA` records) return **`Non-existent domain` (`NXDOMAIN`)**, causing `npx prisma migrate status` to fail with `P1001: Can't reach database server`. In contrast, `aws-0-ap-south-1.pooler.supabase.com` and `supabase.co` resolve cleanly (`65.0.195.55`, `3.111.105.85`, `76.76.21.21`).
-- **No Unverified Passes:** Live database persistence tests (`stage2dPostgresRuntime.test.ts`, `prisma migrate status`) fail clearly as expected when PostgreSQL is unavailable rather than falling back to in-memory mocks. Storage migration and Phase 02 remain **blocked** until active Supabase connection credentials are supplied.
+- **Connectivity Root Cause Resolved:** Initial DNS checks returned `NXDOMAIN` while the Supabase project was paused. Once active, `db.djpyafebswcydvexdqzc.supabase.co` resolved via IPv6 (`2406:da18:1691:a202:0:e3a7:7a85:4219`, `ap-south-1`). Updated `.env` `DATABASE_URL` to enforce `?sslmode=require` while preserving the exact user-provided host, database, and credentials.
+- **Zero-Data-Loss Migration Reconciliation:** Live inspection discovered **21 pre-existing tables** and historical rows (corresponding to migrations #1–#10) with **no `_prisma_migrations` table**. Baselining migrations #1–#10 (`prisma migrate resolve --applied`) followed by `prisma migrate deploy` applied migrations #11–#13 cleanly—bringing the database to **24 tables, 73 indexes, and 13 applied migrations** with zero lost or altered historical data.
+- **Live PostgreSQL Integration Suite (`supabasePostgresIntegration.test.ts`):** **4 / 4 tests PASS** against live Supabase (and fail loudly with `PrismaClientInitializationError` when the database is unreachable).
 
 ---
 
 ## 2. Actual Connection Mode & Environment Configuration
 
-### 2.1 Observed `.env` Metadata (Secrets Redacted)
-- `.env` is present; `.env.local` is absent.
-- Only `DATABASE_URL` is configured:
+### 2.1 Verified Runtime & Migration Connection Mode
+- **Connection Mode:** Direct PostgreSQL over IPv6 + TLS (`ssl=on`, enforced via `?sslmode=require`).
+- **Redacted `.env` Connection Metadata:**
   - `protocol`: `postgresql:`
   - `host`: `db.djpyafebswcydvexdqzc.supabase.co`
   - `port`: `5432`
   - `database/path`: `/postgres`
-  - `query`: *(empty — no `sslmode=require`, `pgbouncer=true`, or `connection_limit` parameters)*
-- `DIRECT_URL` / `SHADOW_DATABASE_URL`: **Not configured**.
-
-### 2.2 DNS & Connectivity Diagnosis
-- **Command (`BypassSandbox: true`):** `nslookup db.djpyafebswcydvexdqzc.supabase.co` and `nslookup -type=AAAA db.djpyafebswcydvexdqzc.supabase.co`
-- **Result:** Both IPv4 (`A`) and IPv6 (`AAAA`) lookups returned **`Non-existent domain` (`NXDOMAIN`)**.
-- **Public Supabase DNS Control:** `nslookup aws-0-ap-south-1.pooler.supabase.com` returned `65.0.195.55`, `3.111.105.85`; `nslookup supabase.co` returned `76.76.21.21`.
-- **Root Cause:** The configured Supabase project reference (`djpyafebswcydvexdqzc`) does not resolve in Supabase DNS (project deleted, paused/deprovisioned, or project reference typo).
-- **Recommended Production Mode (Once Active Supabase Project Is Supplied):**
-  - **`DATABASE_URL` (Runtime):** Supabase **Supavisor Transaction Pooler** (`aws-0-<region>.pooler.supabase.com:6543/postgres?pgbouncer=true&sslmode=require`) for IPv4 compatibility and connection-pool resilience under Next.js server routes.
-  - **`DIRECT_URL` (Migrations):** Supabase **Supavisor Session Pooler** (`aws-0-<region>.pooler.supabase.com:5432/postgres?sslmode=require`) or IPv6 Direct (`db.<ref>.supabase.co:5432?sslmode=require`) paired with `directUrl = env("DIRECT_URL")` in `prisma/schema.prisma` for `npx prisma migrate deploy`.
-  - **Shadow Database:** Not required for `npx prisma migrate deploy` against shared/production Supabase (do **not** set `SHADOW_DATABASE_URL` equal to the primary DB).
+  - `query`: `?sslmode=require`
+- **Supavisor Pooler Check:** Probed `aws-0-ap-south-1.pooler.supabase.com` (`:5432` and `:6543`); TCP connects, but tenant auth on `aws-0-ap-south-1` returned `FATAL: (ENOTFOUND) tenant/user postgres.djpyafebswcydvexdqzc not found` (likely hosted on a different Supavisor cluster shard such as `aws-1-ap-south-1` or `aws-0-*` when copied from Connect UI). Direct `5432` over IPv6 succeeded reliably (`PostgreSQL 17.11`).
+- **Shadow Database:** None configured and none required (`prisma migrate deploy` runs cleanly without a shadow DB; never set shadow DB equal to primary DB).
+- **Important Deployment Caveat:** Serverless or IPv4-only runtimes (e.g., Vercel or IPv4-only Docker runners) cannot connect to an IPv6-only `db.<ref>.supabase.co:5432` host unless either the exact Supavisor Session/Transaction Pooler URI from *Supabase Dashboard → Connect* is used or Supabase's IPv4 add-on is enabled.
 
 ---
 
 ## 3. Schema Repairs & Inspection (`prisma/schema.prisma`)
 
-Full audit of all 607 lines (24 models, 7 enums):
+Full audit of all 607 lines (`24` models, `8` enums):
 
-- **Model Boundaries & Duplicate Declarations:** No duplicate models, fields, or broken block boundaries.
-- **`FdrBankVerificationRequest` (Lines 427–460):**
-  - Valid `@id @default(uuid())`, foreign key `fdrId -> FdrInstrument(id)` (`onDelete: Cascade`), inverse relation `bankVerifications FdrBankVerificationRequest[]` on `FdrInstrument`.
-  - Valid `@db.Decimal(15, 2)` on `requestedAmount` and `verifiedAmount`.
-  - Valid `@unique` on `correlationId` and `@@map("fdr_bank_verification_requests")` at line 459.
-  - *Minor observation (non-breaking, preserved):* `@unique` columns (`correlationId`, `FdrDocument.storageKey`, `DocumentMetadata.documentId`, `DocumentElaResult.documentId`, `FdrStorageCleanupJob.storageKey`) also declare redundant `@@index([...])`, matching the historical migrations. Left unchanged to preserve exact migration parity.
-- **Relations, Foreign Keys & Cascades:**
-  - `Institution` -> `User` (`Cascade`), `FdrInstrument` -> `Institution` (`Cascade`), self-relation `FdrReplacements` (`predecessorId` `onDelete: SetNull`), `FdrAuditLog` -> `FdrInstrument` / `Institution` (`onDelete: SetNull` so audit logs survive parent deletion).
-  - All document sub-entities (`DocumentExtraction`, `DocumentFieldCorrection`, `DocumentMetadata`, `DocumentBarcode`, `DocumentElaResult`, `DocumentLayoutFinding`, `DocumentVisualRegion`) cascade on delete cleanly.
-- **Decimal & Enum Definitions:**
-  - Monetary amounts use `Decimal @db.Decimal(15, 2)`; interest rate uses `Decimal @db.Decimal(5, 2)`.
-  - All 7 enums (`Role`, `FdrVerificationState`, `FdrAdministrativeState`, `FdrRenewalState`, `FdrDocumentType`, `AlertSeverity`, `AlertType`, `ReleaseRequestStatus` — *8 enums total*) match migration DDL verbatim.
-- **Schema Repairs Applied:** **None needed** for schema validity (`npx prisma validate` exits `0`). Adding `directUrl = env("DIRECT_URL")` is deferred until the user supplies both `DATABASE_URL` and `DIRECT_URL` so `.env` remains valid at all times.
+- **`FdrBankVerificationRequest` (Lines 427–460):** Verified `@id`, `fdrId` FK (`onDelete: Cascade`), `correlationId @unique`, `@db.Decimal(15, 2)` on `requestedAmount` and `verifiedAmount`, 4 explicit `@@index` clauses, and `@@map("fdr_bank_verification_requests")` at line 459. No broken syntax or invalid field declarations exist.
+- **Relations, Cascades & Constraints:** Verified bidirectional relations across `User`, `Institution`, `Facility`, `Faculty`, `Application`, `FdrInstrument` (including self-relation `FdrReplacements` with `onDelete: SetNull`), `FdrDocument` and its 7 child entities (`onDelete: Cascade`), `FdrAlert`, `FdrRiskFinding`, `FdrAssignment`, `FdrAuditLog` (`onDelete: SetNull`), and `FdrStorageCleanupJob`.
+- **Schema Repairs Applied:** **None needed** (`npx prisma validate` passed cleanly; Prisma Client `v6.19.3` generated in `767ms`).
 
 ---
 
-## 4. Migration History & Static Parity Audit (`prisma/migrations/`)
+## 4. Migration History & Reconciliation (`prisma/migrations/`)
 
-13 sequential migrations exist under `prisma/migrations/` (lock provider: `postgresql`):
+### 4.1 Pre-Migration Discovery in Live Supabase
+Before applying changes, inspecting `public` schema revealed:
+- **21 tables** (`applications` through `users`), **8 enums**, and **63 indexes** already existed, populated with pre-existing records:
+  - `users`: `2`, `institutions`: `2`, `fdr_instruments`: `1`, `fdr_documents`: `3`, `document_extractions`: `3` (`confidenceScore`: `0.98`, `0.59`, `0.32`), `document_metadata`: `2`, `document_ela_results`: `2`, `document_visual_regions`: `34`, `fdr_alerts`: `4`, `fdr_audit_logs`: `4`, `fdr_risk_findings`: `41`.
+- **`_prisma_migrations` was absent**, and the last 3 migrations (`20261107200000`, `20261111234500`, `20261115000000`) had **not** been applied (`fdr_assignments`, `fdr_storage_cleanup_jobs`, and `document_extractions.confidenceStatus` were missing; `confidenceScore` was `NOT NULL DEFAULT 0.0`).
 
-| # | Migration Directory | Key DDL & Invariants | Remote Applied Status |
-| :---: | :--- | :--- | :---: |
-| 1 | `20261027000000_init` | `Role` enum; `users`, `institutions`, `facilities`, `faculties`, `applications` | **UNVERIFIED (P1001)** |
-| 2 | `20261027130000_fdr_guardian_foundation` | 7 FDR enums; `fdr_instruments`, `fdr_documents`, `document_extractions`, `fdr_verification_events`, `fdr_renewal_requests`, `fdr_release_requests`, `fdr_alerts`, `fdr_risk_findings`, `fdr_audit_logs` | **UNVERIFIED (P1001)** |
-| 3 | `20261027140000_fdr_document_storage` | `storageKey` (`UNIQUE`), `sha256Checksum`, `uploadedByUserId`, `uploadedByRole`, `processingStatus` on `fdr_documents` | **UNVERIFIED (P1001)** |
-| 4 | `20261027150000_document_metadata_forensics` | `document_metadata` (`1:1` unique on `documentId`) | **UNVERIFIED (P1001)** |
-| 5 | `20261027160000_document_barcodes` | `document_barcodes` (`fdrId` + `documentId` FKs) | **UNVERIFIED (P1001)** |
-| 6 | `20261027170000_ocr_extractions` | Additional OCR provenance columns + `document_field_corrections` table | **UNVERIFIED (P1001)** |
-| 7 | `20261027180000_ela_and_layout_forensics` | `document_ela_results` + `document_layout_findings` tables | **UNVERIFIED (P1001)** |
-| 8 | `20261027190000_seal_and_signature_analysis` | `document_visual_regions` table | **UNVERIFIED (P1001)** |
-| 9 | `20261027200000_unified_risk_findings` | `documentId` FK, `category`, `sourceAnalysis`, `resolutionState`, `reviewerDecision` on `fdr_risk_findings` | **UNVERIFIED (P1001)** |
-| 10 | `20261027210000_bank_verification_provider` | `fdr_bank_verification_requests` table + 5 indexes | **UNVERIFIED (P1001)** |
-| 11 | `20261107200000_durable_assignments_and_storage_reconciliation` | `fdr_assignments` (incl. partial unique index `fdr_assignments_fdrId_active_unique_idx WHERE "status" = 'ACTIVE'`) + `fdr_storage_cleanup_jobs` | **UNVERIFIED (P1001)** |
-| 12 | `20261111234500_nullable_ocr_confidence_and_status` | Nullable `confidenceScore`, adds `confidenceStatus`, backfills `0.0 -> LEGACY_UNKNOWN` | **UNVERIFIED (P1001)** |
-| 13 | `20261115000000_drop_confidence_status_default` | Drops `DEFAULT` from `document_extractions.confidenceStatus` | **UNVERIFIED (P1001)** |
-
-> **Deployment Workflow Requirement:** Because migration #11 contains a raw PostgreSQL partial unique index (`WHERE "status" = 'ACTIVE'`) that Prisma schema syntax cannot natively represent, **always deploy with `npx prisma migrate deploy`** (never `prisma migrate reset` or `prisma migrate dev` against shared/Supabase databases).
+### 4.2 Reconciliation & Deployment Executed
+1. **Verified column-for-column parity** of all 21 live tables against migrations #1–#10 via `information_schema.columns`.
+2. **Baselined migrations #1–#10** using `prisma migrate resolve --applied <migration>` (`20261027000000_init` through `20261027210000_bank_verification_provider`).
+3. **Verified pending delta** via `prisma migrate status` (confirmed strictly #11–#13 pending).
+4. **Deployed pending migrations #11–#13** via `prisma migrate deploy`:
+   - `20261107200000_durable_assignments_and_storage_reconciliation`
+   - `20261111234500_nullable_ocr_confidence_and_status`
+   - `20261115000000_drop_confidence_status_default`
+5. **Post-Deploy Verification:** `prisma migrate status` reports **`Database schema is up to date!`** (`13` rows in `_prisma_migrations`, all with non-null `finished_at`).
 
 ---
 
-## 5. Tables & Indexes Verified
+## 5. Tables & Indexes Verified in Live Supabase
 
-- **Static Schema & Migration Parity:** All **24 tables**, **8 enums**, foreign keys, and custom partial unique index (`fdr_assignments_fdrId_active_unique_idx`) are reconciled across `prisma/schema.prisma` and `prisma/migrations/`.
-- **Live PostgreSQL Catalog Verification (`pg_tables`, `pg_index`, `_prisma_migrations`):** **BLOCKED** — Cannot inspect whether the target Supabase database is empty, partially migrated, or populated until valid Supabase host credentials are provided.
+- **Public Tables Verified (`24` domain tables + `_prisma_migrations`):**
+  `users`, `institutions`, `facilities`, `faculties`, `applications`, `fdr_instruments`, `fdr_documents`, `document_extractions`, `document_field_corrections`, `document_metadata`, `document_barcodes`, `document_ela_results`, `document_layout_findings`, `document_visual_regions`, `fdr_verification_events`, `fdr_bank_verification_requests`, `fdr_renewal_requests`, `fdr_release_requests`, `fdr_alerts`, `fdr_risk_findings`, `fdr_audit_logs`, `fdr_assignments`, `fdr_storage_cleanup_jobs`, plus `_prisma_migrations`.
+- **Indexes Verified (`73` indexes total in `public`):**
+  All PKs, unique keys, foreign-key/query indexes, and the raw PostgreSQL partial unique index:
+  `fdr_assignments_fdrId_active_unique_idx ON fdr_assignments("fdrId") WHERE "status" = 'ACTIVE'`.
+- **Migrated Column Verification (`document_extractions`):**
+  - `confidenceScore`: `double precision`, `is_nullable = YES`, `column_default = null`
+  - `confidenceStatus`: `text`, `is_nullable = YES`, `column_default = null`
 
 ---
 
-## 6. Real Database & Verification Test Results
+## 6. Real Database Tests & Persistence Verification
 
-| Command / Suite | Scope | Result | Observed Evidence |
+### 6.1 Added Live PostgreSQL Integration Suite
+Created [supabasePostgresIntegration.test.ts](file:///c:/Users/Kishore/OneDrive/Desktop/SIH%202026/src/lib/fdr/__tests__/supabasePostgresIntegration.test.ts), which connects directly to `DATABASE_URL` with zero mocks or silent fallbacks:
+
+| Test Case | Verified Behavior | Live Supabase Result | Offline / Blocked Behavior |
 | :--- | :--- | :---: | :--- |
-| `npx prisma validate` | Static Prisma schema syntax & relations | **PASS (Exit 0)** | `The schema at prisma\schema.prisma is valid` |
-| `prisma generate` (`CHECKPOINT_DISABLE=1`) | Prisma Client `v6.19.3` codegen | **PASS (Exit 0)** | `Generated Prisma Client (v6.19.3) to .\node_modules\@prisma\client in 2.14s` |
-| `npx prisma migrate status` (`BypassSandbox: true`) | Live Supabase DB migration state | **FAIL (Exit 1)** | `Error: P1001: Can't reach database server at db.djpyafebswcydvexdqzc.supabase.co:5432` |
-| `stage2dPostgresRuntime.test.ts` | Live PostgreSQL CRUD, partial unique index, `$transaction` rollback, FK cascade | **FAIL (Exit 1)** | Fails clearly (`docker inspect fdr-phase26-postgres-v2` cannot connect to `//./pipe/docker_engine` because Docker Desktop is not running) |
-| `npx tsc --noEmit` | TypeScript compilation post-`prisma generate` | **PASS (Exit 0)** | Exit code `0`, zero type errors *(verified on current `HEAD 70324c9`)* |
-| `npm test` (Phase 00 baseline on identical `HEAD 70324c9`) | 42 test files (`781` tests / `129` suites) | **770 PASS / 11 FAIL (Exit 1)** | Fails due to missing Docker Postgres (`1`), stale UI/sandbox assertions (`4`), and legacy synthetic-expectation tests (`6`) |
-| `npm run build` (Phase 00 baseline on identical `HEAD 70324c9`) | Next.js production build | **PASS (Online) / FAIL (Offline)** | Fails offline on Google Fonts fetch (`DM Sans` / `JetBrains Mono`); passes `12/12` routes with internet (`BypassSandbox: true`) |
+| **Test 1** | Direct connection, 24+ tables, 13+ finished migrations | **PASS (514ms)** | Fails with `PrismaClientInitializationError` |
+| **Test 2** | Interactive `$transaction` rollback leaves 0 orphan rows | **PASS (715ms)** | Cancelled on DB init failure |
+| **Test 3** | Atomic persistence of `User`, `Institution`, `FdrInstrument` (`Decimal`), `FdrDocument`, `DocumentMetadata`, `DocumentExtraction` (`null` confidence + `UNMEASURED`), `FdrRiskFinding`, `FdrAuditLog`, `FdrAssignment`, plus partial unique index rejection (`P2002`) | **PASS (3076ms)** | Cancelled on DB init failure |
+| **Test 4** | Fresh `PrismaClient` session retrieves all nested institutional & document relations (`amount = 1500000.75`) | **PASS (3481ms)** | Cancelled on DB init failure |
+
+All ephemeral `p01_*` test rows are deleted in `after()`, leaving pre-existing database records intact.
+
+### 6.2 Full Check & Test Matrix (Current Workspace)
+
+| Command | Context | Result | Notes |
+| :--- | :--- | :---: | :--- |
+| `prisma validate` | Schema validation | **PASS (Exit 0)** | Valid |
+| `prisma generate` | Client codegen (`v6.19.3`) | **PASS (Exit 0)** | Generated in `767ms` |
+| `prisma migrate status` | Connected to Supabase (`BypassSandbox: true`) | **PASS (Exit 0)** | `13 migrations`, `Database schema is up to date!` |
+| `supabasePostgresIntegration.test.ts` | Connected to Supabase (`BypassSandbox: true`) | **4 / 4 PASS** | `10.1s` |
+| `supabasePostgresIntegration.test.ts` | Offline sandbox (`BypassSandbox: false`) | **FAIL loudly (Exit 1)** | `PrismaClientInitializationError` (no silent mock pass) |
+| `npx tsc --noEmit` | TypeScript compilation | **PASS (Exit 0)** | Zero errors |
+| `npm run build` | Production build (`BypassSandbox: true`) | **PASS (Exit 0)** | `28.5s`, `12/12` routes compiled & static-generated |
+| `npm test` | Connected (`BypassSandbox: true`, 43 files / 785 tests) | **764 PASS / 21 FAIL** | See Section 6.3 regarding legacy offline-assumption test pollution |
+
+### 6.3 Critical Discovery During `npm test` Against Live Supabase
+Running the full `npm test` suite while `.env` points to a live Supabase database exposed an **existing test-isolation defect**:
+- Several legacy Phase 2 tests (`stage4HttpIntegration.test.ts` 4.5–4.9, `stage2StorageRecovery.test.ts` 2.6, `realDataContainment.test.ts`, `reactiveSync.test.ts`, `ocrEngine.test.ts:133`, `ocrRouteConfidenceStatus.test.ts:2170`, `fdrIntelligenceViews.test.ts`) invoke the shared `prisma` singleton **assuming `.env` PostgreSQL is unreachable** so they can assert `503 DATABASE_UNAVAILABLE` or in-memory fallbacks.
+- When Supabase IS reachable, those tests hit the live DB, fail their offline `503` assertions, and created 6 test rows (`2` alerts, `1` assignment, `2` audit logs, `1` storage cleanup job) plus toggled `isResolved` on 2 historical alerts.
+- **Remediation Applied:** All 6 test-polluted rows created at `2026-12-07T13:19Z` were cleanly removed by UUID and the 2 historical alerts (`c668aba1-...`, `18206904-...`) were restored to `isResolved: false, resolvedAt: null`. Final verified counts match pre-Phase 01 state identically (`users: 2`, `institutions: 2`, `fdr_instruments: 1`, `fdr_documents: 3`, `document_extractions: 3`, `document_metadata: 2`, `document_ela_results: 2`, `document_visual_regions: 34`, `fdr_alerts: 4`, `fdr_audit_logs: 4`, `fdr_risk_findings: 41`, `fdr_assignments: 0`, `fdr_storage_cleanup_jobs: 0`).
 
 ---
 
-## 7. Persistence Verification Results
+## 7. Remaining Blockers (Post-Phase 01)
 
-Direct PostgreSQL verification of:
-- Prisma connection & `_prisma_migrations` state
-- `FdrInstrument` creation and retrieval
-- `FdrDocument` / `DocumentMetadata` / `DocumentExtraction` persistence
-- `FdrRiskFinding` and `FdrAuditLog` persistence
-- `Institution` relationship integrity
-- Interactive `$transaction` rollback behavior and cross-session durability
-
-**Status:** **NOT EXECUTED (BLOCKED)** — Neither the remote Supabase instance (`db.djpyafebswcydvexdqzc.supabase.co` = `NXDOMAIN`) nor a local PostgreSQL Docker container (`//./pipe/docker_engine` unavailable) is reachable. No synthetic or in-memory substitutions were used.
-
----
-
-## 8. Remaining Blockers & Required User Action
-
-1. **CRITICAL — Invalid / Unreachable Supabase Project Host (`djpyafebswcydvexdqzc`):**
-   - `db.djpyafebswcydvexdqzc.supabase.co` returns `NXDOMAIN` for both IPv4 and IPv6.
-   - **Action Needed:** Log in to the Supabase dashboard, verify whether project `djpyafebswcydvexdqzc` is active/paused or replaced, and provide the **Supavisor Pooler URL** (transaction `6543` and/or session `5432`) from *Project Settings -> Database -> Connect* (or start Docker Desktop locally if an isolated local Postgres instance should be verified first).
-2. **HIGH — Missing `directUrl` Configuration for Pooled Supabase Deployments:**
-   - Once the active Supabase Pooler + Direct/Session URLs are available, configure `DATABASE_URL` (pooled runtime) + `DIRECT_URL` (session/direct migrations) in `.env` and `prisma/schema.prisma`.
-3. **HIGH — Pre-Existing Test Suite Drift (11 Failing Tests in `npm test`):**
-   - Scheduled for stabilization after live Supabase connectivity is established.
-
-> **Phase Gate:** Per Phase 01 governance, storage migration and Phase 02 remain **halted** until live PostgreSQL connectivity, `npx prisma migrate status`, and real DB CRUD/transaction persistence checks pass.
+1. **Test-Database Isolation (`npm test`):** Offline-contract tests in `src/lib/fdr/__tests__/` must explicitly mock/disconnect Prisma or isolate against a dedicated `TEST_DATABASE_URL` instead of relying on `.env` being unreachable; `stage2dPostgresRuntime.test.ts` also requires Docker container `fdr-phase26-postgres-v2` (Docker Desktop currently offline).
+2. **IPv4 / Serverless Pooling:** If deploying to an IPv4-only host (such as Vercel), obtain the exact project-specific **Supavisor Pooler URI** (`aws-0-<cluster>` or `aws-1-<cluster>` on `:6543` / `:5432`) from Supabase Dashboard → *Connect* and pair with `directUrl` in `prisma/schema.prisma`.
+3. **Carried-Forward Phase 00 Security Blockers (Ready for Next Phase):**
+   - Unauthenticated `"use server"` actions (`src/lib/fdr/service.ts`, `src/app/admin/dashboard/actions.ts`) + missing `/login` UI route.
+   - Missing `AUTH_SECRET` in `.env` for `NODE_ENV=production`.
+   - Silent mock/simulated success catch blocks (`resolveRiskFinding` `RESOLVED_MOCK`, `updateApplicationScrutiny`).
+   - Non-transactional workflow writes in `transitionReleaseRequest()` and `submitFdrRenewalAction()`.
+   - Local private file storage migration (ready to design/execute now that Phase 01 PostgreSQL persistence is verified).

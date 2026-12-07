@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
-import { retrieveDocument } from "@/lib/storage/fdrStorage";
+import { resolveAuthContext } from "@/lib/fdr/auth";
+import {
+  authorizeFdrDocumentAccess,
+  authorizationFailureResponse,
+} from "@/lib/fdr/documentAuthorization";
+import {
+  InvalidStorageKeyError,
+  resolveCategoryForDocumentType,
+  retrieveDocument,
+  StorageUnavailableError,
+} from "@/lib/storage/fdrStorage";
 import {
   detectSealAndSignatureRegions,
   persistDocumentVisualRegions,
@@ -36,6 +45,7 @@ export async function GET(
   let docRecord: {
     id: string;
     fdrId: string;
+    documentType: string;
     fileName: string;
     mimeType: string;
     storageKey: string | null;
@@ -53,6 +63,7 @@ export async function GET(
       docRecord = {
         id: dbDoc.id,
         fdrId: dbDoc.fdrId,
+        documentType: dbDoc.documentType,
         fileName: dbDoc.fileName,
         mimeType: dbDoc.mimeType,
         storageKey: dbDoc.storageKey,
@@ -104,6 +115,7 @@ export async function GET(
       docRecord = {
         id: inMemDoc.id,
         fdrId: inMemDoc.fdrId,
+        documentType: inMemDoc.documentType || "FDR_CERTIFICATE_SCAN",
         fileName: inMemDoc.fileName,
         mimeType: inMemDoc.mimeType,
         storageKey: inMemDoc.storageKey,
@@ -119,14 +131,18 @@ export async function GET(
     );
   }
 
-  // 3. Enforce institutional authorization boundary
-  const institutionId = docRecord.fdr?.institutionId || "inst-default";
-  const authCheck = verifyFdrAccess(auth, institutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
+  // 3. Enforce FDR association, user role, institutional authorization, and reviewer assignment
+  const institutionId = docRecord.fdr?.institutionId || "UNKNOWN";
+  const authz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId,
+    documentFdrId: docRecord.fdrId,
+    institutionId,
+    operation: "forensic",
+  });
+  if (!authz.allowed) {
+    return authorizationFailureResponse(authz);
   }
 
   // 4. Return cached regions if already present
@@ -149,7 +165,24 @@ export async function GET(
     );
   }
 
-  const stored = await retrieveDocument(docRecord.storageKey);
+  let stored;
+  try {
+    stored = await retrieveDocument(docRecord.storageKey, {
+      category: resolveCategoryForDocumentType(docRecord.documentType),
+      mimeType: docRecord.mimeType,
+    });
+  } catch (err: unknown) {
+    if (err instanceof InvalidStorageKeyError) {
+      return NextResponse.json({ error: "Invalid Storage Key", message: err.message }, { status: 400 });
+    }
+    if (err instanceof StorageUnavailableError) {
+      return NextResponse.json(
+        { error: "STORAGE_UNAVAILABLE", message: "Private document storage provider is unavailable." },
+        { status: 503 }
+      );
+    }
+    throw err;
+  }
   if (!stored) {
     return NextResponse.json(
       { error: "Not Found", message: "Document file not found in storage vault." },

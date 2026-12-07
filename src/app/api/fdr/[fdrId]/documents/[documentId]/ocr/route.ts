@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
-import { retrieveDocument } from "@/lib/storage/fdrStorage";
+import { resolveAuthContext } from "@/lib/fdr/auth";
+import {
+  authorizeFdrDocumentAccess,
+  authorizationFailureResponse,
+} from "@/lib/fdr/documentAuthorization";
+import {
+  InvalidStorageKeyError,
+  resolveCategoryForDocumentType,
+  retrieveDocument,
+  StorageUnavailableError,
+} from "@/lib/storage/fdrStorage";
 import {
   processDocumentOcr,
   persistDocumentExtraction,
@@ -38,6 +47,7 @@ export async function GET(
 
   // 2. Query document and extraction
   let institutionId: string | null = null;
+  let documentType: string = "FDR_CERTIFICATE_SCAN";
   let storageKey: string | null = null;
   let mimeType: string = "application/pdf";
 
@@ -54,15 +64,20 @@ export async function GET(
 
     if (dbDoc) {
       institutionId = dbDoc.fdr.institutionId;
+      documentType = dbDoc.documentType;
       storageKey = dbDoc.storageKey;
       mimeType = dbDoc.mimeType;
 
-      const authCheck = verifyFdrAccess(auth, institutionId);
-      if (!authCheck.allowed) {
-        return NextResponse.json(
-          { error: "Forbidden", message: authCheck.reason },
-          { status: 403 }
-        );
+      const getAuthz = await authorizeFdrDocumentAccess({
+        auth,
+        fdrId,
+        documentId,
+        documentFdrId: dbDoc.fdrId,
+        institutionId,
+        operation: "forensic",
+      });
+      if (!getAuthz.allowed) {
+        return authorizationFailureResponse(getAuthz);
       }
 
       if (dbDoc.extractions && dbDoc.extractions.length > 0) {
@@ -164,16 +179,6 @@ export async function GET(
     );
   }
 
-  if (institutionId) {
-    const authCheck = verifyFdrAccess(auth, institutionId);
-    if (!authCheck.allowed) {
-      return NextResponse.json(
-        { error: "Forbidden", message: authCheck.reason },
-        { status: 403 }
-      );
-    }
-  }
-
   const cached = getInMemoryExtraction(documentId);
   if (cached) {
     return NextResponse.json({
@@ -190,7 +195,10 @@ export async function GET(
   // On-the-fly execution if file in vault
   if (storageKey) {
     try {
-      const fileData = await retrieveDocument(storageKey);
+      const fileData = await retrieveDocument(storageKey, {
+        category: resolveCategoryForDocumentType(documentType),
+        mimeType,
+      });
       if (fileData) {
         const ocrResult = await processDocumentOcr(documentId, fileData.buffer, mimeType);
         const persistenceOutcome = await persistDocumentExtraction(documentId, ocrResult);
@@ -236,6 +244,8 @@ export async function POST(
   }
 
   let institutionId: string | null = null;
+  let documentFdrId = fdrId;
+  let documentType = "FDR_CERTIFICATE_SCAN";
   let storageKey: string | null = null;
   let mimeType: string = "application/pdf";
   let fdrNumber = fdrId;
@@ -248,6 +258,8 @@ export async function POST(
 
     if (dbDoc) {
       institutionId = dbDoc.fdr.institutionId;
+      documentFdrId = dbDoc.fdrId;
+      documentType = dbDoc.documentType;
       storageKey = dbDoc.storageKey;
       mimeType = dbDoc.mimeType;
       fdrNumber = dbDoc.fdr.fdrNumber;
@@ -279,12 +291,16 @@ export async function POST(
     );
   }
 
-  const authCheck = verifyFdrAccess(auth, institutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
+  const postAuthz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId,
+    documentFdrId,
+    institutionId,
+    operation: "forensic",
+  });
+  if (!postAuthz.allowed) {
+    return authorizationFailureResponse(postAuthz);
   }
 
   if (!storageKey) {
@@ -294,7 +310,24 @@ export async function POST(
     );
   }
 
-  const fileData = await retrieveDocument(storageKey);
+  let fileData;
+  try {
+    fileData = await retrieveDocument(storageKey, {
+      category: resolveCategoryForDocumentType(documentType),
+      mimeType,
+    });
+  } catch (err: unknown) {
+    if (err instanceof InvalidStorageKeyError) {
+      return NextResponse.json({ error: "Invalid Storage Key", message: err.message }, { status: 400 });
+    }
+    if (err instanceof StorageUnavailableError) {
+      return NextResponse.json(
+        { error: "STORAGE_UNAVAILABLE", message: "Private document storage provider is unavailable." },
+        { status: 503 }
+      );
+    }
+    throw err;
+  }
   if (!fileData) {
     return NextResponse.json(
       { error: "File Missing", message: "Document could not be retrieved from private vault." },

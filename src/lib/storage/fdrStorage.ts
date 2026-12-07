@@ -2,157 +2,192 @@ import fs from "fs";
 import path from "path";
 import crypto from "crypto";
 import prisma, { isDatabaseExpectedOnline } from "../db.ts";
+import {
+  getLocalStorageDirectory,
+  LocalStorageProvider,
+} from "./localStorageProvider.ts";
+import { SupabaseStorageProvider } from "./supabaseStorageProvider.ts";
+import {
+  assertValidStorageKey,
+  type ChecksumVerificationResult,
+  computeSha256,
+  getPrivateBucketName,
+  InvalidStorageKeyError,
+  resolveBucketForDocumentType,
+  resolveCategoryForDocumentType,
+  type RetrieveDocumentResult,
+  type SaveDocumentResult,
+  type SignedAccessUrlOptions,
+  type SignedAccessUrlResult,
+  STORAGE_KEY_REGEX,
+  type StorageBucketCategory,
+  StorageChecksumMismatchError,
+  type StorageObjectMetadata,
+  type StorageOperationOptions,
+  type StorageProvider,
+  type StorageProviderKind,
+  StorageUnavailableError,
+} from "./types.ts";
+
+export {
+  computeSha256,
+  getPrivateBucketName,
+  InvalidStorageKeyError,
+  resolveBucketForDocumentType,
+  resolveCategoryForDocumentType,
+  StorageChecksumMismatchError,
+  StorageUnavailableError,
+};
+export type {
+  ChecksumVerificationResult,
+  RetrieveDocumentResult,
+  SaveDocumentResult,
+  SignedAccessUrlOptions,
+  SignedAccessUrlResult,
+  StorageBucketCategory,
+  StorageObjectMetadata,
+  StorageOperationOptions,
+  StorageProvider,
+  StorageProviderKind,
+};
+export { verifySignedStorageAccessToken } from "./signedAccess.ts";
 
 /**
  * SIH26265 FDR Guardian AI - Private Document Storage Service
  *
- * Enforces secure, isolated storage for sensitive financial deposit receipts,
- * bank lien endorsement letters, and tripartite agreements.
+ * Provider-backed secure storage enforcing isolation for sensitive financial deposit
+ * receipts, bank correspondence/supporting evidence, and forensic ELA diagnostics.
  *
  * CRITICAL SECURITY INVARIANTS:
- * 1. Files are NEVER stored in public/ or served via static routes.
- * 2. Filenames on disk are opaque random UUID storage keys (preventing path traversal).
- * 3. Retrieval requires authorized server operations and strict institution-scoping.
- * 4. Content integrity is guarded by SHA-256 cryptographic checksums.
- *
- * ARCHITECTURAL LIMITATION NOTE:
- * Local private storage writes to the local server volume. In multi-instance or serverless
- * deployments, this abstraction can be configured to use S3/Azure Blob/GCS without changing
- * the service contract.
+ * 1. Files are NEVER stored in public/ or public buckets.
+ * 2. Filenames / object keys are opaque random UUID storage keys (never institution names or FDR numbers).
+ * 3. Retrieval requires authorized server operations, strict institution scoping, and SHA-256 verification.
+ * 4. Storage outages fail loudly (StorageUnavailableError / HTTP 503) instead of faking success.
  */
 
-// Storage directory resides strictly outside the public web root
-const DEFAULT_STORAGE_PATH = path.join(process.cwd(), "storage", "private", "fdr-documents");
+let customProviderOverride: StorageProvider | null = null;
+const defaultLocalProvider = new LocalStorageProvider();
+const defaultSupabaseProvider = new SupabaseStorageProvider();
 
 export function getStorageDirectory(): string {
-  const customDir = process.env.FDR_STORAGE_DIR;
-  const dir = customDir ? path.resolve(customDir) : DEFAULT_STORAGE_PATH;
-  return dir;
+  return getLocalStorageDirectory();
 }
 
-/**
- * Ensures the target storage directory exists with restricted permissions
- */
-async function ensureStorageDirectory(): Promise<string> {
-  const dir = getStorageDirectory();
-  try {
-    await fs.promises.mkdir(dir, { recursive: true });
-  } catch (err: unknown) {
-    const error = err as NodeJS.ErrnoException;
-    if (error.code !== "EEXIST") {
-      throw new Error(`Failed to initialize private FDR storage directory: ${error.message}`);
-    }
+export function getActiveStorageProviderKind(): StorageProviderKind {
+  if (customProviderOverride) {
+    return customProviderOverride.kind;
   }
-  return dir;
+
+  const configured = (process.env.FDR_STORAGE_PROVIDER || "auto").trim().toLowerCase();
+  if (configured === "local") {
+    return "local";
+  }
+  if (configured === "supabase") {
+    return "supabase";
+  }
+
+  const hasSupabaseUrl = Boolean((process.env.SUPABASE_URL || "").trim());
+  const hasServiceRole = Boolean((process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim());
+  return hasSupabaseUrl && hasServiceRole ? "supabase" : "local";
 }
 
-/**
- * Strict regex validation for storage keys to prohibit any path manipulation
- */
-const STORAGE_KEY_REGEX = /^[a-zA-Z0-9_-]{10,128}$/;
+export function getActiveStorageProvider(): StorageProvider {
+  if (customProviderOverride) {
+    return customProviderOverride;
+  }
+  return getActiveStorageProviderKind() === "supabase"
+    ? defaultSupabaseProvider
+    : defaultLocalProvider;
+}
+
+export function setStorageProviderForTest(provider: StorageProvider | null): void {
+  customProviderOverride = provider;
+}
 
 export function generateStorageKey(): string {
   const uniqueId = crypto.randomUUID().replace(/-/g, "");
   return `fdr_doc_${Date.now()}_${uniqueId}`;
 }
 
-export function computeSha256(buffer: Buffer): string {
-  return crypto.createHash("sha256").update(buffer).digest("hex");
-}
-
-/**
- * Resolves physical file path safely while guaranteeing it remains within the storage boundary
- */
-function resolveSafePath(storageKey: string): string {
-  if (!STORAGE_KEY_REGEX.test(storageKey)) {
-    throw new Error("Security Alert: Invalid storage key format. Possible path traversal attempt.");
-  }
-
-  const baseDir = getStorageDirectory();
-  const filePath = path.resolve(baseDir, `${storageKey}.dat`);
-
-  // Canonical boundary check
-  const resolvedBase = path.resolve(baseDir);
-  if (!filePath.startsWith(resolvedBase + path.sep)) {
-    throw new Error("Security Alert: Storage path traversal detected.");
-  }
-
-  return filePath;
-}
-
-/**
- * Atomically saves a validated document buffer to private storage
- */
-export async function saveDocument(
-  storageKey: string,
-  buffer: Buffer
-): Promise<{ bytesWritten: number; checksum: string }> {
-  await ensureStorageDirectory();
-  const safePath = resolveSafePath(storageKey);
-  const checksum = computeSha256(buffer);
-
-  // Write file with atomic mode 0o600 (owner read/write only)
-  await fs.promises.writeFile(safePath, buffer, { mode: 0o600, flag: "wx" });
-
-  return {
-    bytesWritten: buffer.length,
-    checksum,
-  };
-}
-
-/**
- * Retrieves a document from private storage for streaming to an authorized client
- */
-export async function retrieveDocument(
-  storageKey: string
-): Promise<{ buffer: Buffer; size: number; checksum: string } | null> {
+export function isValidStorageKey(storageKey: string): boolean {
   try {
-    const safePath = resolveSafePath(storageKey);
-    const buffer = await fs.promises.readFile(safePath);
-    const checksum = computeSha256(buffer);
-
-    return {
-      buffer,
-      size: buffer.length,
-      checksum,
-    };
-  } catch (err: unknown) {
-    const error = err as NodeJS.ErrnoException;
-    if (error.code === "ENOENT") {
-      return null;
-    }
-    throw error;
-  }
-}
-
-/**
- * Securely deletes a document (used for rollback during failed database transactions or deletion)
- */
-export async function deleteDocument(storageKey: string): Promise<boolean> {
-  try {
-    const safePath = resolveSafePath(storageKey);
-    await fs.promises.unlink(safePath);
-    return true;
-  } catch (err: unknown) {
-    const error = err as NodeJS.ErrnoException;
-    if (error.code === "ENOENT") {
-      return false;
-    }
-    throw error;
-  }
-}
-
-/**
- * Checks if a document physically exists in private storage
- */
-export async function storageFileExists(storageKey: string): Promise<boolean> {
-  try {
-    const safePath = resolveSafePath(storageKey);
-    await fs.promises.access(safePath, fs.constants.F_OK);
+    assertValidStorageKey(storageKey);
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * Atomically saves a validated document buffer to private storage.
+ */
+export async function saveDocument(
+  storageKey: string,
+  buffer: Buffer,
+  options?: StorageOperationOptions
+): Promise<SaveDocumentResult> {
+  return getActiveStorageProvider().saveDocument(storageKey, buffer, options);
+}
+
+/**
+ * Retrieves a document from private storage for streaming to an authorized client.
+ */
+export async function retrieveDocument(
+  storageKey: string,
+  options?: StorageOperationOptions
+): Promise<RetrieveDocumentResult | null> {
+  return getActiveStorageProvider().retrieveDocument(storageKey, options);
+}
+
+/**
+ * Securely deletes a document (used for rollback during failed database transactions or deletion).
+ */
+export async function deleteDocument(
+  storageKey: string,
+  options?: StorageOperationOptions
+): Promise<boolean> {
+  return getActiveStorageProvider().deleteDocument(storageKey, options);
+}
+
+/**
+ * Checks if a document physically exists in private storage.
+ */
+export async function storageFileExists(
+  storageKey: string,
+  options?: StorageOperationOptions
+): Promise<boolean> {
+  return getActiveStorageProvider().exists(storageKey, options);
+}
+
+/**
+ * Retrieves private storage object metadata without modifying content.
+ */
+export async function getStorageMetadata(
+  storageKey: string,
+  options?: StorageOperationOptions
+): Promise<StorageObjectMetadata | null> {
+  return getActiveStorageProvider().getMetadata(storageKey, options);
+}
+
+/**
+ * Verifies stored object SHA-256 integrity against expected cryptographic digest.
+ */
+export async function verifyDocumentChecksum(
+  storageKey: string,
+  expectedSha256: string,
+  options?: StorageOperationOptions
+): Promise<ChecksumVerificationResult> {
+  return getActiveStorageProvider().verifyChecksum(storageKey, expectedSha256, options);
+}
+
+/**
+ * Issues a short-lived server-authorized access URL coupled to an authenticated session.
+ */
+export async function createAuthorizedStorageAccessUrl(
+  storageKey: string,
+  options: SignedAccessUrlOptions
+): Promise<SignedAccessUrlResult> {
+  return getActiveStorageProvider().createSignedAccessUrl(storageKey, options);
 }
 
 /**
@@ -429,6 +464,7 @@ export async function cleanupUncommittedDocument(
     sha256Checksum?: string;
     fileSizeBytes?: number;
     reason?: string;
+    category?: StorageBucketCategory;
   }
 ): Promise<{
   cleaned: boolean;
@@ -437,15 +473,16 @@ export async function cleanupUncommittedDocument(
   trackedInDatabase?: boolean;
 }> {
   try {
-    const deleted = await deleteDocument(storageKey);
+    const opOptions = meta?.category ? { category: meta.category } : undefined;
+    await deleteDocument(storageKey, opOptions);
     // Requirement 6: Do not mark cleanup successful until deletion is confirmed
-    const stillExists = await storageFileExists(storageKey);
+    const stillExists = await storageFileExists(storageKey, opOptions);
     if (!stillExists) {
       // If journal entry existed, mark it as completed
       await updateJournalEntryStatus(storageKey, "COMPLETED");
       return { cleaned: true };
     } else {
-      throw new Error(`File '${storageKey}' still exists on disk after deleteDocument.`);
+      throw new Error(`File '${storageKey}' still exists on storage after deleteDocument.`);
     }
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);

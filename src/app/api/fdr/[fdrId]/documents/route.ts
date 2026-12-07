@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import { resolveAuthContext } from "@/lib/fdr/auth";
+import {
+  authorizeFdrDocumentAccess,
+  authorizationFailureResponse,
+} from "@/lib/fdr/documentAuthorization";
 import { validateDocumentFile } from "@/lib/fdr/validation";
 import {
   generateStorageKey,
   saveDocument,
-  deleteDocument,
   cleanupUncommittedDocument,
+  resolveCategoryForDocumentType,
+  StorageUnavailableError,
 } from "@/lib/storage/fdrStorage";
 import {
   analyzeDocumentMetadata,
@@ -127,13 +132,17 @@ export async function POST(
     );
   }
 
-  // Enforce server-side institutional boundary
-  const authCheck = verifyFdrAccess(auth, fdrInstitutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
+  // Enforce server-side role and institutional ownership boundary
+  const uploadAuthz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId: "pending-upload",
+    documentFdrId: fdrId,
+    institutionId: fdrInstitutionId,
+    operation: "upload",
+  });
+  if (!uploadAuthz.allowed) {
+    return authorizationFailureResponse(uploadAuthz);
   }
 
   // 3. Process multipart form data
@@ -196,11 +205,24 @@ export async function POST(
 
   // 5. Store file in private storage
   const storageKey = generateStorageKey();
+  const storageCategory = resolveCategoryForDocumentType(documentType);
   let storageResult: { bytesWritten: number; checksum: string };
 
   try {
-    storageResult = await saveDocument(storageKey, buffer);
+    storageResult = await saveDocument(storageKey, buffer, {
+      category: storageCategory,
+      mimeType: validation.detectedMimeType || file.type || "application/octet-stream",
+    });
   } catch (storageErr: unknown) {
+    if (storageErr instanceof StorageUnavailableError) {
+      return NextResponse.json(
+        {
+          error: "STORAGE_UNAVAILABLE",
+          message: `Private document storage is unavailable: ${storageErr.message}`,
+        },
+        { status: 503 }
+      );
+    }
     const error = storageErr as Error;
     return NextResponse.json(
       { error: "Storage Error", message: `Failed to persist document to private storage: ${error.message}` },
@@ -211,6 +233,7 @@ export async function POST(
   // 6. Database record, metadata forensics, barcode extraction & audit logging with automatic rollback on error
   const documentId = `doc_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
   const downloadUrl = `/api/fdr/${fdrId}/documents/${documentId}/download`;
+  let elaDiagnosticKeyForRollback: string | null = null;
 
   // 6. Execute Enhanced High-Efficiency AI & Forensic Vision Pipeline (Parallel Stages)
   try {
@@ -227,6 +250,7 @@ export async function POST(
       isPdf ? analyzePdfStructuralIntegrity(documentId, buffer) : Promise.resolve(null),
       scanDocumentForMalware(buffer),
     ]);
+    elaDiagnosticKeyForRollback = elaResult?.diagnosticStorageKey || null;
     const phase1Duration = Date.now() - phase1Start;
 
     // Phase 2: Parallel layout, visual region, and dual-stream consistency analysis
@@ -582,7 +606,14 @@ export async function POST(
         sha256Checksum: storageResult.checksum,
         fileSizeBytes: validation.fileSizeBytes,
         reason: "TRANSACTION_ABORTED_OR_DATABASE_ERROR",
+        category: storageCategory,
       });
+      if (elaDiagnosticKeyForRollback) {
+        await cleanupUncommittedDocument(elaDiagnosticKeyForRollback, {
+          reason: "TRANSACTION_ABORTED_ELA_CLEANUP",
+          category: "FORENSIC_DIAGNOSTIC",
+        });
+      }
 
       return NextResponse.json(
         {
@@ -599,7 +630,14 @@ export async function POST(
       sha256Checksum: storageResult.checksum,
       fileSizeBytes: validation.fileSizeBytes,
       reason: "DATABASE_OFFLINE_UPLOAD_ABORTED",
+      category: storageCategory,
     });
+    if (elaDiagnosticKeyForRollback) {
+      await cleanupUncommittedDocument(elaDiagnosticKeyForRollback, {
+        reason: "DATABASE_OFFLINE_ELA_CLEANUP",
+        category: "FORENSIC_DIAGNOSTIC",
+      });
+    }
 
     return NextResponse.json(
       {
@@ -611,6 +649,18 @@ export async function POST(
     );
   }
   } catch (pipelineErr: unknown) {
+    await cleanupUncommittedDocument(storageKey, {
+      sha256Checksum: storageResult.checksum,
+      fileSizeBytes: validation.fileSizeBytes,
+      reason: "PIPELINE_ERROR_ROLLBACK",
+      category: storageCategory,
+    });
+    if (elaDiagnosticKeyForRollback) {
+      await cleanupUncommittedDocument(elaDiagnosticKeyForRollback, {
+        reason: "PIPELINE_ERROR_ELA_ROLLBACK",
+        category: "FORENSIC_DIAGNOSTIC",
+      });
+    }
     console.error("[Documents Route] Forensic pipeline failed:", pipelineErr);
     return NextResponse.json(
       {
@@ -653,13 +703,17 @@ export async function GET(
       );
     }
 
-    // Enforce object-level tenancy authorization (BOLA defense)
-    const access = verifyFdrAccess(auth, instrument.institutionId);
-    if (!access.allowed) {
-      return NextResponse.json(
-        { error: "Forbidden", message: access.reason || "Access denied." },
-        { status: 403 }
-      );
+    // Enforce role, institutional ownership, and reviewer assignment
+    const viewAuthz = await authorizeFdrDocumentAccess({
+      auth,
+      fdrId,
+      documentId: "list",
+      documentFdrId: fdrId,
+      institutionId: instrument.institutionId,
+      operation: "view",
+    });
+    if (!viewAuthz.allowed) {
+      return authorizationFailureResponse(viewAuthz);
     }
 
     const docs = await prisma.fdrDocument.findMany({

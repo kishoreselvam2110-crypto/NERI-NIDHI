@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
-import { retrieveDocument } from "@/lib/storage/fdrStorage";
-import { getInMemoryElaResult } from "@/lib/fdr/elaAndLayoutAnalyzer";
-import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
+import { resolveAuthContext } from "@/lib/fdr/auth";
+import {
+  authorizeFdrDocumentAccess,
+  authorizationFailureResponse,
+} from "@/lib/fdr/documentAuthorization";
+import {
+  InvalidStorageKeyError,
+  retrieveDocument,
+  StorageUnavailableError,
+} from "@/lib/storage/fdrStorage";
 
 /**
  * GET /api/fdr/[fdrId]/documents/[documentId]/ela/image
@@ -64,14 +70,23 @@ export async function GET(
     );
   }
 
-  // 3. Enforce institutional authorization boundary
-  const institutionId = docRecord.fdr?.institutionId || "inst-default";
-  const authCheck = verifyFdrAccess(auth, institutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
+  // 3. Enforce FDR association, role, institutional tenancy, reviewer assignment & optional signed token
+  const urlObj = new URL(req.url, "http://localhost");
+  const accessToken = urlObj.searchParams.get("accessToken");
+  const institutionId = docRecord.fdr?.institutionId || "UNKNOWN";
+  const authz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId,
+    documentFdrId: docRecord.fdrId,
+    institutionId,
+    operation: "forensic",
+    storageKey: docRecord.diagnosticStorageKey,
+    kind: "ela",
+    accessToken,
+  });
+  if (!authz.allowed) {
+    return authorizationFailureResponse(authz);
   }
 
   if (!docRecord.diagnosticStorageKey) {
@@ -85,7 +100,27 @@ export async function GET(
   }
 
   // 4. Retrieve diagnostic image buffer from private storage
-  const stored = await retrieveDocument(docRecord.diagnosticStorageKey);
+  let stored;
+  try {
+    stored = await retrieveDocument(docRecord.diagnosticStorageKey, {
+      category: "FORENSIC_DIAGNOSTIC",
+      mimeType: "image/png",
+    });
+  } catch (err: unknown) {
+    if (err instanceof InvalidStorageKeyError) {
+      return NextResponse.json(
+        { error: "Invalid Storage Key", message: err.message },
+        { status: 400 }
+      );
+    }
+    if (err instanceof StorageUnavailableError) {
+      return NextResponse.json(
+        { error: "STORAGE_UNAVAILABLE", message: "Private diagnostic storage is unavailable." },
+        { status: 503 }
+      );
+    }
+    throw err;
+  }
   if (!stored) {
     return NextResponse.json(
       { error: "Not Found", message: "Diagnostic image file not found in vault storage." },
