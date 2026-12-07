@@ -17,18 +17,22 @@ import {
   clearRecoveryJournalForTest,
   getRecoveryJournalPath,
   MAX_CLEANUP_ATTEMPTS,
+  setStorageProviderForTest,
   type StorageRecoveryJournalEntry,
 } from "../../storage/fdrStorage.ts";
+import { LocalStorageProvider } from "../../storage/localStorageProvider.ts";
 
 describe("FDR Guardian AI - Phase 2.5 Stage 2: BLK-24-03 Storage Recovery Journal Suite", () => {
   const TEST_STORAGE_KEY_PREFIX = "test_fdr_doc_stage2_";
 
   beforeEach(async () => {
+    setStorageProviderForTest(new LocalStorageProvider());
     await clearRecoveryJournalForTest();
   });
 
   afterEach(async () => {
     await clearRecoveryJournalForTest();
+    setStorageProviderForTest(null);
   });
 
   // =========================================================================

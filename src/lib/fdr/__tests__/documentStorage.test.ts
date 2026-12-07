@@ -17,7 +17,9 @@ import {
   generateStorageKey,
   computeSha256,
   getStorageDirectory,
+  setStorageProviderForTest,
 } from "../../storage/fdrStorage.ts";
+import { LocalStorageProvider } from "../../storage/localStorageProvider.ts";
 import {
   resolveAuthContext,
   verifyFdrAccess,
@@ -95,11 +97,16 @@ describe("FDR Document Ingestion - Content & Magic-Byte Validation", () => {
 describe("FDR Private Storage Vault - Isolation & Integrity", () => {
   const createdTestKeys: string[] = [];
 
+  before(() => {
+    setStorageProviderForTest(new LocalStorageProvider());
+  });
+
   after(async () => {
     // Cleanup any test artifacts
     for (const key of createdTestKeys) {
       await deleteDocument(key);
     }
+    setStorageProviderForTest(null);
   });
 
   it("should store private files strictly outside public web root", () => {
