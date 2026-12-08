@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import {
+  authorizeInstitutionAccess,
+  authorizeRegulatoryPrivilege,
+  CENTRAL_REGULATORY_ROLES,
+  resolveAuthContextAsync,
+} from "@/lib/fdr/auth";
 import { resolveRiskFinding, calculateCompositeFdrRisk } from "@/lib/fdr/riskEngine";
 import type { RiskFindingDto, RiskFindingCategory, RiskFindingSourceAnalysis, RiskFindingResolutionState } from "@/lib/fdr/types";
 
@@ -15,7 +20,7 @@ export async function PATCH(
   const { fdrId, findingId } = await context.params;
 
   // 1. Authenticate user
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required to resolve risk findings." },
@@ -23,8 +28,9 @@ export async function PATCH(
     );
   }
 
-  // 2. Query finding and FDR for institutional boundary check
+  // 2. Query finding and FDR for institutional boundary & cross-FDR IDOR check
   let fdrInstitutionId: string | null = null;
+  let findingFdrId: string | null = null;
   try {
     const finding = await prisma.fdrRiskFinding.findUnique({
       where: { id: findingId },
@@ -32,6 +38,7 @@ export async function PATCH(
     });
     if (finding) {
       fdrInstitutionId = finding.fdr.institutionId;
+      findingFdrId = finding.fdrId;
     }
   } catch {
     markDatabaseUnreachable();
@@ -45,17 +52,33 @@ export async function PATCH(
     );
   }
 
-  if (!fdrInstitutionId) {
+  if (!fdrInstitutionId || findingFdrId !== fdrId) {
     return NextResponse.json(
       { error: "Not Found", code: "FINDING_NOT_FOUND", message: `Risk finding '${findingId}' or associated FDR was not found.` },
       { status: 404 }
     );
   }
 
-  const authCheck = verifyFdrAccess(auth, fdrInstitutionId);
+  const authCheck = await authorizeInstitutionAccess(
+    auth,
+    fdrInstitutionId,
+    `fdr:${fdrId}:finding:${findingId}`
+  );
   if (!authCheck.allowed) {
     return NextResponse.json(
       { error: "Forbidden", message: authCheck.reason },
+      { status: 403 }
+    );
+  }
+
+  const privCheck = await authorizeRegulatoryPrivilege(
+    auth,
+    CENTRAL_REGULATORY_ROLES,
+    `fdr:${fdrId}:finding:${findingId}`
+  );
+  if (!privCheck.allowed) {
+    return NextResponse.json(
+      { error: "Forbidden", message: privCheck.reason },
       { status: 403 }
     );
   }

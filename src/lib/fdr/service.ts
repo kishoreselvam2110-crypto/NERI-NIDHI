@@ -40,17 +40,82 @@ import type {
   BankVerificationRequestParams,
   BankVerificationResponseDto,
 } from "./types.ts";
+import {
+  authorizeInstitutionAccess,
+  authorizeRegulatoryPrivilege,
+  CENTRAL_REGULATORY_ROLES,
+  REGULATORY_SCRUTINY_WRITE_ROLES,
+  resolveServerActionAuth,
+} from "./auth.ts";
 
 export { compileMetricsPayload, DatabaseUnavailableError, DocumentNotFoundError };
 
+async function authorizeFdrActionScope(
+  fdrId: string,
+  options?: {
+    requireRegulatoryWrite?: boolean;
+    requireCentralRegulatory?: boolean;
+    targetResource?: string;
+  }
+) {
+  const auth = await resolveServerActionAuth();
+  if (!auth) {
+    throw new Error("Unauthorized: Authentication required for this server operation.");
+  }
+
+  const fdr = await prisma.fdrInstrument.findUnique({
+    where: { id: fdrId },
+    select: { id: true, institutionId: true },
+  });
+  if (!fdr) {
+    throw new DocumentNotFoundError(`FDR instrument '${fdrId}' does not exist.`);
+  }
+
+  const instAccess = await authorizeInstitutionAccess(
+    auth,
+    fdr.institutionId,
+    options?.targetResource || `server-action:fdr:${fdrId}`
+  );
+  if (!instAccess.allowed) {
+    throw new Error(instAccess.reason || "Forbidden: Cross-institution access denied.");
+  }
+
+  if (options?.requireCentralRegulatory) {
+    const priv = await authorizeRegulatoryPrivilege(
+      auth,
+      CENTRAL_REGULATORY_ROLES,
+      options?.targetResource || `server-action:fdr:${fdrId}`
+    );
+    if (!priv.allowed) {
+      throw new Error(priv.reason || "Forbidden: Regulatory officer role required.");
+    }
+  } else if (options?.requireRegulatoryWrite) {
+    const priv = await authorizeRegulatoryPrivilege(
+      auth,
+      REGULATORY_SCRUTINY_WRITE_ROLES,
+      options?.targetResource || `server-action:fdr:${fdrId}`
+    );
+    if (!priv.allowed) {
+      throw new Error(priv.reason || "Forbidden: Scrutiny write privileges required.");
+    }
+  }
+
+  return { auth, fdr };
+}
+
 /**
  * Server-side data access query for FDR Guardian Command Center.
- * Enforces institution-level authorization and filtering.
+ * Supports single or multi-institution scoping for multi-college trustees.
  */
 export async function getCommandCenterData(
-  institutionId?: string
+  institutionId?: string | string[]
 ): Promise<CommandCenterMetricsDto> {
   const currentDate = new Date();
+  const instWhere = Array.isArray(institutionId)
+    ? { in: institutionId }
+    : institutionId
+    ? institutionId
+    : undefined;
 
   try {
     // 1. Concurrently query real PostgreSQL database via Prisma (Promise.all for high performance)
@@ -62,7 +127,7 @@ export async function getCommandCenterData(
       auditLogsDb
     ] = await Promise.all([
       prisma.fdrInstrument.findMany({
-        where: institutionId ? { institutionId } : undefined,
+        where: instWhere ? { institutionId: instWhere } : undefined,
         include: {
           institution: true,
           documents: true,
@@ -71,14 +136,14 @@ export async function getCommandCenterData(
         orderBy: { maturityDate: "asc" },
       }),
       prisma.fdrReleaseRequest.findMany({
-        where: institutionId ? { institutionId } : undefined,
+        where: instWhere ? { institutionId: instWhere } : undefined,
         include: { institution: true, fdr: true },
         orderBy: { submissionDate: "desc" },
       }),
       prisma.fdrAlert.findMany({
         where: {
           isResolved: false,
-          ...(institutionId ? { institutionId } : {}),
+          ...(instWhere ? { institutionId: instWhere } : {}),
         },
         include: { institution: true, fdr: true },
         orderBy: { createdAt: "desc" },
@@ -86,12 +151,12 @@ export async function getCommandCenterData(
       prisma.fdrRiskFinding.findMany({
         where: {
           isResolved: false,
-          ...(institutionId ? { fdr: { institutionId } } : {}),
+          ...(instWhere ? { fdr: { institutionId: instWhere } } : {}),
         },
         include: { fdr: { include: { institution: true } } },
       }),
       prisma.fdrAuditLog.findMany({
-        where: institutionId ? { institutionId } : undefined,
+        where: instWhere ? { institutionId: instWhere } : undefined,
         include: { institution: true, fdr: true },
         orderBy: { createdAt: "desc" },
         take: 20,
@@ -213,7 +278,7 @@ export async function getCommandCenterData(
       riskFindings,
       auditLogs,
       "database",
-      institutionId
+      Array.isArray(institutionId) ? institutionId[0] : institutionId
     );
   } catch (err: unknown) {
     // Database offline or unreachable: never swallow into an empty financial position.
@@ -226,14 +291,19 @@ export async function getCommandCenterData(
 }
 
 /**
- * Server Action: Mark Bank Lien as Confirmed
+ * Server Action: Mark Bank Lien as Confirmed (Requires verified regulatory privilege)
  */
 export async function confirmBankLienAction(
   fdrId: string,
-  officerName: string,
+  _officerName: string,
   remarks: string
 ) {
   try {
+    const { auth, fdr } = await authorizeFdrActionScope(fdrId, {
+      requireCentralRegulatory: true,
+      targetResource: `action:confirmBankLien:${fdrId}`,
+    });
+
     const updated = await prisma.fdrInstrument.update({
       where: { id: fdrId },
       data: {
@@ -243,9 +313,10 @@ export async function confirmBankLienAction(
         // Forensic document provenance must be established independently.
         auditLogs: {
           create: {
-            actorId: "usr-officer",
-            actorName: officerName,
-            actorRole: "Regulatory Scrutiny Officer",
+            institutionId: fdr.institutionId,
+            actorId: auth.userId,
+            actorName: auth.userName,
+            actorRole: auth.userRole,
             action: "BANK_LIEN_CONFIRMED",
             entityType: "FDR_INSTRUMENT",
             entityId: fdrId,
@@ -264,20 +335,22 @@ export async function confirmBankLienAction(
     safeRevalidatePath("/fdr");
     return { success: true, source: "database" as const, data: updated };
   } catch (err: unknown) {
-    markDatabaseUnreachable();
     const error = err as Error;
+    if (!error.message?.startsWith("Unauthorized") && !error.message?.startsWith("Access Denied") && !error.message?.startsWith("Forbidden")) {
+      markDatabaseUnreachable();
+    }
     safeRevalidatePath("/fdr");
     return {
       success: false,
       source: "database" as const,
-      message: `Database error: cannot confirm lien without persistence (${error.message})`,
+      message: error.message || "Database error: cannot confirm lien.",
       data: null,
     };
   }
 }
 
 /**
- * Server Action: Submit FDR Renewal Petition
+ * Server Action: Submit FDR Renewal Petition (Enforces authenticated institution/regulatory scope)
  */
 export async function submitFdrRenewalAction(
   fdrId: string,
@@ -285,20 +358,41 @@ export async function submitFdrRenewalAction(
   officerRemarks?: string
 ) {
   try {
-    const renewal = await prisma.fdrRenewalRequest.create({
-      data: {
-        fdrId,
-        requestedTenureMonths,
-        proposedMaturityDate: new Date(Date.now() + requestedTenureMonths * 30 * 24 * 60 * 60 * 1000),
-        status: "PENDING",
-        officerRemarks,
-      },
+    const { auth, fdr } = await authorizeFdrActionScope(fdrId, {
+      targetResource: `action:submitRenewal:${fdrId}`,
     });
 
-    await prisma.fdrInstrument.update({
-      where: { id: fdrId },
-      data: { renewalState: "RENEWAL_REQUESTED" },
-    });
+    const [renewal] = await prisma.$transaction([
+      prisma.fdrRenewalRequest.create({
+        data: {
+          fdrId,
+          requestedTenureMonths,
+          proposedMaturityDate: new Date(Date.now() + requestedTenureMonths * 30 * 24 * 60 * 60 * 1000),
+          status: "PENDING",
+          officerRemarks,
+        },
+      }),
+      prisma.fdrInstrument.update({
+        where: { id: fdrId },
+        data: { renewalState: "RENEWAL_REQUESTED" },
+      }),
+      prisma.fdrAuditLog.create({
+        data: {
+          fdrId,
+          institutionId: fdr.institutionId,
+          actorId: auth.userId,
+          actorName: auth.userName,
+          actorRole: auth.userRole,
+          action: "FDR_RENEWAL_REQUESTED",
+          entityType: "FDR_INSTRUMENT",
+          entityId: fdrId,
+          detailsJson: JSON.stringify({
+            requestedTenureMonths,
+            remarks: officerRemarks || null,
+          }),
+        },
+      }),
+    ]);
 
     safeRevalidatePath("/fdr");
     return { success: true, source: "database" as const, data: renewal };
@@ -308,16 +402,17 @@ export async function submitFdrRenewalAction(
     return {
       success: false,
       source: "database" as const,
-      message: `Database error: cannot submit renewal without persistence (${error.message})`,
+      message: error.message || "Cannot submit renewal request.",
       data: null,
     };
   }
 }
 
 /**
- * Server Action: Retrieve Documents for an FDR
+ * Server Action: Retrieve Documents for an FDR (Authenticated & institution-scoped)
  */
 export async function getFdrDocuments(fdrId: string): Promise<DocumentDto[]> {
+  await authorizeFdrActionScope(fdrId, { targetResource: `action:getFdrDocuments:${fdrId}` });
   try {
     const docs = await prisma.fdrDocument.findMany({
       where: { fdrId },
@@ -489,7 +584,7 @@ export async function getFdrDocuments(fdrId: string): Promise<DocumentDto[]> {
 }
 
 /**
- * Server Action: Scrutiny Officer resolves a Risk Finding
+ * Server Action: Scrutiny Officer resolves a Risk Finding (Ignores client-supplied identity/role)
  */
 export async function resolveRiskFindingServerAction(params: {
   findingId: string;
@@ -500,7 +595,19 @@ export async function resolveRiskFindingServerAction(params: {
   officerName: string;
   officerRole: string;
 }) {
-  const result = await resolveRiskFinding(params);
+  const { auth } = await authorizeFdrActionScope(params.fdrId, {
+    requireCentralRegulatory: true,
+    targetResource: `action:resolveRiskFinding:${params.findingId}`,
+  });
+  const result = await resolveRiskFinding({
+    findingId: params.findingId,
+    fdrId: params.fdrId,
+    decision: params.decision,
+    justification: params.justification,
+    officerId: auth.userId,
+    officerName: auth.userName,
+    officerRole: auth.userRole,
+  });
   safeRevalidatePath("/fdr");
   return result;
 }
@@ -512,6 +619,7 @@ export async function getFdrRiskEvaluationServerAction(fdrId: string): Promise<{
   findings: RiskFindingDto[];
   compositeRisk: CompositeRiskScoreDto;
 }> {
+  await authorizeFdrActionScope(fdrId, { targetResource: `action:getRiskEval:${fdrId}` });
   try {
     const findingsDb = await prisma.fdrRiskFinding.findMany({
       where: { fdrId },
@@ -558,23 +666,33 @@ export async function getFdrRiskEvaluationServerAction(fdrId: string): Promise<{
 }
 
 /**
- * Server Action: Initiate Bank Verification Request (Sandbox Gateway)
+ * Server Action: Initiate Bank Verification Request (Verified regulatory session identity)
  */
 export async function requestBankVerificationAction(params: BankVerificationRequestParams) {
-  const result = await executeBankVerificationRequest(params);
+  const { auth } = await authorizeFdrActionScope(params.fdrId, {
+    requireCentralRegulatory: true,
+    targetResource: `action:verifyBank:${params.fdrId}`,
+  });
+  const result = await executeBankVerificationRequest({
+    ...params,
+    officerUserId: auth.userId,
+    officerName: auth.userName,
+    officerRole: auth.userRole,
+  });
   safeRevalidatePath("/fdr");
   return result;
 }
 
 /**
- * Server Action: Get Bank Verification History for FDR
+ * Server Action: Get Bank Verification History for FDR (Authenticated & institution-scoped)
  */
 export async function getBankVerificationHistoryAction(fdrId: string): Promise<BankVerificationResponseDto[]> {
+  await authorizeFdrActionScope(fdrId, { targetResource: `action:bankHistory:${fdrId}` });
   return getBankVerificationsForFdr(fdrId);
 }
 
 /**
- * Server Action: Submit Scrutiny Officer Field Correction
+ * Server Action: Submit Scrutiny Officer Field Correction (Verified role + authoritative identity)
  */
 export async function submitFieldCorrectionAction(params: {
   extractionId: string;
@@ -587,17 +705,21 @@ export async function submitFieldCorrectionAction(params: {
   officerName: string;
   officerRole: string;
 }) {
+  const { auth, fdr } = await authorizeFdrActionScope(params.fdrId, {
+    requireRegulatoryWrite: true,
+    targetResource: `action:fieldCorrection:${params.fdrId}`,
+  });
   const { recordFieldCorrection } = await import("./ocrEngine.ts");
   const result = await recordFieldCorrection(
     params.extractionId,
     params.fdrId,
-    params.institutionId || "inst-default",
+    fdr.institutionId,
     params.fieldName,
     params.correctedValue,
     {
-      userId: params.officerId,
-      userName: params.officerName,
-      userRole: params.officerRole,
+      userId: auth.userId,
+      userName: auth.userName,
+      userRole: auth.userRole,
     },
     params.justification
   );
@@ -617,6 +739,10 @@ export async function requestAdditionalEvidenceAction(params: {
   officerName: string;
   officerRole: string;
 }) {
+  const { auth, fdr } = await authorizeFdrActionScope(params.fdrId, {
+    requireCentralRegulatory: true,
+    targetResource: `action:requestEvidence:${params.fdrId}`,
+  });
   if (!params.note || params.note.trim().length < 10) {
     throw new Error("A substantive evidence request note (minimum 10 characters) is required.");
   }
@@ -624,9 +750,11 @@ export async function requestAdditionalEvidenceAction(params: {
   try {
     await prisma.fdrAuditLog.create({
       data: {
-        actorId: params.officerId,
-        actorName: params.officerName,
-        actorRole: params.officerRole,
+        fdrId: params.fdrId,
+        institutionId: fdr.institutionId,
+        actorId: auth.userId,
+        actorName: auth.userName,
+        actorRole: auth.userRole,
         action: "ADDITIONAL_EVIDENCE_REQUESTED",
         entityType: "FDR_INSTRUMENT",
         entityId: params.fdrId,

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import {
+  authorizeFdrDocumentAccess,
+  authorizationFailureResponse,
+} from "@/lib/fdr/documentAuthorization";
 import { recordFieldCorrection } from "@/lib/fdr/ocrEngine";
 
 /**
@@ -15,7 +19,7 @@ export async function POST(
   const { fdrId, documentId } = await context.params;
 
   // 1. Authenticate reviewer
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Valid authentication is required to submit field corrections." },
@@ -95,12 +99,16 @@ export async function POST(
     extractionId = dbDoc.extractions[0].id;
   }
 
-  const authCheck = verifyFdrAccess(auth, institutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
+  const authz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId,
+    documentFdrId: dbDoc.fdrId,
+    institutionId,
+    operation: "forensic_write",
+  });
+  if (!authz.allowed) {
+    return authorizationFailureResponse(authz);
   }
 
   // 4. Record correction

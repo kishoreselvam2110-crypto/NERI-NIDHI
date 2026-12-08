@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import {
+  authorizeInstitutionAccess,
+  resolveAuthContextAsync,
+} from "@/lib/fdr/auth";
 import { evaluateReleaseReadiness } from "@/lib/fdr/lifecycleService";
 import { calculateDaysDifference } from "@/lib/fdr/calculations";
 import prisma from "@/lib/db";
 import type { ReleaseRequestDto, ReleaseReadinessEvaluationDto, FdrInstrumentDto, RiskFindingDto } from "@/lib/fdr/types";
 
 export async function GET(req: Request) {
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required." },
@@ -17,19 +20,46 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const requestedInstitutionId = searchParams.get("institutionId");
 
-  // Multi-tenant boundary: Non-regulatory users CANNOT view other institutions
-  let effectiveInstitutionId: string | undefined;
+  // Multi-tenant boundary: Non-regulatory users CANNOT query other institutions
+  let whereInstitution: { institutionId?: string | { in: string[] } } | undefined;
   if (!auth.isRegulatoryOfficer) {
-    effectiveInstitutionId = auth.institutionId || "NO_TENANT_ACCESS";
+    const ownedIds =
+      auth.institutionIds && auth.institutionIds.length > 0
+        ? auth.institutionIds
+        : auth.institutionId
+        ? [auth.institutionId]
+        : [];
+    if (ownedIds.length === 0) {
+      return NextResponse.json(
+        { error: "Forbidden", message: "User account lacks institutional affiliation." },
+        { status: 403 }
+      );
+    }
+    if (requestedInstitutionId) {
+      const check = await authorizeInstitutionAccess(
+        auth,
+        requestedInstitutionId,
+        `/api/fdr/releases?institutionId=${requestedInstitutionId}`
+      );
+      if (!check.allowed) {
+        return NextResponse.json(
+          { error: "Forbidden", message: check.reason || "Cross-institution access denied." },
+          { status: 403 }
+        );
+      }
+      whereInstitution = { institutionId: requestedInstitutionId };
+    } else {
+      whereInstitution = { institutionId: { in: ownedIds } };
+    }
   } else if (requestedInstitutionId) {
-    effectiveInstitutionId = requestedInstitutionId;
+    whereInstitution = { institutionId: requestedInstitutionId };
   }
 
   try {
     let dbRequests;
     try {
       dbRequests = await prisma.fdrReleaseRequest.findMany({
-        where: effectiveInstitutionId ? { institutionId: effectiveInstitutionId } : undefined,
+        where: whereInstitution,
         include: {
           fdr: {
             include: {

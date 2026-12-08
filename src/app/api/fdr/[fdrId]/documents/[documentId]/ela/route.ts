@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext } from "@/lib/fdr/auth";
+import { resolveAuthContextAsync } from "@/lib/fdr/auth";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -32,7 +32,7 @@ export async function GET(
   const { fdrId, documentId } = await context.params;
 
   // 1. Authenticate user
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Valid authentication is required to view ELA diagnostics." },

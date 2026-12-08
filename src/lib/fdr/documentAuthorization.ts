@@ -1,5 +1,12 @@
 import prisma, { isDatabaseExpectedOnline } from "../db.ts";
-import { type AuthContext, CENTRAL_REGULATORY_ROLES, verifyFdrAccess } from "./auth.ts";
+import {
+  authorizeInstitutionAccess,
+  authorizeRegulatoryPrivilege,
+  type AuthContext,
+  CENTRAL_REGULATORY_ROLES,
+  INSTITUTIONAL_USER_ROLES,
+  REGULATORY_SCRUTINY_WRITE_ROLES,
+} from "./auth.ts";
 import { verifySignedStorageAccessToken } from "../storage/fdrStorage.ts";
 
 const REGULATORY_ADMIN_ROLES = new Set([
@@ -15,17 +22,7 @@ const ASSIGNED_REVIEWER_ONLY_ROLES = new Set([
   "assigned_reviewer",
 ]);
 
-const INSTITUTIONAL_DOCUMENT_ROLES = new Set([
-  "Institution Nodal Officer",
-  "Institution Principal",
-  "Institution Admin",
-  "Institution Finance Officer",
-  "institution_admin",
-  "institution_officer",
-  "applicant",
-]);
-
-export type DocumentOperation = "view" | "download" | "upload" | "delete" | "forensic";
+export type DocumentOperation = "view" | "download" | "upload" | "delete" | "forensic" | "forensic_write";
 
 export interface DocumentAuthorizationInput {
   auth: AuthContext;
@@ -66,7 +63,13 @@ function isRecognizedRoleForOperation(
     return { ok: true };
   }
 
-  if (INSTITUTIONAL_DOCUMENT_ROLES.has(role)) {
+  if (INSTITUTIONAL_USER_ROLES.has(role)) {
+    if (operation === "forensic_write") {
+      return {
+        ok: false,
+        reason: `Role '${role}' is institutional and cannot record regulatory forensic overrides.`,
+      };
+    }
     return { ok: true };
   }
 
@@ -80,7 +83,7 @@ function isRecognizedRoleForOperation(
  * Enforces defense-in-depth authorization for private FDR document access:
  * 1. FDR-to-document association (prevents cross-FDR IDOR)
  * 2. User role capability validation
- * 3. Institution-level ownership via verifyFdrAccess
+ * 3. Institution-level ownership via authorizeInstitutionAccess (logs violations)
  * 4. Active reviewer assignment check for reviewer-scoped roles
  * 5. Cryptographic signed-access URL verification coupled with live user identity
  */
@@ -102,6 +105,13 @@ export async function authorizeFdrDocumentAccess(
   // 2. Role allowlist & capability verification
   const roleCheck = isRecognizedRoleForOperation(auth, operation);
   if (!roleCheck.ok) {
+    if (operation === "forensic_write") {
+      await authorizeRegulatoryPrivilege(
+        auth,
+        REGULATORY_SCRUTINY_WRITE_ROLES,
+        `fdr:${fdrId}:doc:${documentId}`
+      );
+    }
     return {
       allowed: false,
       status: 403,
@@ -111,7 +121,11 @@ export async function authorizeFdrDocumentAccess(
   }
 
   // 3. Institution-level tenancy boundary
-  const tenancyCheck = verifyFdrAccess(auth, institutionId);
+  const tenancyCheck = await authorizeInstitutionAccess(
+    auth,
+    institutionId,
+    `fdr:${fdrId}:doc:${documentId}`
+  );
   if (!tenancyCheck.allowed) {
     return {
       allowed: false,

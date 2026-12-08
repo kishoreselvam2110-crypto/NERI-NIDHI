@@ -2,6 +2,11 @@
 
 import prisma from "@/lib/db";
 import { revalidatePath } from "next/cache";
+import {
+  authorizeRegulatoryPrivilege,
+  CENTRAL_REGULATORY_ROLES,
+  resolveServerActionAuth,
+} from "@/lib/fdr/auth";
 
 export interface ScrutinyInspectionPayload {
   applicationId: string;
@@ -17,10 +22,34 @@ export interface ScrutinyInspectionPayload {
 
 /**
  * Server action to update the Application model directly in the database.
+ * Enforces verified server-session authentication and regulatory role authorization.
  */
 export async function updateApplicationScrutiny(payload: ScrutinyInspectionPayload) {
+  const auth = await resolveServerActionAuth();
+  if (!auth) {
+    return {
+      success: false,
+      error: "Unauthorized",
+      message: "Authentication required to update scrutiny status.",
+      data: null,
+    };
+  }
+
+  const priv = await authorizeRegulatoryPrivilege(
+    auth,
+    CENTRAL_REGULATORY_ROLES,
+    `application:${payload.applicationId}`
+  );
+  if (!priv.allowed) {
+    return {
+      success: false,
+      error: "Forbidden",
+      message: priv.reason || "Regulatory scrutiny privileges required.",
+      data: null,
+    };
+  }
+
   try {
-    // Attempt live database update
     const updated = await prisma.application.update({
       where: { id: payload.applicationId },
       data: {
@@ -31,6 +60,22 @@ export async function updateApplicationScrutiny(payload: ScrutinyInspectionPaylo
       },
     });
 
+    await prisma.fdrAuditLog.create({
+      data: {
+        institutionId: updated.institutionId,
+        actorId: auth.userId,
+        actorName: auth.userName,
+        actorRole: auth.userRole,
+        action: "APPLICATION_SCRUTINY_UPDATED",
+        entityType: "APPLICATION",
+        entityId: updated.id,
+        detailsJson: JSON.stringify({
+          status: payload.status,
+          overallRemarks: payload.overallRemarks,
+        }),
+      },
+    }).catch(() => {});
+
     revalidatePath("/admin/dashboard");
     return {
       success: true,
@@ -39,29 +84,49 @@ export async function updateApplicationScrutiny(payload: ScrutinyInspectionPaylo
       application: updated,
       inspectionDetails: payload,
     };
-  } catch {
-    // Database fallback simulation if live DB server is currently offline
-    revalidatePath("/admin/dashboard");
+  } catch (err: unknown) {
     return {
-      success: true,
-      source: "simulated" as const,
-      message: `Application status recorded as '${payload.status}' (simulated update).`,
-      application: {
-        id: payload.applicationId,
-        currentStatus: payload.status,
-        updatedAt: new Date(),
-      },
-      inspectionDetails: payload,
+      success: false,
+      error: "DATABASE_UNAVAILABLE",
+      message: `Database unavailable: cannot persist scrutiny update (${err instanceof Error ? err.message : String(err)}).`,
+      data: null,
     };
   }
 }
 
 /**
- * Fetch all applications with associated institutions, facilities, and faculties.
+ * Fetch applications scoped strictly by authenticated server session and role.
  */
 export async function fetchApplications() {
+  const auth = await resolveServerActionAuth();
+  if (!auth) {
+    return {
+      success: false,
+      error: "Unauthorized",
+      source: "unauthorized" as const,
+      data: [],
+    };
+  }
+
+  const ownedIds =
+    auth.institutionIds && auth.institutionIds.length > 0
+      ? auth.institutionIds
+      : auth.institutionId
+      ? [auth.institutionId]
+      : [];
+
+  if (!auth.isRegulatoryOfficer && ownedIds.length === 0) {
+    return {
+      success: false,
+      error: "Forbidden",
+      source: "forbidden" as const,
+      data: [],
+    };
+  }
+
   try {
     const apps = await prisma.application.findMany({
+      where: auth.isRegulatoryOfficer ? undefined : { institutionId: { in: ownedIds } },
       include: {
         institution: {
           include: {
@@ -73,12 +138,13 @@ export async function fetchApplications() {
       orderBy: { createdAt: "desc" },
     });
 
-    if (apps && apps.length > 0) {
-      return { success: true, source: "database" as const, data: apps };
-    }
+    return { success: true, source: "database" as const, data: apps || [] };
   } catch {
-    // DB unreachable or empty, return default seeds
+    return {
+      success: false,
+      error: "DATABASE_UNAVAILABLE",
+      source: "database" as const,
+      data: [],
+    };
   }
-
-  return { success: true, source: "seed" as const, data: [] };
 }

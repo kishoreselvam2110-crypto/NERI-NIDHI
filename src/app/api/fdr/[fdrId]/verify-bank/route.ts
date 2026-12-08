@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import {
+  authorizeInstitutionAccess,
+  authorizeRegulatoryPrivilege,
+  CENTRAL_REGULATORY_ROLES,
+  resolveAuthContextAsync,
+} from "@/lib/fdr/auth";
 import {
   executeBankVerificationRequest,
   getBankVerificationsForFdr,
@@ -19,8 +24,8 @@ export async function POST(
 ) {
   const { fdrId } = await context.params;
 
-  // 1. Authenticate user
-  const auth = resolveAuthContext(req);
+  // 1. Authenticate user (multi-instance DB session + revocation verified)
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required to initiate bank verification." },
@@ -72,10 +77,26 @@ export async function POST(
     );
   }
 
-  const authCheck = verifyFdrAccess(auth, fdrInstitutionId);
+  const authCheck = await authorizeInstitutionAccess(
+    auth,
+    fdrInstitutionId,
+    `fdr:${fdrId}:verify-bank`
+  );
   if (!authCheck.allowed) {
     return NextResponse.json(
       { error: "Forbidden", message: authCheck.reason },
+      { status: 403 }
+    );
+  }
+
+  const privCheck = await authorizeRegulatoryPrivilege(
+    auth,
+    CENTRAL_REGULATORY_ROLES,
+    `fdr:${fdrId}:verify-bank`
+  );
+  if (!privCheck.allowed) {
+    return NextResponse.json(
+      { error: "Forbidden", message: privCheck.reason },
       { status: 403 }
     );
   }
@@ -143,11 +164,47 @@ export async function GET(
 ) {
   const { fdrId } = await context.params;
 
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required." },
       { status: 401 }
+    );
+  }
+
+  try {
+    const dbFdr = await prisma.fdrInstrument.findUnique({
+      where: { id: fdrId },
+      select: { id: true, institutionId: true },
+    });
+
+    if (!dbFdr) {
+      return NextResponse.json(
+        { error: "Not Found", code: "FDR_NOT_FOUND", message: `FDR instrument '${fdrId}' does not exist.` },
+        { status: 404 }
+      );
+    }
+
+    const access = await authorizeInstitutionAccess(
+      auth,
+      dbFdr.institutionId,
+      `fdr:${fdrId}:verify-bank`
+    );
+    if (!access.allowed) {
+      return NextResponse.json(
+        { error: "Forbidden", message: access.reason },
+        { status: 403 }
+      );
+    }
+  } catch {
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      {
+        error: "Service Unavailable",
+        code: "DATABASE_UNAVAILABLE",
+        message: "Database connection unavailable. Cannot verify FDR access.",
+      },
+      { status: 503 }
     );
   }
 

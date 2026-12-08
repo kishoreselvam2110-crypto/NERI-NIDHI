@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import prisma, { isDatabaseExpectedOnline } from "@/lib/db";
+import {
+  authorizeInstitutionAccess,
+  INSTITUTIONAL_USER_ROLES,
+  REGULATORY_SCRUTINY_WRITE_ROLES,
+  resolveAuthContextAsync,
+} from "@/lib/fdr/auth";
+import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
 import { getCommandCenterData } from "@/lib/fdr/service";
-import { isDatabaseExpectedOnline } from "@/lib/db";
 import { DatabaseUnavailableError } from "@/lib/fdr/errors";
 import { syncPersistentAlerts, resolveAlert, resolveAllAlerts } from "@/lib/fdr/alertEngine";
 import {
@@ -19,8 +25,8 @@ export const dynamic = "force-dynamic";
  * Reuses server-side authentication and institutional authorization scoping.
  */
 export async function GET(req: Request) {
-  // 1. Authenticate actor
-  const auth = resolveAuthContext(req);
+  // 1. Authenticate actor (multi-instance DB session & revocation checked)
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required to query live FDR operations." },
@@ -28,27 +34,46 @@ export async function GET(req: Request) {
     );
   }
 
-  // 2. Extract and authorize query scope
+  // 2. Extract and authorize query scope (never trust user-supplied institutionId alone)
   const { searchParams } = new URL(req.url);
-  let requestedInstitutionId = searchParams.get("institutionId") || undefined;
+  const requestedInstitutionId = searchParams.get("institutionId") || undefined;
+  let effectiveScope: string | string[] | undefined = requestedInstitutionId;
 
-  // Institutional users are strictly scoped to their own institution
   if (!auth.isRegulatoryOfficer) {
-    if (!auth.institutionId) {
+    const ownedIds =
+      auth.institutionIds && auth.institutionIds.length > 0
+        ? auth.institutionIds
+        : auth.institutionId
+        ? [auth.institutionId]
+        : [];
+    if (ownedIds.length === 0) {
       return NextResponse.json(
         { error: "Forbidden", message: "User account lacks institutional affiliation." },
         { status: 403 }
       );
     }
-    if (requestedInstitutionId && requestedInstitutionId !== auth.institutionId) {
-      return NextResponse.json(
-        { error: "Forbidden", message: "Cross-institution access denied." },
-        { status: 403 }
+    if (requestedInstitutionId) {
+      const check = await authorizeInstitutionAccess(
+        auth,
+        requestedInstitutionId,
+        `/api/fdr/sync?institutionId=${requestedInstitutionId}`
       );
+      if (!check.allowed) {
+        return NextResponse.json(
+          { error: "Forbidden", message: check.reason || "Cross-institution access denied." },
+          { status: 403 }
+        );
+      }
+      effectiveScope = requestedInstitutionId;
+    } else {
+      effectiveScope = ownedIds.length === 1 ? ownedIds[0] : ownedIds;
     }
-    requestedInstitutionId = auth.institutionId;
   } else if (requestedInstitutionId) {
-    const access = verifyFdrAccess(auth, requestedInstitutionId);
+    const access = await authorizeInstitutionAccess(
+      auth,
+      requestedInstitutionId,
+      `/api/fdr/sync?institutionId=${requestedInstitutionId}`
+    );
     if (!access.allowed) {
       return NextResponse.json(
         { error: "Forbidden", message: access.reason || "Access denied." },
@@ -71,7 +96,9 @@ export async function GET(req: Request) {
   }
 
   // Check high-speed micro-cache for rapid repeated queries (e.g. tab switches, concurrent tabs)
-  const cacheKey = requestedInstitutionId || "__ALL__";
+  const cacheKey = Array.isArray(effectiveScope)
+    ? effectiveScope.slice().sort().join(",")
+    : effectiveScope || "__ALL__";
   const cachedPayload = getCachedSyncResponse(cacheKey);
   if (cachedPayload) {
     const refreshedPayload = {
@@ -90,13 +117,13 @@ export async function GET(req: Request) {
 
   try {
     // 3. Fetch latest metrics snapshot
-    const metrics = await getCommandCenterData(requestedInstitutionId);
+    const metrics = await getCommandCenterData(effectiveScope);
 
     // 4. Synchronize persistent database-backed alerts with idempotent deduplication
     const alertSync = await syncPersistentAlerts(
       metrics.instruments,
       metrics.unresolvedDiscrepancies,
-      requestedInstitutionId
+      effectiveScope
     );
 
     const activeAlerts = alertSync.activeAlerts;
@@ -168,11 +195,28 @@ export async function GET(req: Request) {
  * Performs live state actions (e.g. resolve alert, dismiss notice).
  */
 export async function POST(req: Request) {
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required." },
       { status: 401 }
+    );
+  }
+
+  if (
+    !REGULATORY_SCRUTINY_WRITE_ROLES.has(auth.userRole) &&
+    !INSTITUTIONAL_USER_ROLES.has(auth.userRole)
+  ) {
+    await recordSecurityAuditEvent({
+      eventType: "PRIVILEGE_ESCALATION_DENIED",
+      severity: "WARNING",
+      userId: auth.userId,
+      actorRole: auth.userRole,
+      targetResource: "/api/fdr/sync",
+    });
+    return NextResponse.json(
+      { error: "Forbidden", message: `Role '${auth.userRole}' is not authorized to mutate alerts.` },
+      { status: 403 }
     );
   }
 
@@ -185,6 +229,30 @@ export async function POST(req: Request) {
         return NextResponse.json(
           { error: "Bad Request", message: "Missing required parameter: alertId" },
           { status: 400 }
+        );
+      }
+
+      const existingAlert = await prisma.fdrAlert.findUnique({
+        where: { id: alertId },
+        select: { id: true, institutionId: true },
+      });
+
+      if (!existingAlert) {
+        return NextResponse.json(
+          { error: "Not Found", message: "Alert not found." },
+          { status: 404 }
+        );
+      }
+
+      const access = await authorizeInstitutionAccess(
+        auth,
+        existingAlert.institutionId,
+        `alert:${alertId}`
+      );
+      if (!access.allowed) {
+        return NextResponse.json(
+          { error: "Forbidden", message: access.reason || "Cross-institution alert mutation denied." },
+          { status: 403 }
         );
       }
 
@@ -205,8 +273,38 @@ export async function POST(req: Request) {
     }
 
     if (action === "RESOLVE_ALL_ALERTS") {
-      const targetInstitution = auth.isRegulatoryOfficer ? institutionId : auth.institutionId;
-      const res = await resolveAllAlerts(targetInstitution);
+      let targetScope: string | string[] | undefined = institutionId;
+      if (!auth.isRegulatoryOfficer) {
+        const ownedIds =
+          auth.institutionIds && auth.institutionIds.length > 0
+            ? auth.institutionIds
+            : auth.institutionId
+            ? [auth.institutionId]
+            : [];
+        if (ownedIds.length === 0) {
+          return NextResponse.json(
+            { error: "Forbidden", message: "User account lacks institutional affiliation." },
+            { status: 403 }
+          );
+        }
+        if (institutionId) {
+          const access = await authorizeInstitutionAccess(
+            auth,
+            institutionId,
+            `alerts:resolve-all:${institutionId}`
+          );
+          if (!access.allowed) {
+            return NextResponse.json(
+              { error: "Forbidden", message: access.reason || "Cross-institution alert mutation denied." },
+              { status: 403 }
+            );
+          }
+          targetScope = institutionId;
+        } else {
+          targetScope = ownedIds.length === 1 ? ownedIds[0] : ownedIds;
+        }
+      }
+      const res = await resolveAllAlerts(targetScope);
       invalidateSyncCache();
       return NextResponse.json({
         success: true,

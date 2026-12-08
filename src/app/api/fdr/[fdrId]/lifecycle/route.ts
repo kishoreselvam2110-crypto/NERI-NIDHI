@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import {
+  authorizeInstitutionAccess,
+  resolveAuthContextAsync,
+} from "@/lib/fdr/auth";
 import { getInstrumentLifecycleDetail, DatabaseUnavailableError, DocumentNotFoundError } from "@/lib/fdr/lifecycleService";
 import { isDatabaseExpectedOnline } from "@/lib/db";
 
@@ -7,7 +10,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ fdrId: string }> }
 ) {
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required to access instrument lifecycle." },
@@ -38,7 +41,11 @@ export async function GET(
     const detail = await getInstrumentLifecycleDetail(fdrId);
 
     // Verify institutional access scope
-    const access = verifyFdrAccess(auth, detail.instrument.institutionId);
+    const access = await authorizeInstitutionAccess(
+      auth,
+      detail.instrument.institutionId,
+      `fdr:${fdrId}:lifecycle`
+    );
     if (!access.allowed) {
       return NextResponse.json(
         { error: "Forbidden", message: access.reason || "Access denied to this FDR record." },

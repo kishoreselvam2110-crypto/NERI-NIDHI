@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
 import {
+  authorizeInstitutionAccess,
+  resolveAuthContextAsync,
+} from "@/lib/fdr/auth";
+import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
+import {
+  ConcurrencyConflictError,
   transitionReleaseRequest,
   evaluateReleaseReadiness,
 } from "@/lib/fdr/lifecycleService";
@@ -12,7 +17,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ requestId: string }> }
 ) {
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required." },
@@ -53,7 +58,11 @@ export async function GET(
     );
   }
 
-  const access = verifyFdrAccess(auth, dbReq.institutionId);
+  const access = await authorizeInstitutionAccess(
+    auth,
+    dbReq.institutionId,
+    `release_request:${requestId}`
+  );
   if (!access.allowed) {
     return NextResponse.json(
       { error: "Forbidden", message: access.reason || "Access denied." },
@@ -140,7 +149,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ requestId: string }> }
 ) {
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required." },
@@ -151,6 +160,30 @@ export async function POST(
   const { requestId } = await params;
 
   try {
+    const dbReq = await prisma.fdrReleaseRequest.findUnique({
+      where: { id: requestId },
+      select: { id: true, institutionId: true },
+    });
+
+    if (!dbReq) {
+      return NextResponse.json(
+        { error: "Not Found", message: `Release request #${requestId} not found.` },
+        { status: 404 }
+      );
+    }
+
+    const access = await authorizeInstitutionAccess(
+      auth,
+      dbReq.institutionId,
+      `release_request:${requestId}`
+    );
+    if (!access.allowed) {
+      return NextResponse.json(
+        { error: "Forbidden", message: access.reason || "Access denied." },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     const { newStatus, remarks } = body;
 
@@ -174,10 +207,31 @@ export async function POST(
       message: result.message,
     });
   } catch (err: unknown) {
+    if (err instanceof ConcurrencyConflictError) {
+      return NextResponse.json(
+        { error: "Concurrency Conflict", code: "CONCURRENCY_CONFLICT", message: err.message },
+        { status: 409 }
+      );
+    }
     const error = err as Error;
+    const isPermissionDenied = error.message.includes("Permission Denied");
+    if (isPermissionDenied) {
+      await recordSecurityAuditEvent({
+        eventType: "UNAUTHORIZED_RELEASE_DECISION",
+        severity: "CRITICAL",
+        userId: auth.userId,
+        actorRole: auth.userRole,
+        targetResource: `release_request:${requestId}`,
+        details: { reason: error.message },
+      });
+      return NextResponse.json(
+        { error: "Forbidden", message: error.message },
+        { status: 403 }
+      );
+    }
+
     const isProhibited =
       error.message.includes("Prohibited Workflow Transition") ||
-      error.message.includes("Permission Denied") ||
       error.message.includes("Approval Blocked") ||
       error.message.includes("Mandatory Justification");
 

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import {
+  authorizeInstitutionAccess,
+  resolveAuthContextAsync,
+} from "@/lib/fdr/auth";
 import { calculateCompositeFdrRisk } from "@/lib/fdr/riskEngine";
 import type { RiskFindingDto, RiskFindingCategory, RiskFindingSourceAnalysis, RiskFindingResolutionState } from "@/lib/fdr/types";
 
@@ -15,7 +18,7 @@ export async function GET(
   const { fdrId } = await context.params;
 
   // 1. Authenticate user
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required to view FDR risk findings." },
@@ -60,7 +63,11 @@ export async function GET(
     );
   }
 
-  const authCheck = verifyFdrAccess(auth, fdrInstitutionId);
+  const authCheck = await authorizeInstitutionAccess(
+    auth,
+    fdrInstitutionId,
+    `fdr:${fdrId}:findings`
+  );
   if (!authCheck.allowed) {
     return NextResponse.json(
       { error: "Forbidden", message: authCheck.reason },

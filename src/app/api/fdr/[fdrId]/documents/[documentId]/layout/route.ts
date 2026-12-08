@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import {
+  authorizeFdrDocumentAccess,
+  authorizationFailureResponse,
+} from "@/lib/fdr/documentAuthorization";
 import {
   analyzeTextLayoutConsistency,
   persistDocumentLayoutFindings,
@@ -23,7 +27,7 @@ export async function GET(
   const { fdrId, documentId } = await context.params;
 
   // 1. Authenticate user
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Valid authentication is required to view layout findings." },
@@ -101,14 +105,18 @@ export async function GET(
     );
   }
 
-  // 3. Enforce institutional authorization boundary
-  const institutionId = docRecord.fdr?.institutionId || "inst-default";
-  const authCheck = verifyFdrAccess(auth, institutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
+  // 3. Enforce FDR association, user role, institutional ownership, and reviewer assignment
+  const institutionId = docRecord.fdr?.institutionId || "UNKNOWN";
+  const authz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId,
+    documentFdrId: docRecord.fdrId,
+    institutionId,
+    operation: "forensic",
+  });
+  if (!authz.allowed) {
+    return authorizationFailureResponse(authz);
   }
 
   // 4. Return cached findings if present

@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import {
+  authorizeFdrDocumentAccess,
+  authorizationFailureResponse,
+} from "@/lib/fdr/documentAuthorization";
 import { updateVisualRegionReview } from "@/lib/fdr/sealAndSignatureDetector";
 import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
 
@@ -15,7 +19,7 @@ export async function PATCH(
   const { fdrId, documentId, regionId } = await context.params;
 
   // 1. Authenticate user
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication is required to review visual regions." },
@@ -25,6 +29,7 @@ export async function PATCH(
 
   // 2. Query document to verify authorization
   let fdrInstitutionId: string | null = null;
+  let documentFdrId: string | null = null;
   try {
     const dbDoc = await prisma.fdrDocument.findUnique({
       where: { id: documentId },
@@ -32,6 +37,7 @@ export async function PATCH(
     });
     if (dbDoc) {
       fdrInstitutionId = dbDoc.fdr.institutionId;
+      documentFdrId = dbDoc.fdrId;
     }
   } catch {
     markDatabaseUnreachable();
@@ -45,19 +51,23 @@ export async function PATCH(
     );
   }
 
-  if (!fdrInstitutionId) {
+  if (!fdrInstitutionId || !documentFdrId) {
     return NextResponse.json(
       { error: "Not Found", code: "DOCUMENT_NOT_FOUND", message: `Document '${documentId}' does not exist.` },
       { status: 404 }
     );
   }
 
-  const authCheck = verifyFdrAccess(auth, fdrInstitutionId);
-  if (!authCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
+  const authz = await authorizeFdrDocumentAccess({
+    auth,
+    fdrId,
+    documentId,
+    documentFdrId,
+    institutionId: fdrInstitutionId,
+    operation: "forensic_write",
+  });
+  if (!authz.allowed) {
+    return authorizationFailureResponse(authz);
   }
 
   // 3. Parse reviewer payload

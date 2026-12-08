@@ -18,7 +18,7 @@
  * - Resource protection: max 4096px dimensions, 15s execution timeout, bounded memory allocations.
  */
 
-import { rasterizePdfDocument } from "./pdfRasterizer.ts";
+import { rasterizePdfDocument, type PdfRasterizationResult } from "./pdfRasterizer.ts";
 import { PNG } from "pngjs";
 import jpeg from "jpeg-js";
 import type { Prisma } from "@prisma/client";
@@ -287,7 +287,7 @@ export async function performErrorLevelAnalysis(
   documentId: string,
   buffer: Buffer,
   mimeType: string,
-  options?: { quality?: number; fdrId?: string }
+  options?: { quality?: number; fdrId?: string; prefetchedRaster?: PdfRasterizationResult }
 ): Promise<DocumentElaResultDto & { diagnosticBuffer?: Buffer }> {
   const quality = options?.quality ?? DEFAULT_ELA_QUALITY;
   const analyzedAt = new Date().toISOString();
@@ -303,7 +303,8 @@ export async function performErrorLevelAnalysis(
     let hasDigitalText = false;
 
     try {
-      const rasterResult = await rasterizePdfDocument(buffer, { maxPages: 1 });
+      const rasterResult =
+        options?.prefetchedRaster ?? (await rasterizePdfDocument(buffer, { maxPages: 1 }));
       if (rasterResult.pages.length > 0) {
         const page1 = rasterResult.pages[0];
         hasDigitalText = page1.isDigital;

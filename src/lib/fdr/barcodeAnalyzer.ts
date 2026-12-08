@@ -19,6 +19,7 @@ import { PDFDocument, PDFRawStream, PDFName } from "pdf-lib";
 import zlib from "zlib";
 import type { Prisma } from "@prisma/client";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
+import { compareInrAmounts } from "./money.ts";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 import type {
@@ -693,18 +694,16 @@ export function crossValidateBarcodeData(
     });
   }
 
-  // 2. Cross-validate Deposit Amount
+  // 2. Cross-validate Deposit Amount (Exact INR paise comparison via Prisma.Decimal)
   if (parsed.extractedAmount !== null && parsed.extractedAmount !== undefined && fdrRecord.amount !== undefined) {
-    const qrAmount = Number(parsed.extractedAmount);
-    const fdrAmount = Number(fdrRecord.amount);
-    const diff = Math.abs(qrAmount - fdrAmount);
-    const isMatch = diff < 0.01;
+    const amtComparison = compareInrAmounts(parsed.extractedAmount, fdrRecord.amount);
+    const isMatch = amtComparison.equal;
 
     if (isMatch) hasAtLeastOneMatch = true;
     else hasMismatch = true;
 
-    const formattedQr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(qrAmount);
-    const formattedFdr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(fdrAmount);
+    const formattedQr = amtComparison.aFormatted;
+    const formattedFdr = amtComparison.bFormatted;
 
     comparisons.push({
       field: "amount",

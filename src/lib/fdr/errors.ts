@@ -45,6 +45,19 @@ export class AssignmentConflictError extends Error {
   }
 }
 
+export class ConcurrencyConflictError extends Error {
+  readonly code = "CONCURRENCY_CONFLICT";
+  readonly statusCode = 409;
+
+  constructor(
+    message: string = "A conflicting concurrent modification was detected.",
+    options?: { cause?: unknown }
+  ) {
+    super(message, options);
+    this.name = "ConcurrencyConflictError";
+  }
+}
+
 /**
  * Checks whether an error represents a Prisma P2002 unique constraint violation
  * specifically on the active-assignment partial unique index (fdr_assignments_fdrId_active_unique_idx).

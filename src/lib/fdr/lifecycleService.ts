@@ -3,6 +3,7 @@ import {
   DatabaseUnavailableError,
   DocumentNotFoundError,
   AssignmentConflictError,
+  ConcurrencyConflictError,
   isActiveAssignmentConflict,
 } from "./errors.ts";
 export {
@@ -10,6 +11,7 @@ export {
   DocumentNotFoundError,
   AssignmentConflictError,
   isActiveAssignmentConflict,
+  ConcurrencyConflictError,
 };
 import {
   resolveOcrConfidencePair,
@@ -1547,19 +1549,79 @@ export async function transitionReleaseRequest(params: {
         : currentReq.committeeDecisionDate,
   };
 
-  // Commit to PostgreSQL first to ensure durable persistence
+  // Commit release petition + synced instrument administrativeState + chained audit log atomically
+  const correlationId = `rel_${updatedReq.id}_${Date.now()}`;
   try {
-    await prisma.fdrReleaseRequest.update({
-      where: { id: updatedReq.id },
-      data: {
-        status: params.newStatus,
-        committeeRemarks: params.remarks,
-        committeeDecisionDate: updatedReq.committeeDecisionDate ? new Date(updatedReq.committeeDecisionDate) : null,
-      },
-    });
+    await prisma.$transaction(async (tx) => {
+      const dbCurrent = await tx.fdrReleaseRequest.findUnique({
+        where: { id: updatedReq.id },
+        select: { id: true, status: true, version: true },
+      });
 
-    await prisma.fdrAuditLog.create({
-      data: {
+      if (!dbCurrent) {
+        throw new Error(`Release request '${updatedReq.id}' not found in database.`);
+      }
+
+      if (dbCurrent.status !== currentReq.status) {
+        throw new ConcurrencyConflictError(
+          `Concurrent release transition conflict: expected '${currentReq.status}', actual '${dbCurrent.status}'.`
+        );
+      }
+
+      const relUpd = await tx.fdrReleaseRequest.updateMany({
+        where: {
+          id: updatedReq.id,
+          status: dbCurrent.status,
+          version: dbCurrent.version,
+        },
+        data: {
+          status: params.newStatus,
+          committeeRemarks: params.remarks,
+          committeeDecisionDate: updatedReq.committeeDecisionDate
+            ? new Date(updatedReq.committeeDecisionDate)
+            : null,
+          version: { increment: 1 },
+        },
+      });
+
+      if (relUpd.count !== 1) {
+        throw new ConcurrencyConflictError(
+          `Simultaneous reviewer modification blocked duplicate transition on release '${updatedReq.id}'.`
+        );
+      }
+
+      // Synchronize FdrInstrument administrativeState deterministically inside same transaction
+      const targetAdminState =
+        params.newStatus === "DISBURSED"
+          ? "RELEASED"
+          : params.newStatus === "REJECTED"
+          ? inst.daysToMaturity <= 0
+            ? "MATURED_PENDING_ACTION"
+            : "PLEDGED_ACTIVE"
+          : "RELEASE_PENDING";
+
+      const dbInst = await tx.fdrInstrument.findUnique({
+        where: { id: updatedReq.fdrId },
+        select: { id: true, administrativeState: true, version: true },
+      });
+
+      if (dbInst && dbInst.administrativeState !== targetAdminState) {
+        const instUpd = await tx.fdrInstrument.updateMany({
+          where: { id: dbInst.id, version: dbInst.version },
+          data: {
+            administrativeState: targetAdminState,
+            version: { increment: 1 },
+          },
+        });
+        if (instUpd.count !== 1) {
+          throw new ConcurrencyConflictError(
+            `Concurrent FDR modification detected while updating administrative state for '${updatedReq.fdrId}'.`
+          );
+        }
+      }
+
+      const { recordFdrAuditLogTx } = await import("./auditLog.ts");
+      await recordFdrAuditLogTx(tx, {
         fdrId: updatedReq.fdrId,
         institutionId: updatedReq.institutionId,
         actorId: params.actor.userId,
@@ -1568,16 +1630,29 @@ export async function transitionReleaseRequest(params: {
         action: `RELEASE_REQUEST_${params.newStatus}`,
         entityType: "RELEASE_REQUEST",
         entityId: updatedReq.id,
-        detailsJson: JSON.stringify({
+        correlationId,
+        reason: params.remarks || `Transitioned release request to ${params.newStatus}`,
+        beforeState: {
+          releaseStatus: currentReq.status,
+          administrativeState: dbInst?.administrativeState ?? inst.administrativeState,
+        },
+        afterState: {
+          releaseStatus: params.newStatus,
+          administrativeState: targetAdminState,
+        },
+        details: {
           previousStatus: currentReq.status,
           newStatus: params.newStatus,
           remarks: params.remarks,
           readinessState: readiness.readinessState,
           transitionedAt: new Date().toISOString(),
-        }),
-      },
+        },
+      });
     });
   } catch (err: unknown) {
+    if (err instanceof ConcurrencyConflictError) {
+      throw err;
+    }
     markDatabaseUnreachable();
     throw new DatabaseUnavailableError(
       `Database persistence failed during release status transition: ${err instanceof Error ? err.message : String(err)}`,

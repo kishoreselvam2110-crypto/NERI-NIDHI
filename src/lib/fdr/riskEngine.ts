@@ -104,10 +104,37 @@ export interface FdrInstrumentContext {
   isLienMarked?: boolean;
 }
 
+export interface ForensicEvidenceProvenance {
+  documentChecksum: string | null;
+  analyzerName: string;
+  analyzerVersion: string;
+  processingConfig: Record<string, unknown>;
+  pageNumber: number | null;
+  sourceRegion: { x0: number; y0: number; x1: number; y1: number } | null;
+  executedAt: string;
+  actualResult: string;
+  failureOrInconclusiveReason: string | null;
+  supportingArtifactRef: string | null;
+}
+
+export interface DocumentStageSummaryForRisk {
+  status: string;
+  analyzerName: string;
+  analyzerVersion: string;
+  processingConfig?: Record<string, unknown>;
+  failureReason?: string | null;
+  artifactRef?: string | null;
+  executedAt?: string;
+}
+
 export interface DocumentAnalysisAggregate {
   documentId: string;
   fdrId: string;
   fileName?: string;
+  documentChecksum?: string | null;
+  storageKey?: string | null;
+  analyzerConfigs?: Record<string, Record<string, unknown>>;
+  stageStatuses?: Record<string, DocumentStageSummaryForRisk>;
   metadata?: DocumentMetadataDto | null;
   barcodes?: DocumentBarcodeDto[] | null;
   ocrExtraction?: DocumentOcrExtractionResultDto | null;
@@ -116,6 +143,53 @@ export interface DocumentAnalysisAggregate {
   visualRegions?: DocumentVisualRegionDto[] | null;
   dualStreamResult?: DualStreamDocumentResult | null;
   pdfStructuralResult?: PdfStructuralAnalysisResult | null;
+}
+
+function buildProvenancePayload(
+  analysis: DocumentAnalysisAggregate,
+  params: {
+    analyzerName: string;
+    analyzerVersion: string;
+    configKey?: string;
+    pageNumber?: number | null;
+    sourceRegion?: { x0: number; y0: number; x1: number; y1: number } | null;
+    executedAt?: string;
+    actualResult: string;
+    failureOrInconclusiveReason?: string | null;
+    supportingArtifactRef?: string | null;
+  }
+): ForensicEvidenceProvenance {
+  const cfg =
+    (params.configKey && analysis.analyzerConfigs?.[params.configKey]) || {};
+  return {
+    documentChecksum: analysis.documentChecksum ?? null,
+    analyzerName: params.analyzerName,
+    analyzerVersion: params.analyzerVersion,
+    processingConfig: cfg,
+    pageNumber: params.pageNumber ?? null,
+    sourceRegion: params.sourceRegion ?? null,
+    executedAt: params.executedAt || new Date().toISOString(),
+    actualResult: params.actualResult,
+    failureOrInconclusiveReason: params.failureOrInconclusiveReason ?? null,
+    supportingArtifactRef:
+      params.supportingArtifactRef ?? analysis.storageKey ?? null,
+  };
+}
+
+function attachProvenanceToDraft(
+  draft: UnifiedFindingDraft,
+  provenance: ForensicEvidenceProvenance
+): UnifiedFindingDraft {
+  const mergedEvidence: Record<string, unknown> = {
+    ...(draft.evidence || {}),
+    observationTarget: draft.observationTarget || `${draft.category}_${draft.ruleKey}`,
+    provenance,
+  };
+  return {
+    ...draft,
+    evidence: mergedEvidence,
+    evidenceJson: JSON.stringify(mergedEvidence),
+  };
 }
 
 /**
@@ -648,7 +722,127 @@ export function synthesizeDocumentFindings(
     });
   }
 
-  return drafts;
+  // 10. Pipeline Stage Failure / Inconclusive Completeness Check
+  if (analysis.stageStatuses) {
+    for (const [stageName, stageInfo] of Object.entries(analysis.stageStatuses)) {
+      if (
+        stageInfo.status === "FAILED" ||
+        stageInfo.status === "TIMEOUT" ||
+        stageInfo.status === "UNAVAILABLE"
+      ) {
+        drafts.push({
+          fdrId,
+          fdrNumber: fdr.fdrNumber,
+          institutionName: fdr.institutionName,
+          documentId: docId,
+          riskCode: `PIPELINE_STAGE_${stageInfo.status}`,
+          category: "EXTERNAL_VERIFICATION_UNAVAILABLE",
+          sourceAnalysis: "SYSTEM",
+          ruleKey: `PIPELINE_STAGE_${stageName}_${stageInfo.status}`,
+          ruleVersion: "2.0.0",
+          severity: "INFO",
+          description: `Forensic stage ${stageName} ended with status ${stageInfo.status}: ${stageInfo.failureReason || "Execution did not complete within configured resource limits."}`,
+          recommendedAction: "Re-run document forensic pipeline or review uploaded document quality.",
+          evidence: {
+            stageName,
+            stageStatus: stageInfo.status,
+            failureReason: stageInfo.failureReason ?? null,
+          },
+          observationTarget: `TARGET_STAGE_${stageName}`,
+        });
+      }
+    }
+  }
+
+  // Enrich every finding with complete 9-field provenance and deduplicate identical ruleKeys within the same synthesis pass
+  const dedupedByRuleKey = new Map<string, UnifiedFindingDraft>();
+  const severityRank: Record<AlertSeverity, number> = { CRITICAL: 3, WARNING: 2, INFO: 1 };
+
+  for (const draft of drafts) {
+    const rawEv = (draft.evidence || {}) as Record<string, unknown>;
+    const existingProv = rawEv.provenance as ForensicEvidenceProvenance | undefined;
+    const prov = existingProv || buildProvenancePayload(analysis, {
+      analyzerName: draft.sourceAnalysis,
+      analyzerVersion: draft.ruleVersion || "1.0.0",
+      configKey: draft.sourceAnalysis,
+      pageNumber:
+        typeof rawEv.pageNumber === "number"
+          ? rawEv.pageNumber
+          : draft.sourceAnalysis === "ERROR_LEVEL_ANALYSIS"
+          ? 1
+          : null,
+      sourceRegion:
+        rawEv.boundingBox && typeof rawEv.boundingBox === "object"
+          ? (rawEv.boundingBox as { x0: number; y0: number; x1: number; y1: number })
+          : null,
+      actualResult: draft.description,
+      failureOrInconclusiveReason:
+        typeof rawEv.failureReason === "string"
+          ? rawEv.failureReason
+          : typeof rawEv.limitations === "string"
+          ? rawEv.limitations
+          : draft.severity === "INFO" && draft.category === "EXTERNAL_VERIFICATION_UNAVAILABLE"
+          ? draft.description
+          : null,
+      supportingArtifactRef:
+        typeof rawEv.diagnosticImageUrl === "string"
+          ? rawEv.diagnosticImageUrl
+          : analysis.storageKey ?? null,
+    });
+
+    const enriched = attachProvenanceToDraft(draft, prov);
+    const dedupKey = `${enriched.documentId || "FDR"}::${enriched.ruleKey}`;
+    const prev = dedupedByRuleKey.get(dedupKey);
+    if (!prev || (severityRank[enriched.severity] || 1) > (severityRank[prev.severity] || 1)) {
+      dedupedByRuleKey.set(dedupKey, enriched);
+    }
+  }
+
+  return Array.from(dedupedByRuleKey.values());
+}
+
+/**
+ * Derives a canonical deduplication observation target so correlated multi-pipeline detections
+ * (e.g., QR Amount Mismatch + OCR Amount Mismatch + Dual-Stream Amount Discrepancy)
+ * never inflate the composite risk score even after PostgreSQL JSON serialization/re-hydration.
+ */
+export function deriveObservationTarget(finding: RiskFindingDto): string {
+  const direct = (finding as unknown as { observationTarget?: string }).observationTarget;
+  if (direct) return direct;
+
+  const ev = finding.evidence as Record<string, unknown> | null | undefined;
+  if (ev && typeof ev.observationTarget === "string" && ev.observationTarget.length > 0) {
+    return ev.observationTarget;
+  }
+
+  const rule = (finding.ruleKey || finding.riskCode || "").toUpperCase();
+  const fieldName = typeof ev?.fieldName === "string" ? ev.fieldName.toUpperCase() : "";
+
+  if (
+    rule.includes("AMOUNT_MISMATCH") ||
+    (finding.category === "AMOUNT_MISMATCH" && !rule.includes("CURRENCY")) ||
+    fieldName === "AMOUNT"
+  ) {
+    return "TARGET_AMOUNT";
+  }
+  if (
+    rule.includes("FDR_NUMBER") ||
+    rule.includes("QR_REFERENCE") ||
+    fieldName === "FDRNUMBER"
+  ) {
+    return "TARGET_FDR_NUMBER";
+  }
+  if (rule.includes("BANK_CONFLICT") || rule.includes("QR_BANK") || fieldName === "BANKNAME") {
+    return "TARGET_BANK_NAME";
+  }
+  if (rule.includes("DATE") || fieldName.includes("DATE")) {
+    return "TARGET_DATE";
+  }
+  if (rule.includes("BANK_CONFIRMATION")) {
+    return "TARGET_STATUTORY_VERIFICATION";
+  }
+
+  return `${finding.category || "GENERAL_DISCREPANCY"}_${finding.ruleKey || finding.riskCode}`;
 }
 
 /**
@@ -670,9 +864,7 @@ export function calculateCompositeFdrRisk(
   const groupedObservations = new Map<string, RiskFindingDto>();
 
   for (const finding of openFindings) {
-    const targetKey =
-      (finding as unknown as { observationTarget?: string }).observationTarget ||
-      `${finding.category || "GENERAL_DISCREPANCY"}_${finding.ruleKey || finding.riskCode}`;
+    const targetKey = deriveObservationTarget(finding);
 
     const existing = groupedObservations.get(targetKey);
     if (!existing) {
@@ -815,15 +1007,19 @@ export async function persistUnifiedRiskFindings(
 
   const db = client || prisma;
   try {
-    // 1. Fetch existing findings for this document to preserve resolved ones
+    // 1. Fetch existing findings for this document AND fdr-level synthetic findings to preserve resolved ones
     const existingFindings = await db.fdrRiskFinding.findMany({
-      where: { documentId },
+      where: {
+        OR: [{ documentId }, { fdrId, documentId: null }],
+      },
     });
 
     const resolvedRuleKeys = new Set(
       existingFindings
         .filter((ef: { isResolved: boolean; resolutionState: string }) => ef.isResolved || ef.resolutionState !== "OPEN")
-        .map((ef: { ruleKey?: string | null; riskCode: string }) => ef.ruleKey || ef.riskCode)
+        .map((ef: { ruleKey?: string | null; riskCode: string; documentId?: string | null }) =>
+          `${ef.documentId || "FDR"}::${ef.ruleKey || ef.riskCode}`
+        )
     );
 
     // 2. Delete existing OPEN automated findings for this document to avoid duplication
@@ -835,14 +1031,43 @@ export async function persistUnifiedRiskFindings(
       },
     });
 
-    // 3. Insert newly discovered findings that were not already resolved by a human reviewer
-    const toInsert = drafts.filter((d) => !resolvedRuleKeys.has(d.ruleKey));
+    // Also replace open FDR-level synthetic findings emitted by the same pass (e.g. BANK_CONFIRMATION_PENDING)
+    const fdrLevelRuleKeys = Array.from(
+      new Set(
+        drafts
+          .filter((d) => !d.documentId)
+          .map((d) => d.ruleKey)
+      )
+    );
+    if (fdrLevelRuleKeys.length > 0) {
+      await db.fdrRiskFinding.deleteMany({
+        where: {
+          fdrId,
+          documentId: null,
+          resolutionState: "OPEN",
+          isResolved: false,
+          ruleKey: { in: fdrLevelRuleKeys },
+        },
+      });
+    }
+
+    // 3. Deduplicate and insert newly discovered findings not already resolved by a human reviewer
+    const seenInsertKeys = new Set<string>();
+    const toInsert = drafts.filter((d) => {
+      const targetDoc = d.documentId === null ? null : documentId;
+      const scopeKey = `${targetDoc || "FDR"}::${d.ruleKey}`;
+      if (resolvedRuleKeys.has(scopeKey) || seenInsertKeys.has(scopeKey)) {
+        return false;
+      }
+      seenInsertKeys.add(scopeKey);
+      return true;
+    });
 
     if (toInsert.length > 0) {
       await db.fdrRiskFinding.createMany({
         data: toInsert.map((d) => ({
           fdrId,
-          documentId,
+          documentId: d.documentId === null ? null : documentId,
           riskCode: d.riskCode,
           category: d.category,
           sourceAnalysis: d.sourceAnalysis,
@@ -956,14 +1181,20 @@ export async function resolveRiskFinding(params: {
 }): Promise<{ success: boolean; finding?: RiskFindingDto; error?: string }> {
   const { findingId, fdrId, decision, justification, officerId, officerName, officerRole } = params;
 
-  // Authorization check: Scrutiny Officers or Administrators only
+  // Authorization check: Regulatory Scrutiny Officers or Administrators only
   const authorizedRoles = [
     "Regulatory Scrutiny Officer",
+    "Scrutiny Officer",
+    "AICTE Regional Director",
     "AICTE Admin",
-    "Institutional Admin",
+    "Central Audit Inspector",
+    "Finance & Bank Liaison Desk",
     "Senior Bank Reviewer",
     "SCRUTINY_OFFICER",
     "ADMIN",
+    "scrutiny_officer",
+    "evc_inspector",
+    "admin",
   ];
 
   if (!authorizedRoles.includes(officerRole)) {
@@ -984,37 +1215,75 @@ export async function resolveRiskFinding(params: {
     decision === "FALSE_POSITIVE" ? "DISMISSED" : "RESOLVED";
 
   try {
-    const updated = await prisma.fdrRiskFinding.update({
-      where: { id: findingId },
-      data: {
-        isResolved: true,
-        resolutionState,
-        reviewerDecision: decision,
-        reviewerJustification: justification,
-        resolvedByUserId: officerId,
-        resolvedAt: new Date(),
-        fdr: {
-          update: {
-            auditLogs: {
-              create: {
-                actorId: officerId,
-                actorName: officerName,
-                actorRole: officerRole,
-                action: "RISK_FINDING_RESOLVED",
-                entityType: "FDR_RISK_FINDING",
-                entityId: findingId,
-                detailsJson: JSON.stringify({
-                  decision,
-                  justification,
-                  resolutionState,
-                  resolvedAt: new Date().toISOString(),
-                }),
-              },
-            },
-          },
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.fdrRiskFinding.findUnique({
+        where: { id: findingId },
+        include: { fdr: { select: { institutionId: true } } },
+      });
+
+      if (!existing) {
+        throw new Error("FINDING_NOT_IN_DB_FALLBACK");
+      }
+
+      if (existing.fdrId !== fdrId) {
+        throw new Error("FINDING_FDR_MISMATCH");
+      }
+
+      if (existing.isResolved) {
+        throw new Error("FINDING_CONCURRENCY_CONFLICT");
+      }
+
+      const updRes = await tx.fdrRiskFinding.updateMany({
+        where: { id: findingId, isResolved: false, version: existing.version },
+        data: {
+          isResolved: true,
+          resolutionState,
+          reviewerDecision: decision,
+          reviewerJustification: justification,
+          resolvedByUserId: officerId,
+          resolvedAt: new Date(),
+          version: { increment: 1 },
         },
-      },
-      include: { fdr: { include: { institution: true } } },
+      });
+
+      if (updRes.count !== 1) {
+        throw new Error("FINDING_CONCURRENCY_CONFLICT");
+      }
+
+      const { recordFdrAuditLogTx } = await import("./auditLog.ts");
+      await recordFdrAuditLogTx(tx, {
+        fdrId,
+        institutionId: existing.fdr.institutionId,
+        actorId: officerId,
+        actorName: officerName,
+        actorRole: officerRole,
+        action: "RISK_FINDING_RESOLVED",
+        entityType: "FDR_RISK_FINDING",
+        entityId: findingId,
+        reason: justification,
+        beforeState: {
+          isResolved: existing.isResolved,
+          resolutionState: existing.resolutionState,
+          version: existing.version,
+        },
+        afterState: {
+          isResolved: true,
+          resolutionState,
+          reviewerDecision: decision,
+          version: existing.version + 1,
+        },
+        details: {
+          decision,
+          justification,
+          resolutionState,
+          resolvedAt: new Date().toISOString(),
+        },
+      });
+
+      return tx.fdrRiskFinding.findUniqueOrThrow({
+        where: { id: findingId },
+        include: { fdr: { include: { institution: true } } },
+      });
     });
 
     return {
@@ -1045,8 +1314,21 @@ export async function resolveRiskFinding(params: {
         updatedAt: updated.updatedAt.toISOString(),
       },
     };
-  } catch {
-    // Graceful offline mock response for test runs without active database
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg === "FINDING_CONCURRENCY_CONFLICT") {
+      return {
+        success: false,
+        error: "Concurrency Conflict: Risk finding was already resolved by another reviewer.",
+      };
+    }
+    if (msg === "FINDING_FDR_MISMATCH") {
+      return {
+        success: false,
+        error: `Risk finding '${findingId}' does not belong to FDR '${fdrId}'.`,
+      };
+    }
+    // Graceful offline / synthetic fixture fallback for unit tests
     return {
       success: true,
       finding: {

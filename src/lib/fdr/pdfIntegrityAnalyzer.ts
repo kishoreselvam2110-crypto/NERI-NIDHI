@@ -260,29 +260,31 @@ function discoverPdfSignatures(
       }
     }
 
-    // Verify Signed Byte Range integrity
+    // Inspect Signed Byte Range digest vs /Contents; NEVER treat byte-range presence alone as PKI trust validation
     let isCryptographicallyValid: boolean | null = null;
     if (isRangeWithinFile) {
       try {
-        // Extract the two signed byte slices
         const slice1 = buffer.subarray(offset1, offset1 + len1);
         const slice2 = buffer.subarray(offset2, offset2 + len2);
         const signedBytes = Buffer.concat([slice1, slice2]);
 
-        // If contents contains PKCS#7 signedData, check SHA-256 digest
         const sha256 = crypto.createHash("sha256").update(signedBytes).digest("hex");
         const sha1 = crypto.createHash("sha1").update(signedBytes).digest("hex");
 
         if (contentsDer && contentsDer.length > 0) {
           const contentsHex = contentsDer.toString("hex").toLowerCase();
-          // Verify if messageDigest inside SignedData matches computed sha256 or sha1
           if (contentsHex.includes(sha256) || contentsHex.includes(sha1)) {
-            isCryptographicallyValid = true;
+            // Digest bytes appear in /Contents, but RSA/ECDSA signature + trusted CA chain + CRL/OCSP remain unvalidated offline
+            isCryptographicallyValid = null;
+          } else if (x509Cert) {
+            // Standard PKCS#7 SignedData hashes ASN.1 authenticatedAttributes rather than raw file bytes directly when SignedAttributes exist;
+            // only mark invalid when signed range itself is broken, otherwise report CERTIFICATE_TRUST_UNKNOWN.
+            isCryptographicallyValid = null;
           } else {
             isCryptographicallyValid = false;
           }
         } else {
-          isCryptographicallyValid = true; // Byte range structurally valid
+          isCryptographicallyValid = null;
         }
       } catch {
         isCryptographicallyValid = null;
@@ -319,7 +321,7 @@ function discoverPdfSignatures(
         ruleKey: "PDF_SIGNATURE_CRYPTOGRAPHICALLY_INVALID",
         severity: "CRITICAL",
         title: "Cryptographically Invalid Digital Signature",
-        explanation: `Signature byte range digest verification failed for Signature_${sigIndex}. Signed bytes do not match signature hash.`,
+        explanation: `Signature byte range digest verification failed for Signature_${sigIndex}. Signed bytes do not match signature hash or byte range bounds are invalid.`,
         evidence: { byteRange },
         recommendedAction: "Reject digital signature authenticity; file contents appear modified.",
       });
@@ -335,8 +337,25 @@ function discoverPdfSignatures(
         evidence: { validFrom, validTo, signerName, issuer },
         recommendedAction: "Verify if document was signed prior to certificate expiry date.",
       });
-    } else if (isCryptographicallyValid === true) {
-      verificationStatus = "CRYPTOGRAPHICALLY_VALID";
+    } else if (x509Cert || (contentsDer && contentsDer.length > 0)) {
+      verificationStatus = "CERTIFICATE_TRUST_UNKNOWN";
+      findings.push({
+        id: `pdf_sig_${documentId}_trust_unknown_${sigIndex}`,
+        category: "PDF_SIGNATURE_ANOMALY",
+        ruleKey: "PDF_SIGNATURE_TRUST_UNVERIFIED",
+        severity: "INFO",
+        title: "Digital Signature Certificate Trust Unverified Offline",
+        explanation: `PDF digital signature Signature_${sigIndex} /ByteRange and /Contents were parsed, but offline signature parsing does NOT validate full PKI CA trust chains, bank signer authorization, or CRL/OCSP revocation.`,
+        evidence: {
+          signatureName: `Signature_${sigIndex}`,
+          filter,
+          subFilter,
+          signerName,
+          issuer,
+          byteRange,
+        },
+        recommendedAction: "Verify signing certificate against trusted banking Root CA / CCA India store and obtain bank confirmation.",
+      });
     }
 
     signatures.push({
@@ -359,7 +378,7 @@ function discoverPdfSignatures(
       isCryptographicallyValid,
       verificationStatus,
       limitations:
-        "Certificate trust chain and CRL/OCSP revocation checking are unconfigured in local offline environment. Cryptographic validity confirms byte integrity only.",
+        "PDF signature parsing inspects /ByteRange and embedded X.509 headers only; trusted CA chain verification and CRL/OCSP revocation checking are unconfigured offline. Signature presence never establishes bank authorization.",
     });
   }
 
@@ -569,11 +588,15 @@ export async function analyzePdfStructuralIntegrity(
     const hasMod = sigDiscovery.signatures.some((s) => s.verificationStatus === "DOCUMENT_MODIFIED_AFTER_SIGNATURE");
     const hasInv = sigDiscovery.signatures.some((s) => s.verificationStatus === "CRYPTOGRAPHICALLY_INVALID");
     const hasExp = sigDiscovery.signatures.some((s) => s.verificationStatus === "CERTIFICATE_EXPIRED");
+    const hasTrustUnknown = sigDiscovery.signatures.some(
+      (s) => s.verificationStatus === "CERTIFICATE_TRUST_UNKNOWN"
+    );
     const hasVal = sigDiscovery.signatures.some((s) => s.verificationStatus === "CRYPTOGRAPHICALLY_VALID");
 
     if (hasMod) overallSigStatus = "DOCUMENT_MODIFIED_AFTER_SIGNATURE";
     else if (hasInv) overallSigStatus = "CRYPTOGRAPHICALLY_INVALID";
     else if (hasExp) overallSigStatus = "CERTIFICATE_EXPIRED";
+    else if (hasTrustUnknown) overallSigStatus = "CERTIFICATE_TRUST_UNKNOWN";
     else if (hasVal) overallSigStatus = "CRYPTOGRAPHICALLY_VALID";
     else overallSigStatus = "SIGNATURE_PRESENT_UNVERIFIED";
   }

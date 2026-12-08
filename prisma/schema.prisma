@@ -21,13 +21,17 @@ enum Role {
 // ==========================================
 
 model User {
-  id            String        @id @default(uuid())
-  email         String        @unique
-  password_hash String
-  role          Role          @default(applicant)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  institutions  Institution[]
+  id              String           @id @default(uuid())
+  email           String           @unique
+  password_hash   String
+  role            Role             @default(applicant)
+  tokenValidAfter DateTime         @default(now())
+  sessionVersion  Int              @default(1)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  institutions    Institution[]
+  authSessions    AuthSession[]
+  revokedSessions RevokedSession[]
 
   @@map("users")
 }
@@ -165,6 +169,7 @@ model FdrInstrument {
   bankName              String
   branchName            String
   ifscCode              String
+  currency              String                 @default("INR")
   amount                Decimal                @db.Decimal(15, 2)
   issueDate             DateTime
   maturityDate          DateTime
@@ -176,8 +181,9 @@ model FdrInstrument {
   verificationState     FdrVerificationState   @default(PENDING)
   administrativeState   FdrAdministrativeState @default(PLEDGED_ACTIVE)
   renewalState          FdrRenewalState        @default(ORIGINAL)
+  version               Int                    @default(1)
 
-  // Replacement lineage hierarchy (Never overwrite historical records)
+  // Replacement lineage hierarchy (Never overwrite historical records; unique non-null predecessor enforced in DB)
   predecessorId         String?
   predecessor           FdrInstrument?         @relation("FdrReplacements", fields: [predecessorId], references: [id], onDelete: SetNull)
   replacements          FdrInstrument[]        @relation("FdrReplacements")
@@ -192,6 +198,7 @@ model FdrInstrument {
   releaseRequests       FdrReleaseRequest[]
   alerts                FdrAlert[]
   riskFindings          FdrRiskFinding[]
+  forensicJobs          FdrForensicJob[]
   auditLogs             FdrAuditLog[]
 
   createdAt             DateTime               @default(now())
@@ -201,6 +208,7 @@ model FdrInstrument {
   @@index([maturityDate])
   @@index([verificationState])
   @@index([administrativeState])
+  @@index([predecessorId])
   @@map("fdr_instruments")
 }
 
@@ -227,6 +235,7 @@ model FdrDocument {
   layoutFindings        DocumentLayoutFinding[]
   visualRegions         DocumentVisualRegion[]
   riskFindings          FdrRiskFinding[]
+  forensicJobs          FdrForensicJob[]
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 
@@ -418,9 +427,13 @@ model FdrVerificationEvent {
   previousState         FdrVerificationState
   newState              FdrVerificationState
   remarks               String
+  correlationId         String?
+  reasonCode            String?
+  idempotencyKey        String?                @unique
   createdAt             DateTime               @default(now())
 
   @@index([fdrId])
+  @@index([correlationId])
   @@map("fdr_verification_events")
 }
 
@@ -468,6 +481,8 @@ model FdrRenewalRequest {
   proposedAmount        Decimal?               @db.Decimal(15, 2)
   status                String                 @default("PENDING")
   officerRemarks        String?
+  idempotencyKey        String?                @unique
+  replacementFdrId      String?
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 
@@ -485,6 +500,8 @@ model FdrReleaseRequest {
   statutoryTenureCompleted Boolean              @default(false)
   nocIssued                Boolean              @default(false)
   status                   ReleaseRequestStatus @default(SUBMITTED)
+  version                  Int                  @default(1)
+  idempotencyKey           String?              @unique
   submissionDate           DateTime             @default(now())
   committeeDecisionDate    DateTime?
   committeeRemarks         String?
@@ -507,6 +524,7 @@ model FdrAlert {
   title                 String
   description           String
   isResolved            Boolean                @default(false)
+  version               Int                    @default(1)
   resolvedAt            DateTime?
   createdAt             DateTime               @default(now())
 
@@ -533,6 +551,7 @@ model FdrRiskFinding {
   recommendedAction     String?
   resolutionState       String                 @default("OPEN")
   isResolved            Boolean                @default(false)
+  version               Int                    @default(1)
   reviewerDecision      String?
   reviewerJustification String?
   resolvedByUserId      String?
@@ -559,11 +578,19 @@ model FdrAuditLog {
   action                String
   entityType            String
   entityId              String
+  correlationId         String?
+  reason                String?
+  beforeStateJson       String?
+  afterStateJson        String?
+  previousHash          String?
+  entryHash             String?
   detailsJson           String?
   createdAt             DateTime               @default(now())
 
   @@index([institutionId])
   @@index([fdrId])
+  @@index([correlationId])
+  @@index([entryHash])
   @@index([createdAt])
   @@map("fdr_audit_logs")
 }
@@ -604,4 +631,140 @@ model FdrStorageCleanupJob {
   @@index([status])
   @@index([storageKey])
   @@map("fdr_storage_cleanup_jobs")
+}
+
+// ==========================================
+// PHASE 03: DURABLE MULTI-INSTANCE AUTH & SECURITY STATE
+// ==========================================
+
+model AuthSession {
+  id               String    @id @default(uuid())
+  sessionId        String    @unique
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleSnapshot     String
+  sessionVersion   Int       @default(1)
+  ipAddress        String?
+  userAgent        String?
+  createdAt        DateTime  @default(now())
+  lastRotatedAt    DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  revocationReason String?
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+  @@map("auth_sessions")
+}
+
+model RevokedSession {
+  id        String    @id @default(uuid())
+  sessionId String    @unique
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reason    String
+  expiresAt DateTime?
+  revokedAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("revoked_sessions")
+}
+
+model AuthRateLimit {
+  identifier     String    @id
+  attempts       Int       @default(0)
+  firstAttemptAt DateTime  @default(now())
+  blockedUntil   DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@index([blockedUntil])
+  @@map("auth_rate_limits")
+}
+
+model SecurityAuditEvent {
+  id             String   @id @default(uuid())
+  eventType      String
+  severity       String   @default("INFO") // INFO, WARNING, CRITICAL
+  userId         String?
+  email          String?
+  actorRole      String?
+  targetResource String?
+  ipAddress      String?
+  detailsJson    String?
+  createdAt      DateTime @default(now())
+
+  @@index([eventType])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("security_audit_events")
+}
+
+// ==========================================
+// PHASE 05: DURABLE FORENSIC PROCESSING PIPELINE
+// ==========================================
+
+model FdrForensicJob {
+  id                  String                   @id @default(uuid())
+  documentId          String
+  document            FdrDocument              @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  fdrId               String
+  fdr                 FdrInstrument            @relation(fields: [fdrId], references: [id], onDelete: Cascade)
+  institutionId       String
+  requestedByUserId   String
+  requestedByUserRole String
+  documentChecksum    String
+  pipelineVersion     String                   @default("2.0.0-phase05")
+  executionMode       String                   @default("SYNC_BOUNDED") // SYNC_BOUNDED, ASYNC_DURABLE
+  status              String                   @default("QUEUED") // QUEUED, RUNNING, COMPLETE, PARTIAL, FAILED
+  idempotencyKey      String                   @unique
+  attemptCount        Int                      @default(0)
+  maxAttempts         Int                      @default(3)
+  lockedByWorkerId    String?
+  lockedAt            DateTime?
+  leaseExpiresAt      DateTime?
+  nextRunAt           DateTime                 @default(now())
+  startedAt           DateTime?
+  completedAt         DateTime?
+  durationMs          Int?
+  lastErrorCode       String?
+  lastErrorMessage    String?
+  configSnapshotJson  String?
+  stages              FdrForensicStageState[]
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  @@index([documentId])
+  @@index([fdrId])
+  @@index([status, nextRunAt])
+  @@index([leaseExpiresAt])
+  @@map("fdr_forensic_jobs")
+}
+
+model FdrForensicStageState {
+  id                   String         @id @default(uuid())
+  jobId                String
+  job                  FdrForensicJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  documentId           String
+  stageName            String         // FILE_VALIDATION, PDF_PROCESSING, OCR, BARCODE_EXTRACTION, METADATA_ANALYSIS, PDF_STRUCTURAL_SIGNATURE, ELA, LAYOUT_ANALYSIS, VISUAL_REGION_SCREENING, RISK_SYNTHESIS
+  stageOrder           Int
+  required             Boolean        @default(true)
+  status               String         @default("PENDING") // PENDING, RUNNING, COMPLETED, SKIPPED, FAILED, TIMEOUT, UNAVAILABLE, NOT_CONFIGURED
+  analyzerName         String
+  analyzerVersion      String
+  processingConfigJson String?
+  artifactRef          String?
+  actualResultSummary  String?
+  failureReason        String?
+  startedAt            DateTime?
+  completedAt          DateTime?
+  durationMs           Int?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  @@unique([jobId, stageName])
+  @@index([documentId])
+  @@index([status])
+  @@map("fdr_forensic_stages")
 }

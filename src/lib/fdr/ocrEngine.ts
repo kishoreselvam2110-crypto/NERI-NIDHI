@@ -23,6 +23,8 @@ import { PDFParse } from "pdf-parse";
 import path from "node:path";
 import fs from "node:fs";
 import jpeg from "jpeg-js";
+import { toInrDecimal } from "./money.ts";
+import { recordFdrAuditLogTx } from "./auditLog.ts";
 import { Prisma } from "@prisma/client";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable, markDatabaseReachable } from "../db.ts";
 
@@ -735,6 +737,7 @@ export async function extractPdfTextAndOcr(
     scale?: number;
     signal?: AbortSignal;
     documentId?: string;
+    prefetchedRaster?: PdfRasterizationResult;
   }
 ): Promise<{
   combinedText: string;
@@ -770,11 +773,13 @@ export async function extractPdfTextAndOcr(
   const pageDetails: NonNullable<DocumentOcrExtractionResultDto["pageDetails"]> = [];
   const ocrPages: OcrPage[] = [];
 
-  const rasterResult = await rasterizePdfDocument(pdfBuffer, {
-    maxPages: config?.maxPages ?? MAX_PDF_PAGES_OCR,
-    scale: config?.scale ?? 1.5,
-    signal: config?.signal,
-  });
+  const rasterResult =
+    config?.prefetchedRaster ??
+    (await rasterizePdfDocument(pdfBuffer, {
+      maxPages: config?.maxPages ?? MAX_PDF_PAGES_OCR,
+      scale: config?.scale ?? 1.5,
+      signal: config?.signal,
+    }));
 
   const firstPageRaster = rasterResult.pages[0]?.imageBuffer;
 
@@ -1042,7 +1047,11 @@ export async function extractPdfTextAndOcr(
 export async function processDocumentOcr(
   documentId: string,
   buffer: Buffer,
-  mimeType: string
+  mimeType: string,
+  options?: {
+    prefetchedRaster?: PdfRasterizationResult;
+    signal?: AbortSignal;
+  }
 ): Promise<PipelineDocumentOcrExtractionResultDto> {
   const startTime = Date.now();
   let extractedText = "";
@@ -1058,7 +1067,11 @@ export async function processDocumentOcr(
 
   try {
     if (mimeType === "application/pdf") {
-      const pdfRes = await extractPdfTextAndOcr(buffer, { documentId });
+      const pdfRes = await extractPdfTextAndOcr(buffer, {
+        documentId,
+        prefetchedRaster: options?.prefetchedRaster,
+        signal: options?.signal,
+      });
       extractedText = pdfRes.combinedText;
       meanConfidence = pdfRes.meanConfidence;
       pageCount = pdfRes.pageCount;
@@ -2127,24 +2140,23 @@ export async function recordFieldCorrection(
       else if (fieldName === "maturityDate") originalValue = extraction.extractedMaturityDate?.toISOString() || null;
       else if (fieldName === "ifsc") originalValue = extraction.extractedIfsc;
 
-      // Update extracted field to corrected value
+      // Update extracted field to corrected value (exact Prisma Decimal for amount)
       const updateData: Record<string, unknown> = {};
       if (fieldName === "fdrNumber") updateData.extractedFdrNumber = correctedValue;
-      else if (fieldName === "amount") updateData.extractedAmount = parseFloat(correctedValue) || undefined;
+      else if (fieldName === "amount") updateData.extractedAmount = toInrDecimal(correctedValue);
       else if (fieldName === "bankName") updateData.extractedBankName = correctedValue;
       else if (fieldName === "issueDate") updateData.extractedIssueDate = new Date(correctedValue);
       else if (fieldName === "maturityDate") updateData.extractedMaturityDate = new Date(correctedValue);
       else if (fieldName === "ifsc") updateData.extractedIfsc = correctedValue;
 
       phase = "COMMIT";
-      // Wrap in atomic interactive transaction: all database mutations succeed or fail together
+      // Wrap in atomic interactive transaction: all database mutations + chained audit succeed or rollback together
       await prisma.$transaction(async (tx) => {
         await tx.documentExtraction.update({
           where: { id: extractionId },
           data: updateData,
         });
 
-        // Insert correction history record
         await tx.documentFieldCorrection.create({
           data: {
             id: correctionId,
@@ -2159,23 +2171,24 @@ export async function recordFieldCorrection(
           },
         });
 
-        // Insert audit log
-        await tx.fdrAuditLog.create({
-          data: {
-            fdrId,
-            institutionId,
-            actorId: reviewer.userId,
-            actorName: reviewer.userName,
-            actorRole: reviewer.userRole,
-            action: "DOCUMENT_EXTRACTION_CORRECTED",
-            entityType: "DOCUMENT_EXTRACTION",
-            entityId: extractionId,
-            detailsJson: JSON.stringify({
-              fieldName,
-              originalValue,
-              correctedValue,
-              justification,
-            }),
+        await recordFdrAuditLogTx(tx, {
+          fdrId,
+          institutionId,
+          actorId: reviewer.userId,
+          actorName: reviewer.userName,
+          actorRole: reviewer.userRole,
+          action: "DOCUMENT_EXTRACTION_CORRECTED",
+          entityType: "DOCUMENT_EXTRACTION",
+          entityId: extractionId,
+          correlationId: correctionId,
+          reason: justification,
+          beforeState: { [fieldName]: originalValue },
+          afterState: { [fieldName]: correctedValue },
+          details: {
+            fieldName,
+            originalValue,
+            correctedValue,
+            justification,
           },
         });
       });

@@ -26,7 +26,7 @@
  *    • Visual detections NEVER constitute standalone proof of fraud or genuineness.
  */
 
-import { rasterizePdfDocument } from "./pdfRasterizer.ts";
+import { rasterizePdfDocument, type PdfRasterizationResult } from "./pdfRasterizer.ts";
 import { PNG } from "pngjs";
 import jpeg from "jpeg-js";
 import type { Prisma } from "@prisma/client";
@@ -274,7 +274,8 @@ export async function detectSealAndSignatureRegions(
   documentId: string,
   buffer: Buffer,
   mimeType: string,
-  ocrWords?: WordAnchor[]
+  ocrWords?: WordAnchor[],
+  options?: { prefetchedRaster?: PdfRasterizationResult }
 ): Promise<DocumentVisualRegionDto[]> {
   const analyzedAt = new Date().toISOString();
   const regions: DocumentVisualRegionDto[] = [];
@@ -319,7 +320,8 @@ export async function detectSealAndSignatureRegions(
     }
   } else if (mimeType.includes("pdf")) {
     try {
-      const rasterResult = await rasterizePdfDocument(buffer, { maxPages: 1 });
+      const rasterResult =
+        options?.prefetchedRaster ?? (await rasterizePdfDocument(buffer, { maxPages: 1 }));
       if (rasterResult.pages.length > 0 && rasterResult.pages[0].imageBuffer) {
         decodedImage = decodeImageToRgba(rasterResult.pages[0].imageBuffer, "image/png");
       }

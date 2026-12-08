@@ -13,6 +13,8 @@
  */
 
 import prisma from "../db.ts";
+import { recordFdrAuditLogTx } from "./auditLog.ts";
+import { toInrDecimal } from "./money.ts";
 import type {
   BankVerificationMode,
   BankVerificationOutcome,
@@ -197,11 +199,17 @@ export async function executeBankVerificationRequest(
   // 1. Role Authorization Check
   const authorizedRoles = [
     "Regulatory Scrutiny Officer",
+    "Scrutiny Officer",
+    "AICTE Regional Director",
     "AICTE Admin",
-    "Institutional Admin",
+    "Central Audit Inspector",
+    "Finance & Bank Liaison Desk",
     "Senior Bank Reviewer",
     "SCRUTINY_OFFICER",
     "ADMIN",
+    "scrutiny_officer",
+    "evc_inspector",
+    "admin",
   ];
 
   if (!authorizedRoles.includes(params.officerRole)) {
@@ -210,13 +218,11 @@ export async function executeBankVerificationRequest(
     );
   }
 
-  // 2. Validate input fields on the server
+  // 2. Validate input fields on the server (exact INR Decimal validation)
   if (!params.fdrNumber || params.fdrNumber.trim().length < 3) {
     throw new Error("Invalid FDR instrument number. A valid reference string is required.");
   }
-  if (!params.amount || params.amount <= 0) {
-    throw new Error("Invalid deposit amount. Deposit amount must be a positive number.");
-  }
+  toInrDecimal(params.amount);
   if (!params.bankName || params.bankName.trim().length < 2) {
     throw new Error("Invalid bank name. Issuing bank name is required.");
   }
@@ -225,55 +231,69 @@ export async function executeBankVerificationRequest(
   const provider = providerOverride || getBankVerificationProvider("PRODUCTION_LIVE");
   const response = await provider.verifyInstrument(params);
 
-  // 4. Persist to PostgreSQL (or in-memory registry fallback)
+  // 4. Persist verification request + chained audit log in ONE atomic transaction
   try {
-    await prisma.fdrBankVerificationRequest.create({
-      data: {
-        fdrId: params.fdrId,
-        correlationId: response.correlationId,
-        providerKey: response.providerKey,
-        providerMode: response.verificationMode,
-        requestedFdrNumber: response.requestedFields.fdrNumber,
-        requestedAmount: response.requestedFields.amount,
-        requestedBankName: response.requestedFields.bankName,
-        requestedIfsc: response.requestedFields.ifscCode || null,
-        status: response.status,
-        responseOutcome: response.outcome,
-        comparedFieldsJson: JSON.stringify(response.comparisons),
-        verifiedAmount: response.verifiedFields?.amount ? response.verifiedFields.amount : null,
-        verifiedBankName: response.verifiedFields?.bankName || null,
-        verifiedAccountStatus: response.verifiedFields?.accountStatus || null,
-        isLienConfirmed: response.verifiedFields?.isLienMarked || false,
-        disclaimer: response.disclaimer,
-        inconclusiveReason: response.inconclusiveReason || null,
-        errorCode: response.error?.code || null,
-        errorMessage: response.error?.message || null,
-        requestedByUserId: params.officerUserId,
-        requestedByUserName: params.officerName,
-        requestedByUserRole: params.officerRole,
-        durationMs: response.durationMs,
-      },
-    });
+    await prisma.$transaction(async (tx) => {
+      const fdrInst = await tx.fdrInstrument.findUnique({
+        where: { id: params.fdrId },
+        select: { institutionId: true },
+      });
 
-    // Write audit log
-    await prisma.fdrAuditLog.create({
-      data: {
+      await tx.fdrBankVerificationRequest.create({
+        data: {
+          fdrId: params.fdrId,
+          correlationId: response.correlationId,
+          providerKey: response.providerKey,
+          providerMode: response.verificationMode,
+          requestedFdrNumber: response.requestedFields.fdrNumber,
+          requestedAmount: toInrDecimal(response.requestedFields.amount),
+          requestedBankName: response.requestedFields.bankName,
+          requestedIfsc: response.requestedFields.ifscCode || null,
+          status: response.status,
+          responseOutcome: response.outcome,
+          comparedFieldsJson: JSON.stringify(response.comparisons),
+          verifiedAmount: response.verifiedFields?.amount
+            ? toInrDecimal(response.verifiedFields.amount)
+            : null,
+          verifiedBankName: response.verifiedFields?.bankName || null,
+          verifiedAccountStatus: response.verifiedFields?.accountStatus || null,
+          isLienConfirmed: response.verifiedFields?.isLienMarked || false,
+          disclaimer: response.disclaimer,
+          inconclusiveReason: response.inconclusiveReason || null,
+          errorCode: response.error?.code || null,
+          errorMessage: response.error?.message || null,
+          requestedByUserId: params.officerUserId,
+          requestedByUserName: params.officerName,
+          requestedByUserRole: params.officerRole,
+          durationMs: response.durationMs,
+        },
+      });
+
+      await recordFdrAuditLogTx(tx, {
         fdrId: params.fdrId,
+        institutionId: fdrInst?.institutionId || null,
         actorId: params.officerUserId,
         actorName: params.officerName,
         actorRole: params.officerRole,
         action: "BANK_VERIFICATION_REQUESTED",
         entityType: "FDR_BANK_VERIFICATION",
         entityId: response.correlationId,
-        detailsJson: JSON.stringify({
+        correlationId: response.correlationId,
+        reason: `Bank verification inquiry (${response.providerKey} / ${response.outcome})`,
+        afterState: {
+          providerKey: response.providerKey,
+          providerMode: response.verificationMode,
+          responseOutcome: response.outcome,
+        },
+        details: {
           providerKey: response.providerKey,
           providerMode: response.verificationMode,
           responseOutcome: response.outcome,
           fdrNumber: params.fdrNumber,
           amount: params.amount,
           durationMs: response.durationMs,
-        }),
-      },
+        },
+      });
     });
   } catch {
     // Database offline fallback: register in in-memory map

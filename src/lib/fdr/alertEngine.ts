@@ -16,6 +16,7 @@
  */
 
 import prisma from "../db.ts";
+import { recordFdrAuditLogTx } from "./auditLog.ts";
 import type {
   AlertDto,
   AlertType,
@@ -221,14 +222,19 @@ export function evaluateAlertCandidates(
 export async function syncPersistentAlerts(
   instruments: FdrInstrumentDto[],
   unresolvedFindings: RiskFindingDto[] = [],
-  institutionId?: string
+  institutionId?: string | string[]
 ): Promise<{
   createdCount: number;
   existingCount: number;
   activeAlerts: AlertDto[];
 }> {
-  const scopedInstruments = institutionId
-    ? instruments.filter((i) => i.institutionId === institutionId)
+  const instSet = Array.isArray(institutionId)
+    ? new Set(institutionId)
+    : institutionId
+    ? new Set([institutionId])
+    : null;
+  const scopedInstruments = instSet
+    ? instruments.filter((i) => instSet.has(i.institutionId))
     : instruments;
 
   const instLookup = new Map<string, FdrInstrumentDto>();
@@ -246,7 +252,11 @@ export async function syncPersistentAlerts(
     const existingDbAlerts = await prisma.fdrAlert.findMany({
       where: {
         isResolved: false,
-        ...(institutionId ? { institutionId } : {}),
+        ...(Array.isArray(institutionId)
+          ? { institutionId: { in: institutionId } }
+          : institutionId
+          ? { institutionId }
+          : {}),
       },
       include: { fdr: true, institution: true },
       orderBy: { createdAt: "desc" },
@@ -334,7 +344,11 @@ export async function syncPersistentAlerts(
     const refreshedDbAlerts = await prisma.fdrAlert.findMany({
       where: {
         isResolved: false,
-        ...(institutionId ? { institutionId } : {}),
+        ...(Array.isArray(institutionId)
+          ? { institutionId: { in: institutionId } }
+          : institutionId
+          ? { institutionId }
+          : {}),
       },
       include: { fdr: true, institution: true },
       orderBy: { createdAt: "desc" },
@@ -423,31 +437,55 @@ export async function resolveAlert(
   officerRole: string = "Regulatory Scrutiny Officer"
 ): Promise<{ success: boolean; alert?: AlertDto; error?: string }> {
   try {
-    const updated = await prisma.fdrAlert.update({
-      where: { id: alertId },
-      data: {
-        isResolved: true,
-        resolvedAt: new Date(),
-        fdr: {
-          update: {
-            auditLogs: {
-              create: {
-                actorId: officerUserId,
-                actorName: officerName,
-                actorRole: officerRole,
-                action: "ALERT_RESOLVED",
-                entityType: "FDR_ALERT",
-                entityId: alertId,
-                detailsJson: JSON.stringify({
-                  resolvedAt: new Date().toISOString(),
-                  officerRole,
-                }),
-              },
-            },
-          },
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.fdrAlert.findUnique({
+        where: { id: alertId },
+        include: { fdr: true, institution: true },
+      });
+
+      if (!existing) {
+        throw new Error("ALERT_NOT_FOUND");
+      }
+
+      if (existing.isResolved) {
+        throw new Error("ALERT_ALREADY_RESOLVED");
+      }
+
+      const res = await tx.fdrAlert.updateMany({
+        where: { id: alertId, isResolved: false, version: existing.version },
+        data: {
+          isResolved: true,
+          resolvedAt: new Date(),
+          version: { increment: 1 },
         },
-      },
-      include: { fdr: true, institution: true },
+      });
+
+      if (res.count !== 1) {
+        throw new Error("ALERT_CONCURRENCY_CONFLICT");
+      }
+
+      await recordFdrAuditLogTx(tx, {
+        fdrId: existing.fdrId,
+        institutionId: existing.institutionId,
+        actorId: officerUserId,
+        actorName: officerName,
+        actorRole: officerRole,
+        action: "ALERT_RESOLVED",
+        entityType: "FDR_ALERT",
+        entityId: alertId,
+        reason: `Alert ${existing.alertType} resolved by ${officerRole}`,
+        beforeState: { isResolved: false, version: existing.version },
+        afterState: { isResolved: true, version: existing.version + 1 },
+        details: {
+          resolvedAt: new Date().toISOString(),
+          officerRole,
+        },
+      });
+
+      return tx.fdrAlert.findUniqueOrThrow({
+        where: { id: alertId },
+        include: { fdr: true, institution: true },
+      });
     });
 
     const alertDto: AlertDto = {
@@ -466,7 +504,14 @@ export async function resolveAlert(
 
     inMemoryAlertsVault.set(alertDto.id, alertDto);
     return { success: true, alert: alertDto };
-  } catch {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg === "ALERT_CONCURRENCY_CONFLICT" || msg === "ALERT_ALREADY_RESOLVED") {
+      return {
+        success: false,
+        error: "Alert was already resolved or updated concurrently by another reviewer.",
+      };
+    }
     // In-memory fallback
     const existing = inMemoryAlertsVault.get(alertId);
     if (existing) {
@@ -482,13 +527,22 @@ export async function resolveAlert(
  * Resolves all alerts in scope
  */
 export async function resolveAllAlerts(
-  institutionId?: string
+  institutionId?: string | string[]
 ): Promise<{ success: boolean; resolvedCount: number }> {
+  const instSet = Array.isArray(institutionId)
+    ? new Set(institutionId)
+    : institutionId
+    ? new Set([institutionId])
+    : null;
   try {
     const res = await prisma.fdrAlert.updateMany({
       where: {
         isResolved: false,
-        ...(institutionId ? { institutionId } : {}),
+        ...(Array.isArray(institutionId)
+          ? { institutionId: { in: institutionId } }
+          : institutionId
+          ? { institutionId }
+          : {}),
       },
       data: {
         isResolved: true,
@@ -497,7 +551,7 @@ export async function resolveAllAlerts(
     });
 
     for (const alert of inMemoryAlertsVault.values()) {
-      if (!alert.isResolved && (!institutionId || alert.institutionId === institutionId)) {
+      if (!alert.isResolved && (!instSet || instSet.has(alert.institutionId))) {
         alert.isResolved = true;
       }
     }
@@ -506,7 +560,7 @@ export async function resolveAllAlerts(
   } catch {
     let resolvedCount = 0;
     for (const alert of inMemoryAlertsVault.values()) {
-      if (!alert.isResolved && (!institutionId || alert.institutionId === institutionId)) {
+      if (!alert.isResolved && (!instSet || instSet.has(alert.institutionId))) {
         alert.isResolved = true;
         resolvedCount++;
       }

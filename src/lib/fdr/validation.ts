@@ -1,4 +1,5 @@
 import path from "path";
+import { PDFDocument } from "pdf-lib";
 
 /**
  * File validation and forensic integrity checks for uploaded FDR documents.
@@ -15,6 +16,9 @@ import path from "path";
 
 export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 Megabytes
 export const MAX_SAFE_IMAGE_PIXELS = 36_000_000; // 36 Megapixels (e.g. 6000x6000)
+export const MAX_IMAGE_DIMENSION_PX = 4096; // Ceiling per axis to prevent pathological aspect/decompression DoS
+export const MAX_PDF_PAGE_COUNT = 20; // Hard limit on uploaded PDF document page count
+export const MAX_UNTRUSTED_TEXT_CHARS = 250_000; // Ceiling for extracted text strings
 
 export type SupportedMimeType = "application/pdf" | "image/jpeg" | "image/png";
 
@@ -85,7 +89,11 @@ export interface FileValidationResult {
     | "UNSUPPORTED_TYPE"
     | "SIGNATURE_MISMATCH"
     | "INVALID_FILENAME"
-    | "PIXELS_EXCEEDED";
+    | "PIXELS_EXCEEDED"
+    | "DIMENSIONS_EXCEEDED"
+    | "CORRUPT_HEADER"
+    | "PDF_PAGE_LIMIT_EXCEEDED"
+    | "INVALID_PDF_STRUCTURE";
   errorMessage?: string;
 }
 
@@ -254,6 +262,28 @@ export function validateDocumentFile(
   // 6. Image dimensions & decompression bomb check
   const dims = extractImageDimensions(buffer, matchingRule.mimeType);
   if (dims) {
+    if (dims.width <= 0 || dims.height <= 0) {
+      return {
+        isValid: false,
+        sanitizedFileName,
+        detectedMimeType: matchingRule.mimeType,
+        fileSizeBytes,
+        dimensions: dims,
+        errorCode: "CORRUPT_HEADER",
+        errorMessage: `Image header reports invalid dimensions (${dims.width}x${dims.height}).`,
+      };
+    }
+    if (dims.width > MAX_IMAGE_DIMENSION_PX || dims.height > MAX_IMAGE_DIMENSION_PX) {
+      return {
+        isValid: false,
+        sanitizedFileName,
+        detectedMimeType: matchingRule.mimeType,
+        fileSizeBytes,
+        dimensions: dims,
+        errorCode: "DIMENSIONS_EXCEEDED",
+        errorMessage: `Image dimensions (${dims.width}x${dims.height}) exceed maximum allowed ${MAX_IMAGE_DIMENSION_PX}px per axis.`,
+      };
+    }
     const totalPixels = dims.width * dims.height;
     if (totalPixels > MAX_SAFE_IMAGE_PIXELS) {
       return {
@@ -275,6 +305,65 @@ export function validateDocumentFile(
     fileSizeBytes,
     dimensions: dims || undefined,
   };
+}
+
+/**
+ * Sanitizes untrusted strings extracted from uploaded documents (OCR text, QR payloads, metadata).
+ * Strips NUL bytes and ASCII control characters (except \n, \r, \t) and caps length.
+ */
+export function sanitizeUntrustedText(
+  raw: string | null | undefined,
+  maxLength: number = MAX_UNTRUSTED_TEXT_CHARS
+): string {
+  if (!raw || typeof raw !== "string") return "";
+  const stripped = raw.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
+  return stripped.length > maxLength ? stripped.slice(0, maxLength) : stripped;
+}
+
+/**
+ * Inspects PDF structural parseability and page-count ceiling without full rasterization.
+ */
+export async function inspectPdfDocumentBounds(
+  buffer: Buffer,
+  maxPages: number = MAX_PDF_PAGE_COUNT
+): Promise<{
+  isValid: boolean;
+  pageCount: number;
+  errorCode?: "PDF_PAGE_LIMIT_EXCEEDED" | "INVALID_PDF_STRUCTURE";
+  errorMessage?: string;
+}> {
+  try {
+    const pdfDoc = await PDFDocument.load(buffer, {
+      ignoreEncryption: true,
+      updateMetadata: false,
+    });
+    const pageCount = pdfDoc.getPageCount();
+    if (pageCount <= 0) {
+      return {
+        isValid: false,
+        pageCount: 0,
+        errorCode: "INVALID_PDF_STRUCTURE",
+        errorMessage: "PDF contains zero pages.",
+      };
+    }
+    if (pageCount > maxPages) {
+      return {
+        isValid: false,
+        pageCount,
+        errorCode: "PDF_PAGE_LIMIT_EXCEEDED",
+        errorMessage: `PDF contains ${pageCount} pages, exceeding the maximum allowed ceiling of ${maxPages} pages.`,
+      };
+    }
+    return { isValid: true, pageCount };
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Malformed PDF stream";
+    return {
+      isValid: false,
+      pageCount: 0,
+      errorCode: "INVALID_PDF_STRUCTURE",
+      errorMessage: `Uploaded PDF failed structural parsing: ${message}`,
+    };
+  }
 }
 
 /**

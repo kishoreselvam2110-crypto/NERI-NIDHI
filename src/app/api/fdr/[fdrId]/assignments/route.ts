@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import prisma, { isDatabaseExpectedOnline } from "@/lib/db";
-import { resolveAuthContext, verifyFdrAccess } from "@/lib/fdr/auth";
+import {
+  authorizeInstitutionAccess,
+  authorizeRegulatoryPrivilege,
+  CENTRAL_REGULATORY_ROLES,
+  resolveAuthContextAsync,
+} from "@/lib/fdr/auth";
 import {
   assignReviewerToInstrument,
   getAssignmentsForInstrument,
@@ -14,7 +19,7 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ fdrId: string }> }
 ) {
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required." },
@@ -44,7 +49,11 @@ export async function GET(
     }
 
     // Enforce object-level tenancy authorization (BOLA defense)
-    const access = verifyFdrAccess(auth, instrument.institutionId);
+    const access = await authorizeInstitutionAccess(
+      auth,
+      instrument.institutionId,
+      `fdr:${fdrId}:assignments`
+    );
     if (!access.allowed) {
       return NextResponse.json(
         { error: "Forbidden", message: access.reason || "Access denied." },
@@ -80,7 +89,7 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ fdrId: string }> }
 ) {
-  const auth = resolveAuthContext(req);
+  const auth = await resolveAuthContextAsync(req);
   if (!auth) {
     return NextResponse.json(
       { error: "Unauthorized", message: "Authentication required." },
@@ -89,6 +98,18 @@ export async function POST(
   }
 
   const { fdrId } = await params;
+
+  const privCheck = await authorizeRegulatoryPrivilege(
+    auth,
+    CENTRAL_REGULATORY_ROLES,
+    `fdr:${fdrId}:assignments`
+  );
+  if (!privCheck.allowed) {
+    return NextResponse.json(
+      { error: "Forbidden", message: privCheck.reason },
+      { status: 403 }
+    );
+  }
 
   if (!isDatabaseExpectedOnline()) {
     return NextResponse.json(
