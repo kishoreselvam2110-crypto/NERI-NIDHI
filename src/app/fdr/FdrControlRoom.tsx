@@ -40,16 +40,35 @@ import { RegulatoryCommandCenter } from "@/components/fdr/RegulatoryCommandCente
 
 interface FdrControlRoomProps {
   initialData: CommandCenterMetricsDto;
+  initialStatus?: "ONLINE" | "DATABASE_UNAVAILABLE" | "UNAUTHENTICATED" | "ACCESS_DENIED";
+  initialError?: string | null;
+  currentUser?: {
+    userId: string;
+    userName: string;
+    userRole: string;
+    isRegulatoryOfficer: boolean;
+  } | null;
+  syntheticDemoMode?: boolean;
 }
 
-export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
+export function FdrControlRoom({
+  initialData,
+  initialStatus = "ONLINE",
+  initialError = null,
+  currentUser = null,
+  syntheticDemoMode = false,
+}: FdrControlRoomProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const currentTab = searchParams.get("tab") || "overview";
   const { showToast } = useToast();
   const [isPending, startTransition] = useTransition();
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
 
-  // Phase 4: Reactive data synchronization with controlled polling, tab visibility pausing & deduplicated alerts
+  const isAuthBlocked =
+    initialStatus === "UNAUTHENTICATED" || initialStatus === "ACCESS_DENIED";
+
+  // Phase 4 & 7: Reactive data synchronization with controlled 30s polling, tab visibility pausing & deduplicated alerts
   const {
     data,
     setData,
@@ -65,12 +84,24 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
     isSyncing,
     resolveAlertItem,
     resolveAllAlertsList,
+    issueAlertNoticeItem,
     liveAnnouncement,
   } = useFdrSync({
     initialData,
     institutionId: initialData.scope.institutionId,
     pollingIntervalMs: 30000,
+    enabled: !isAuthBlocked,
+    initialSyncState: initialStatus === "DATABASE_UNAVAILABLE" ? "OFFLINE" : "LIVE",
+    initialError: initialStatus === "DATABASE_UNAVAILABLE" ? initialError : null,
   });
+
+  const isDatabaseOffline =
+    initialStatus === "DATABASE_UNAVAILABLE" && syncState === "OFFLINE"
+      ? true
+      : syncState === "OFFLINE";
+
+  const activeUserRole =
+    currentUser?.userRole || data.scope.role || "Authenticated Operator";
 
   const [searchQuery, setSearchQuery] = useState(searchParams.get("query") || "");
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get("filter") || "ALL");
@@ -90,7 +121,8 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
       } else if (e.key === "3") {
         router.push("/fdr?tab=workbench");
       } else if (e.key === "4") {
-        router.push("/fdr?tab=lifecycle&fdrId=fdr-synth-102");
+        const firstFdrId = data.instruments[0]?.id;
+        router.push(firstFdrId ? `/fdr?tab=lifecycle&fdrId=${firstFdrId}` : "/fdr?tab=lifecycle");
       } else if (e.key === "5") {
         router.push("/fdr?tab=releases");
       } else if (e.key === "r" || e.key === "R") {
@@ -454,6 +486,59 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
     }
   };
 
+  const handleExportReport = async (
+    reportType: "portfolio_digest" | "maturity_schedule",
+    format: "csv" | "pdf"
+  ) => {
+    const key = `${reportType}:${format}`;
+    setExportingKey(key);
+    try {
+      const query = new URLSearchParams({ type: reportType, format });
+      if (data.scope.institutionId) {
+        query.set("institutionId", data.scope.institutionId);
+      }
+
+      const res = await fetch(`/api/fdr/reports/export?${query.toString()}`);
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(
+          errJson.message || errJson.error || `Export failed with status HTTP ${res.status}`
+        );
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const filenameMatch = disposition.match(/filename="?([^"]+)"?/i);
+      const fileName =
+        filenameMatch?.[1] ||
+        `fdr-${reportType.replace(/_/g, "-")}-${new Date().toISOString().slice(0, 10)}.${format}`;
+
+      const objectUrl = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(objectUrl);
+
+      const exportedRows = res.headers.get("X-Export-Row-Count") || String(data.instruments.length);
+      showToast({
+        title: `${format.toUpperCase()} Report Downloaded`,
+        message: `${fileName} (${exportedRows} records, ${data.source === "synthetic_seed" ? "SYNTHETIC DEMO" : "Live PostgreSQL"}).`,
+        type: "success",
+      });
+    } catch (err: unknown) {
+      showToast({
+        title: `${format.toUpperCase()} Export Failed`,
+        message: err instanceof Error ? err.message : "Unable to generate regulatory report.",
+        type: "error",
+      });
+    } finally {
+      setExportingKey(null);
+    }
+  };
+
   // Filter instruments based on search and status
   const filteredInstruments = data.instruments.filter((inst) => {
     const matchesSearch =
@@ -504,11 +589,22 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         startTransition(async () => {
           const res = await confirmBankLienAction(
             item.id,
-            "Dr. S. K. Sharma (Regional Officer)",
+            currentUser?.userName || "Scrutiny Officer",
             "Lien confirmed through branch validation portal"
           );
 
-          // Update local state reactively
+          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
+
+          if (!res.success) {
+            showToast({
+              title: "Lien Verification Denied",
+              message: res.message || "Unable to verify bank lien.",
+              type: "error",
+            });
+            return;
+          }
+
+          // Update local state accurately (verificationState remains decoupled from manual lien marking)
           setData((prev) => {
             const updated = prev.instruments.map((inst) =>
               inst.id === item.id
@@ -516,7 +612,6 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                     ...inst,
                     isLienMarked: true,
                     lienConfirmedAt: new Date().toISOString(),
-                    verificationState: "VERIFIED" as const,
                   }
                 : inst
             );
@@ -532,7 +627,6 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
             };
           });
 
-          setConfirmModal((prev) => ({ ...prev, isOpen: false }));
           showToast({
             title: "Bank Lien Verified",
             message: `${item.fdrNumber} lien status marked active and recorded in audit ledger (${res.source}).`,
@@ -552,6 +646,16 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
     startTransition(async () => {
       const res = await submitFdrRenewalAction(inst.id, tenure, remarks);
+      setRenewalModal({ isOpen: false, instrument: null, tenureMonths: 60, remarks: "" });
+
+      if (!res.success) {
+        showToast({
+          title: "Renewal Submission Failed",
+          message: res.message || "Unable to register renewal request.",
+          type: "error",
+        });
+        return;
+      }
 
       setData((prev) => ({
         ...prev,
@@ -562,7 +666,6 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         ),
       }));
 
-      setRenewalModal({ isOpen: false, instrument: null, tenureMonths: 60, remarks: "" });
       showToast({
         title: "Renewal Petition Registered",
         message: `FDR renewal for ${inst.fdrNumber} submitted for ${tenure} months extension (${res.source}).`,
@@ -758,15 +861,31 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           title: "Regulatory Alerts & Escalations Desk",
           subtitle: "Priority compliance exceptions, unverified deposits, maturity breaches, and forensic findings",
         };
-      case "intelligence":
+      case "discrepancies":
+      case "documents":
         return {
-          title: "Institutional Intelligence & Risk Analytics",
-          subtitle: "Predictive risk profiling, bank concentration telemetry, and cross-institutional forensics",
+          title: "Evidence Discrepancy Workbench",
+          subtitle: "Three-way comparison matrix: Submitted registry vs. OCR extractions vs. bank verification records",
         };
-      case "settings":
+      case "audit":
         return {
-          title: "Surveillance Configuration & Governance",
-          subtitle: "Regulatory policy thresholds, scanning rules, and audit trail retention parameters",
+          title: "Verification & Audit Trail Ledger",
+          subtitle: "Hash-chained audit log capturing verification decisions, lien confirmations, and workflow transitions",
+        };
+      case "reports":
+        return {
+          title: "Statutory Regulatory Reports & Exports",
+          subtitle: "Authorized institution-scoped CSV schedules and PDF compliance digests",
+        };
+      case "lifecycle":
+        return {
+          title: "Instrument Lifecycle Explorer",
+          subtitle: "End-to-end tenure timeline, replacement lineage graph, and release obligations",
+        };
+      case "trust-guard":
+        return {
+          title: "FDR Trust Guard",
+          subtitle: "Duplicate certificate screening, IFSC validation, bank lien checks, and risk synthesis",
         };
       default:
         return {
@@ -799,6 +918,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
       syncError={syncError}
       isSyncing={isSyncing}
       dataSource={data.source}
+      initialRole={activeUserRole}
       lastSuccessfulSyncTime={lastSuccessfulSyncTime}
       lastSyncTime={lastSyncTime}
       intervalSeconds={intervalSeconds}
@@ -821,7 +941,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           <button
             type="button"
             onClick={refreshNow}
-            disabled={isSyncing}
+            disabled={isSyncing || isAuthBlocked}
             className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             title="Refresh Ledger & Metrics"
           >
@@ -831,16 +951,13 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
           <button
             type="button"
-            onClick={() => {
-              showToast({
-                title: "Regulatory Statement Generated",
-                message: `AICTE Security Deposit Digest (${filteredInstruments.length} instruments, ${formatCurrency(data.overview.totalPledgedCapital)}) exported as signed PDF.`,
-                type: "success",
-              });
-            }}
-            className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+            disabled={exportingKey === "portfolio_digest:pdf" || isAuthBlocked || isDatabaseOffline}
+            onClick={() => handleExportReport("portfolio_digest", "pdf")}
+            className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <span>↓ Export Ledger Statement</span>
+            <span>
+              {exportingKey === "portfolio_digest:pdf" ? "Generating PDF..." : "↓ Export Ledger Statement (PDF)"}
+            </span>
           </button>
         </>
       }
@@ -850,6 +967,100 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         <div className="sr-only" aria-live="polite" aria-atomic="true">
           {liveAnnouncement}
         </div>
+
+        {/* Operational Integrity & Environment State Banners */}
+        {initialStatus === "UNAUTHENTICATED" && (
+          <div
+            role="alert"
+            className="p-4 rounded-2xl border-2 border-amber-300 bg-amber-50/90 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs"
+          >
+            <div>
+              <p className="font-bold text-sm">Authentication Required</p>
+              <p className="mt-0.5 text-amber-900">
+                {initialError || "Sign in with an authorized institutional or scrutiny officer account to view live FDR records."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push("/login")}
+              className="px-4 py-2 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-bold shrink-0 cursor-pointer"
+            >
+              Sign In →
+            </button>
+          </div>
+        )}
+
+        {initialStatus === "ACCESS_DENIED" && (
+          <div
+            role="alert"
+            className="p-4 rounded-2xl border-2 border-rose-300 bg-rose-50/90 text-rose-950 text-xs shadow-xs"
+          >
+            <p className="font-bold text-sm">Institutional Access Denied (403)</p>
+            <p className="mt-0.5 text-rose-900">
+              {initialError || "Your authenticated session does not have permission to view this institutional scope."}
+            </p>
+          </div>
+        )}
+
+        {!isAuthBlocked && isDatabaseOffline && (
+          <div
+            role="alert"
+            className="p-4 rounded-2xl border-2 border-rose-300 bg-rose-50/90 text-rose-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs"
+          >
+            <div>
+              <p className="font-bold text-sm flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full bg-rose-600" />
+                Database Connection Unavailable — Degraded Read State
+              </p>
+              <p className="mt-0.5 text-rose-900">
+                {syncError || initialError || "PostgreSQL repository could not be reached. Live metrics are suspended and zero synthetic fallback data is substituted in production mode."}
+              </p>
+              {lastSuccessfulSyncTime && (
+                <p className="mt-1 font-mono text-[11px] text-rose-800">
+                  Last verified snapshot retained from: {lastSuccessfulSyncTime.toLocaleTimeString("en-IN")}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={refreshNow}
+              disabled={isSyncing}
+              className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              {isSyncing ? "Reconnecting..." : "Retry Connection"}
+            </button>
+          </div>
+        )}
+
+        {!isAuthBlocked && !isDatabaseOffline && syncState === "STALE" && (
+          <div
+            role="status"
+            className="p-3 rounded-xl border border-amber-300 bg-amber-50/80 text-amber-950 flex items-center justify-between gap-3 text-xs"
+          >
+            <span>
+              <strong>Stale Telemetry Notice:</strong> Snapshot age exceeded 45 seconds. Click Sync Now to refresh from PostgreSQL.
+            </span>
+            <button
+              type="button"
+              onClick={refreshNow}
+              disabled={isSyncing}
+              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0 cursor-pointer"
+            >
+              Sync Now
+            </button>
+          </div>
+        )}
+
+        {(data.source === "synthetic_seed" || syntheticDemoMode) && (
+          <div
+            role="status"
+            className="p-3.5 rounded-xl border-2 border-amber-300 bg-amber-50/80 text-amber-950 text-xs flex items-center justify-between gap-3"
+          >
+            <span>
+              <strong>SYNTHETIC DEMONSTRATION MODE ACTIVE:</strong> Explicit environment flag <code>ENABLE_SYNTHETIC_DEMO_MODE=true</code> enabled. Metrics marked as synthetic are non-production fixtures.
+            </span>
+          </div>
+        )}
 
         {/* Operational Metrics Ribbon for Register & Workflow queues */}
         {(currentTab === "register" || currentTab === "renewals" || currentTab === "releases" || currentTab === "alerts") && (
@@ -973,6 +1184,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         {currentTab === "overview" && (
           <RegulatoryCommandCenter
             data={data}
+            databaseOffline={isDatabaseOffline}
             onOpenWorkbench={(fdrId) => router.push(`/fdr?tab=workbench&fdrId=${fdrId}`)}
             onNavigateTab={(tab) => router.push(`/fdr?tab=${tab}`)}
             formatCurrency={formatCurrency}
@@ -1181,7 +1393,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         {/* TAB 4: RELEASE-READINESS DOSSIER (PHASE 5.D) */}
         {currentTab === "releases" && (
           <ReleaseReadinessView
-            currentRole="Regulatory Scrutiny Officer"
+            currentRole={activeUserRole}
             onOpenWorkbench={(fdrId) => router.push(`/fdr?tab=workbench&fdrId=${fdrId}`)}
             showToast={showToast}
           />
@@ -1280,12 +1492,21 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
 
                         <button
                           type="button"
-                          onClick={() => {
-                            showToast({
-                              title: "Escalation Notice Dispatched",
-                              message: `Formal regulatory notice issued to ${alert.institutionName}.`,
-                              type: "warning",
-                            });
+                          onClick={async () => {
+                            const result = await issueAlertNoticeItem(alert.id);
+                            if (result.ok) {
+                              showToast({
+                                title: "Escalation Notice Logged",
+                                message: result.message || `Formal regulatory notice recorded for ${alert.institutionName}.`,
+                                type: "warning",
+                              });
+                            } else {
+                              showToast({
+                                title: "Notice Dispatch Failed",
+                                message: result.message || "Unable to persist escalation notice in audit ledger.",
+                                type: "error",
+                              });
+                            }
                           }}
                           className="px-2.5 py-1 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white cursor-pointer shadow-xs"
                         >
@@ -1314,33 +1535,41 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                   </p>
                 </div>
                 <span className="text-xs font-mono text-emerald-700 font-bold bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  Cryptographic Integrity Verified ✓
+                  {data.recentAuditEvents.length} Chained Audit Events
                 </span>
               </div>
 
-              <div className="divide-y divide-[#F3F4F6] text-xs font-mono">
-                {data.recentAuditEvents.map((event) => (
-                  <div key={event.id} className="py-3 flex items-start justify-between gap-4">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#3758F9]">
-                          {event.action}
-                        </span>
-                        <span className="text-[#9CA3AF]">•</span>
-                        <span className="text-[#111827] font-semibold">{event.actorName}</span>
-                        <span className="text-[10px] text-[#6B7280]">({event.actorRole})</span>
+              {data.recentAuditEvents.length === 0 ? (
+                <div className="p-8 text-center text-[#6B7280] font-mono text-xs bg-[#F8FAFC] rounded-xl border border-dashed border-[#E5E7EB]">
+                  {isDatabaseOffline
+                    ? "Audit events unavailable while PostgreSQL connection is offline."
+                    : "No audit events recorded yet for this institutional scope."}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#F3F4F6] text-xs font-mono">
+                  {data.recentAuditEvents.map((event) => (
+                    <div key={event.id} className="py-3 flex items-start justify-between gap-4">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-[#3758F9]">
+                            {event.action}
+                          </span>
+                          <span className="text-[#9CA3AF]">•</span>
+                          <span className="text-[#111827] font-semibold">{event.actorName}</span>
+                          <span className="text-[10px] text-[#6B7280]">({event.actorRole})</span>
+                        </div>
+                        <p className="text-[11px] text-[#6B7280]">
+                          Target: {event.entityType} ({event.entityId}) •{" "}
+                          {event.institutionName || "Central Authority"}
+                        </p>
                       </div>
-                      <p className="text-[11px] text-[#6B7280]">
-                        Target: {event.entityType} ({event.entityId}) •{" "}
-                        {event.institutionName || "Central Authority"}
-                      </p>
+                      <span className="text-[#6B7280] shrink-0">
+                        {new Date(event.createdAt).toLocaleString("en-IN")}
+                      </span>
                     </div>
-                    <span className="text-[#6B7280] shrink-0">
-                      {new Date(event.createdAt).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -1351,6 +1580,25 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
             "global-scope",
             data.unresolvedDiscrepancies
           );
+
+          const fdrNumberSeen = new Map<string, number>();
+          for (const inst of data.instruments) {
+            const key = inst.fdrNumber.trim().toUpperCase();
+            fdrNumberSeen.set(key, (fdrNumberSeen.get(key) || 0) + 1);
+          }
+          const duplicateNumberCount = Array.from(fdrNumberSeen.values()).filter((c) => c > 1).length;
+          const duplicateFindingsCount = data.unresolvedDiscrepancies.filter((rf) =>
+            rf.riskCode?.toUpperCase().includes("DUPLICATE")
+          ).length;
+          const totalCollisions = Math.max(duplicateNumberCount, duplicateFindingsCount);
+
+          const ifscPattern = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+          const validIfscCount = data.instruments.filter((i) =>
+            ifscPattern.test((i.ifscCode || "").trim().toUpperCase())
+          ).length;
+          const totalInstCount = data.instruments.length;
+          const ifscPct = totalInstCount > 0 ? Math.round((validIfscCount / totalInstCount) * 100) : null;
+          const unconfirmedLiensCount = data.instruments.filter((i) => !i.isLienMarked).length;
 
           const tierColorMap = {
             LOW: "text-emerald-800 bg-emerald-50 border-emerald-200",
@@ -1427,29 +1675,37 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                   </div>
                 </div>
 
-                {/* 3 Metric Pillars */}
+                {/* 3 Metric Pillars (Derived strictly from persisted scoped instruments and risk findings) */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC]">
-                    <span className="text-xs font-mono font-bold text-emerald-700 block">
+                    <span className={`text-xs font-mono font-bold block ${totalCollisions > 0 ? "text-rose-700" : "text-emerald-700"}`}>
                       DUPLICATE SCAN
                     </span>
                     <span className="text-xl font-black text-[#111827] mt-1 block">
-                      0 Collisions
+                      {totalInstCount === 0
+                        ? "No Instruments"
+                        : `${totalCollisions} Collision${totalCollisions === 1 ? "" : "s"}`}
                     </span>
                     <span className="text-[11px] text-[#6B7280]">
-                      No certificate re-use detected across institutions
+                      {totalInstCount === 0
+                        ? "Awaiting registered FDR certificates"
+                        : totalCollisions > 0
+                        ? "Duplicate FDR certificate pattern flagged across scope"
+                        : `Scanned ${totalInstCount} registered instruments in scope`}
                     </span>
                   </div>
 
                   <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC]">
                     <span className="text-xs font-mono font-bold text-[#3758F9] block">
-                      IFSC ROUTING CHECK
+                      IFSC SYNTAX CHECK
                     </span>
                     <span className="text-xl font-black text-[#111827] mt-1 block">
-                      100% Validated
+                      {ifscPct === null ? "No Data" : `${ifscPct}% Valid Format`}
                     </span>
                     <span className="text-[11px] text-[#6B7280]">
-                      All IFSC codes match RBI core settlement routing
+                      {totalInstCount === 0
+                        ? "No active IFSC records to validate"
+                        : `${validIfscCount} of ${totalInstCount} match RBI 11-char IFSC structure`}
                     </span>
                   </div>
 
@@ -1458,7 +1714,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
                       UNCONFIRMED LIENS
                     </span>
                     <span className="text-xl font-black text-amber-900 mt-1 block">
-                      {data.instruments.filter((i) => !i.isLienMarked).length} Unverified
+                      {unconfirmedLiensCount} Unverified
                     </span>
                     <span className="text-[11px] text-[#6B7280]">
                       Awaiting branch endorsement certificate
@@ -1623,7 +1879,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
           <FdrForensicWorkbench
             instruments={data.instruments}
             initialFdrId={searchParams.get("fdrId") || data.instruments[0]?.id}
-            currentRole="Regulatory Scrutiny Officer"
+            currentRole={activeUserRole}
             showToast={showToast}
             onOpenUploadModal={(fdrId) =>
               setUploadModal((prev) => ({
@@ -1662,7 +1918,7 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
             initialFdrId={searchParams.get("fdrId") || data.instruments[0]?.id}
             documents={recentUploads}
             bankVerifications={[]}
-            currentRole="Regulatory Scrutiny Officer"
+            currentRole={activeUserRole}
             onOpenUploadModal={(fdrId) =>
               setUploadModal((prev) => ({
                 ...prev,
@@ -1682,59 +1938,84 @@ export function FdrControlRoom({ initialData }: FdrControlRoomProps) {
         {currentTab === "reports" && (
           <div className="space-y-6">
             <div className="bg-white border border-[#E5E7EB] rounded-2xl p-6 shadow-xs space-y-4">
-              <h2 className="text-base font-bold text-[#111827]">
-                Statutory Regulatory Reports &amp; Export Engine
-              </h2>
-              <p className="text-xs text-[#6B7280] mt-0.5">
-                Generate signed PDF compliance statements for AICTE Regional Directorate and Ministry audit boards
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] space-y-3">
-                  <h3 className="font-bold text-sm text-[#111827]">
-                    Comprehensive FDR Portfolio Digest
-                  </h3>
-                  <p className="text-xs text-[#6B7280]">
-                    Complete breakdown of all {data.overview.activeInstrumentCount} registered certificates,
-                    principal sums, interest rates, and lien statuses.
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-[#111827]">
+                    Statutory Regulatory Reports &amp; Export Engine
+                  </h2>
+                  <p className="text-xs text-[#6B7280] mt-0.5">
+                    Authorized institution-scoped CSV schedules and PDF compliance digests (capped at 1,000 CSV / 200 PDF rows)
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      showToast({
-                        title: "Export Initiated",
-                        message: "Portfolio Digest PDF downloaded successfully.",
-                        type: "success",
-                      });
-                    }}
-                    className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white shadow-xs transition-colors cursor-pointer"
-                  >
-                    Download Digest (PDF)
-                  </button>
                 </div>
-
-                <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] space-y-3">
-                  <h3 className="font-bold text-sm text-[#111827]">
-                    Statutory Maturity Escalation Brief
-                  </h3>
-                  <p className="text-xs text-[#6B7280]">
-                    Action report for certificates expiring within 30, 60, and 90 days requiring formal renewal notices.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      showToast({
-                        title: "Export Initiated",
-                        message: "Maturity Briefing CSV downloaded successfully.",
-                        type: "info",
-                      });
-                    }}
-                    className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-[#111827] shadow-xs transition-colors cursor-pointer"
-                  >
-                    Export Schedule (CSV)
-                  </button>
-                </div>
+                <span className="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                  Source: {data.source === "synthetic_seed" ? "SYNTHETIC DEMO MODE" : "Live PostgreSQL"}
+                </span>
               </div>
+
+              {isAuthBlocked || isDatabaseOffline ? (
+                <div className="p-6 rounded-xl border border-rose-200 bg-rose-50/70 text-rose-900 text-xs font-mono">
+                  {isAuthBlocked
+                    ? "Report exports are unavailable without an authorized session."
+                    : "Report exports are suspended while the PostgreSQL repository is offline."}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                  <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] space-y-3">
+                    <h3 className="font-bold text-sm text-[#111827]">
+                      Comprehensive FDR Portfolio Digest
+                    </h3>
+                    <p className="text-xs text-[#6B7280]">
+                      Authorized breakdown of {data.overview.activeInstrumentCount} registered certificates
+                      ({formatCurrency(data.overview.totalPledgedCapital)}), principal sums, rates, and lien statuses.
+                    </p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={exportingKey === "portfolio_digest:pdf"}
+                        onClick={() => handleExportReport("portfolio_digest", "pdf")}
+                        className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {exportingKey === "portfolio_digest:pdf" ? "Generating PDF..." : "Download Digest (PDF)"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={exportingKey === "portfolio_digest:csv"}
+                        onClick={() => handleExportReport("portfolio_digest", "csv")}
+                        className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-[#111827] shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {exportingKey === "portfolio_digest:csv" ? "Exporting CSV..." : "Download Digest (CSV)"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] space-y-3">
+                    <h3 className="font-bold text-sm text-[#111827]">
+                      Statutory Maturity Escalation Brief
+                    </h3>
+                    <p className="text-xs text-[#6B7280]">
+                      Focused schedule of certificates overdue or expiring within 90 days requiring renewal petitions.
+                    </p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={exportingKey === "maturity_schedule:csv"}
+                        onClick={() => handleExportReport("maturity_schedule", "csv")}
+                        className="px-3.5 py-1.5 text-xs font-bold rounded-lg bg-[#3758F9] hover:bg-[#2B44C9] text-white shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {exportingKey === "maturity_schedule:csv" ? "Exporting CSV..." : "Export Schedule (CSV)"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={exportingKey === "maturity_schedule:pdf"}
+                        onClick={() => handleExportReport("maturity_schedule", "pdf")}
+                        className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] bg-white hover:bg-[#F3F4F6] text-[#111827] shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {exportingKey === "maturity_schedule:pdf" ? "Generating PDF..." : "Export Schedule (PDF)"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

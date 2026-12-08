@@ -43,7 +43,8 @@ export function compileMetricsPayload(
   riskFindings: RiskFindingDto[],
   auditLogs: AuditLogDto[],
   source: "database" | "synthetic_seed",
-  institutionId?: string
+  institutionId?: string,
+  role: string = "Regulatory Scrutiny Officer"
 ): CommandCenterMetricsDto {
   // Enforce INR currency boundary when optional currency field is present
   for (const inst of instruments) {
@@ -99,7 +100,7 @@ export function compileMetricsPayload(
       institutionName: institutionId
         ? instruments[0]?.institutionName || "Selected Institution"
         : "All Institutions (Central Authority Scope)",
-      role: "Regulatory Scrutiny Officer",
+      role,
     },
     overview: {
       totalPledgedCapital,

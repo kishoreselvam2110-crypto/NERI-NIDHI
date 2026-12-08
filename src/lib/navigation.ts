@@ -119,7 +119,7 @@ export const NAV_ITEMS: NavItem[] = [
     name: "Release Petitions",
     href: "/fdr?tab=releases",
     tabKey: "releases",
-    badge: "2 Review",
+    badge: "Queue",
     badgeVariant: "emerald",
     section: "MATURITY_RELEASE",
     shortcut: "5",

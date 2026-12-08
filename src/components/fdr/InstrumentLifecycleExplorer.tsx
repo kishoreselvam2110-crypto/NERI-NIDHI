@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import type {
   FdrInstrumentDto,
   InstrumentLifecycleDetailDto,
 } from "@/lib/fdr/types";
-import { getInstrumentLifecycleDetail } from "@/lib/fdr/lifecycleService";
 
 interface InstrumentLifecycleExplorerProps {
   instruments: FdrInstrumentDto[];
@@ -30,34 +29,48 @@ export function InstrumentLifecycleExplorer({
     initialFdrId || instruments[0]?.id || ""
   );
   const [detail, setDetail] = useState<InstrumentLifecycleDetailDto | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(Boolean(initialFdrId || instruments[0]?.id));
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"timeline" | "lineage" | "documents" | "obligations">("timeline");
 
-  const loadLifecycle = async (fdrId: string) => {
+  const loadLifecycle = useCallback(async (fdrId: string) => {
+    if (!fdrId) {
+      setIsLoading(false);
+      setDetail(null);
+      setLoadError(null);
+      return;
+    }
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch(`/api/fdr/${fdrId}/lifecycle`);
-      const json = await res.json();
-      if (json.success && json.data) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
         setDetail(json.data);
       } else {
-        // Fallback to direct client service evaluation
-        const fallback = await getInstrumentLifecycleDetail(fdrId);
-        setDetail(fallback);
+        setDetail(null);
+        setLoadError(json.message || json.error || `Failed to load lifecycle (${res.status}).`);
       }
-    } catch {
-      const fallback = await getInstrumentLifecycleDetail(fdrId);
-      setDetail(fallback);
+    } catch (err: unknown) {
+      setDetail(null);
+      setLoadError(err instanceof Error ? err.message : "Network error while retrieving lifecycle.");
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
+    if (!selectedFdrId && instruments.length > 0) {
+      setSelectedFdrId(instruments[0].id);
+      return;
+    }
     if (selectedFdrId) {
       loadLifecycle(selectedFdrId);
+    } else {
+      setIsLoading(false);
+      setDetail(null);
     }
-  }, [selectedFdrId]);
+  }, [selectedFdrId, instruments, loadLifecycle]);
 
   const inst = detail?.instrument;
 
@@ -139,10 +152,29 @@ export function InstrumentLifecycleExplorer({
         </div>
       </div>
 
-      {isLoading || !detail || !inst ? (
+      {instruments.length === 0 ? (
+        <div className="p-12 text-center text-slate-600 dark:text-slate-300 font-mono text-xs bg-white dark:bg-[#0B0F19] rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
+          <p className="font-bold text-sm text-slate-900 dark:text-white">No Registered FDR Instruments</p>
+          <p>Register an institutional Fixed Deposit certificate to trace renewal lineage and custody timelines.</p>
+        </div>
+      ) : isLoading ? (
         <div className="p-16 text-center text-slate-500 dark:text-slate-400 font-mono text-xs bg-white dark:bg-[#0B0F19] rounded-2xl border-2 border-slate-200/80 dark:border-slate-800 shadow-sm">
           <span className="animate-spin text-2xl block mb-2 text-[#3758F9]">↻</span>
           Retrieving complete instrument lifecycle and lineage relationships...
+        </div>
+      ) : loadError || !detail || !inst ? (
+        <div className="p-8 text-center text-rose-800 dark:text-rose-200 font-mono text-xs bg-rose-50/70 dark:bg-rose-950/30 rounded-2xl border-2 border-rose-200 dark:border-rose-800 shadow-sm space-y-3">
+          <p className="font-bold text-sm">Lifecycle Telemetry Unavailable</p>
+          <p>{loadError || "Unable to load lifecycle dossier for the selected instrument."}</p>
+          {selectedFdrId && (
+            <button
+              type="button"
+              onClick={() => loadLifecycle(selectedFdrId)}
+              className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+            >
+              Retry Load
+            </button>
+          )}
         </div>
       ) : (
         <>

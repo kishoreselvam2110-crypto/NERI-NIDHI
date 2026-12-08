@@ -28,6 +28,7 @@ interface AppShellProps {
   onSelectAlertInstrument?: (fdrNumber: string) => void;
   portfolioMetrics?: PortfolioMetricsProp;
   dataSource?: "database" | "synthetic_seed";
+  initialRole?: string;
   lastSuccessfulSyncTime?: Date | null;
   lastSyncTime?: Date | null;
   intervalSeconds?: number;
@@ -49,7 +50,8 @@ export function AppShell({
   isSyncing,
   onSelectAlertInstrument,
   portfolioMetrics,
-  dataSource,
+  dataSource = "database",
+  initialRole,
   lastSuccessfulSyncTime,
   lastSyncTime,
   intervalSeconds,
@@ -58,7 +60,7 @@ export function AppShell({
 }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [currentRole, setCurrentRole] = useState("Regulatory Scrutiny Officer");
+  const [currentRole, setCurrentRole] = useState(initialRole || "Regulatory Scrutiny Officer");
 
   useEffect(() => {
     try {

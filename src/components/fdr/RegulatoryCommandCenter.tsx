@@ -47,6 +47,7 @@ import {
 
 interface RegulatoryCommandCenterProps {
   data: CommandCenterMetricsDto;
+  databaseOffline?: boolean;
   onOpenWorkbench: (fdrId: string) => void;
   onNavigateTab: (tab: string) => void;
   formatCurrency: (val: number) => string;
@@ -57,6 +58,7 @@ type ScrutinyQueueFilter = "ALL" | "CRITICAL" | "EXPIRING" | "DEFICIENT" | "UNVE
 
 export function RegulatoryCommandCenter({
   data,
+  databaseOffline = false,
   onOpenWorkbench,
   onNavigateTab,
   formatCurrency,
@@ -1028,7 +1030,7 @@ export function RegulatoryCommandCenter({
                 <span>System Readiness &amp; Gateways</span>
               </CardTitle>
               <CardDescription className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Real-time operational status of document processors and institutional interfaces
+                Controlled 30s polled status of document processors and institutional interfaces
               </CardDescription>
             </div>
           </CardHeader>
@@ -1041,14 +1043,16 @@ export function RegulatoryCommandCenter({
                   PostgreSQL Vault
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                  {data.source === "database"
+                  {databaseOffline
+                    ? "Database Unreachable — Degraded Mode"
+                    : data.source === "database"
                     ? "Encrypted Ledger Database"
-                    : "Fallback Demonstration Store"}
+                    : "Explicit Demonstration Fixtures"}
                 </span>
               </div>
               <StatusIndicator
-                state={data.source === "database" ? "live" : "offline"}
-                label={data.source === "database" ? "CONNECTED" : "OFFLINE"}
+                state={databaseOffline ? "error" : data.source === "database" ? "live" : "warning"}
+                label={databaseOffline ? "OFFLINE" : data.source === "database" ? "CONNECTED" : "DEMO MODE"}
               />
             </div>
 

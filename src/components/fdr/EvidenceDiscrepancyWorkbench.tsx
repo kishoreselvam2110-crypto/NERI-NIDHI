@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import type {
   FdrInstrumentDto,
   DocumentDto,
@@ -9,7 +9,10 @@ import type {
 } from "@/lib/fdr/types";
 import { OCR_CONFIDENCE_STATUTORY_DISCLAIMER } from "@/lib/fdr/types";
 import { compareEvidenceFields } from "@/lib/fdr/lifecycleService";
-import { submitFieldCorrectionAction } from "@/lib/fdr/service";
+import {
+  submitFieldCorrectionAction,
+  getFdrForensicDetailsAction,
+} from "@/lib/fdr/service";
 
 interface EvidenceDiscrepancyWorkbenchProps {
   instruments: FdrInstrumentDto[];
@@ -40,18 +43,74 @@ export function EvidenceDiscrepancyWorkbench({
     initialFdrId || instruments[0]?.id || ""
   );
   const [searchHistoryQuery, setSearchHistoryQuery] = useState("");
+  const [fetchedDocs, setFetchedDocs] = useState<DocumentDto[]>([]);
+  const [fetchedVerifications, setFetchedVerifications] = useState<BankVerificationResponseDto[]>([]);
+  const [isLoadingDetails, setIsLoadingDetails] = useState<boolean>(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedFdrId && instruments.length > 0) {
+      setSelectedFdrId(instruments[0].id);
+      return;
+    }
+    if (!selectedFdrId) {
+      setFetchedDocs([]);
+      setFetchedVerifications([]);
+      setIsLoadingDetails(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingDetails(true);
+    setDetailsError(null);
+    getFdrForensicDetailsAction(selectedFdrId)
+      .then((res) => {
+        if (cancelled) return;
+        setFetchedDocs(res.documents || []);
+        setFetchedVerifications(res.bankVerifications || []);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setFetchedDocs([]);
+        setFetchedVerifications([]);
+        setDetailsError(err instanceof Error ? err.message : "Failed to load persisted forensic evidence.");
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingDetails(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFdrId, instruments]);
 
   const selectedInstrument = useMemo(() => {
     return instruments.find((i) => i.id === selectedFdrId) || instruments[0];
   }, [instruments, selectedFdrId]);
 
   const activeDocuments = useMemo(() => {
-    return documents.filter((d) => d.fdrId === selectedInstrument?.id);
-  }, [documents, selectedInstrument]);
+    if (!selectedInstrument) return [];
+    const byId = new Map<string, DocumentDto>();
+    for (const d of fetchedDocs) {
+      if (d.fdrId === selectedInstrument.id) byId.set(d.id, d);
+    }
+    for (const d of documents) {
+      if (d.fdrId === selectedInstrument.id) byId.set(d.id, d);
+    }
+    return Array.from(byId.values());
+  }, [documents, fetchedDocs, selectedInstrument]);
 
   const activeBankVerifications = useMemo(() => {
-    return bankVerifications.filter((bv) => bv.fdrId === selectedInstrument?.id);
-  }, [bankVerifications, selectedInstrument]);
+    if (!selectedInstrument) return [];
+    const byId = new Map<string, BankVerificationResponseDto>();
+    for (const bv of fetchedVerifications) {
+      if (bv.fdrId === selectedInstrument.id) byId.set(bv.correlationId || bv.fdrId, bv);
+    }
+    for (const bv of bankVerifications) {
+      if (bv.fdrId === selectedInstrument.id) byId.set(bv.correlationId || bv.fdrId, bv);
+    }
+    return Array.from(byId.values());
+  }, [bankVerifications, fetchedVerifications, selectedInstrument]);
 
   const primaryDoc = activeDocuments[0] || null;
   const latestBankVerification = activeBankVerifications[0] || null;
@@ -145,6 +204,15 @@ export function EvidenceDiscrepancyWorkbench({
     }
   };
 
+  if (!selectedInstrument) {
+    return (
+      <div className="p-12 text-center rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 text-xs font-mono text-slate-600 dark:text-slate-300 space-y-2">
+        <p className="font-bold text-sm text-slate-900 dark:text-white">No Fixed Deposit Instruments in Scope</p>
+        <p>Upload or register an institutional FDR certificate to run triangulated evidence comparison.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {/* 1. MANDATED REGULATORY STATUTORY DISCLAIMER */}
@@ -195,6 +263,11 @@ export function EvidenceDiscrepancyWorkbench({
         </div>
 
         <div className="flex items-center gap-2">
+          {isLoadingDetails && (
+            <span className="text-[11px] font-mono text-blue-600 dark:text-blue-400">
+              Loading persisted scans...
+            </span>
+          )}
           <button
             type="button"
             onClick={() => onOpenUploadModal(selectedInstrument.id)}
@@ -204,6 +277,12 @@ export function EvidenceDiscrepancyWorkbench({
           </button>
         </div>
       </div>
+
+      {detailsError && (
+        <div className="p-3.5 rounded-xl border border-rose-200 bg-rose-50/70 text-rose-800 text-xs font-mono">
+          <strong>Evidence Load Error:</strong> {detailsError}
+        </div>
+      )}
 
       {/* 3. SIDE-BY-SIDE EVIDENCE COMPARISON MATRIX */}
       <div className="bg-white dark:bg-slate-900/90 border-2 border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm transition-colors">

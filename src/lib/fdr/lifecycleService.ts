@@ -613,6 +613,11 @@ export function compareEvidenceFields(
 export async function getInstrumentLifecycleDetail(
   fdrId: string
 ): Promise<InstrumentLifecycleDetailDto> {
+  if (!isDatabaseExpectedOnline()) {
+    throw new DatabaseUnavailableError(
+      "PostgreSQL database repository is unreachable."
+    );
+  }
   const currentDate = new Date();
 
   // Try real database first

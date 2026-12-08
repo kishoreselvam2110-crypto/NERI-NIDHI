@@ -14,6 +14,8 @@ export interface UseFdrSyncOptions {
   pollingIntervalMs?: number; // default: 30000 (30s)
   staleThresholdMs?: number; // default: 45000 (45s)
   enabled?: boolean;
+  initialSyncState?: FdrSyncState;
+  initialError?: string | null;
 }
 
 export interface UseFdrSyncReturn {
@@ -32,6 +34,7 @@ export interface UseFdrSyncReturn {
   isSyncing: boolean;
   resolveAlertItem: (alertId: string) => Promise<boolean>;
   resolveAllAlertsList: () => Promise<boolean>;
+  issueAlertNoticeItem: (alertId: string, note?: string) => Promise<{ ok: boolean; message?: string }>;
   liveAnnouncement: string | null;
 }
 
@@ -41,17 +44,19 @@ export function useFdrSync({
   pollingIntervalMs = 30000,
   staleThresholdMs = 45000,
   enabled = true,
+  initialSyncState = "LIVE",
+  initialError = null,
 }: UseFdrSyncOptions): UseFdrSyncReturn {
   const [data, setData] = useState<CommandCenterMetricsDto>(initialData);
   const [alerts, setAlerts] = useState<AlertDto[]>(initialData.criticalAlerts || []);
-  const [syncState, setSyncState] = useState<FdrSyncState>("LIVE");
+  const [syncState, setSyncState] = useState<FdrSyncState>(initialSyncState);
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(
-    initialData.timestamp ? new Date(initialData.timestamp) : new Date()
+    initialSyncState === "OFFLINE" ? null : initialData.timestamp ? new Date(initialData.timestamp) : new Date()
   );
   const [lastSuccessfulSyncTime, setLastSuccessfulSyncTime] = useState<Date | null>(
-    initialData.timestamp ? new Date(initialData.timestamp) : new Date()
+    initialSyncState === "OFFLINE" ? null : initialData.timestamp ? new Date(initialData.timestamp) : new Date()
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [changedFields, setChangedFields] = useState<Set<string>>(new Set());
   const [liveAnnouncement, setLiveAnnouncement] = useState<string | null>(null);
@@ -267,6 +272,30 @@ export function useFdrSync({
   }, [institutionId, executeSync]);
 
   /**
+   * Issues an audit-logged regulatory notice for a persistent alert via the sync API
+   */
+  const issueAlertNoticeItem = useCallback(
+    async (alertId: string, note?: string): Promise<{ ok: boolean; message?: string }> => {
+      try {
+        const res = await fetch("/api/fdr/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "ISSUE_ALERT_NOTICE", alertId, note }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          return { ok: false, message: json.message || json.error || `HTTP ${res.status}` };
+        }
+        executeSync(false);
+        return { ok: true, message: json.message };
+      } catch (err: unknown) {
+        return { ok: false, message: err instanceof Error ? err.message : "Network failure" };
+      }
+    },
+    [executeSync]
+  );
+
+  /**
    * Polling timer setup and visibility change listener
    */
   useEffect(() => {
@@ -359,6 +388,7 @@ export function useFdrSync({
     isSyncing: syncState === "SYNCING",
     resolveAlertItem,
     resolveAllAlertsList,
+    issueAlertNoticeItem,
     liveAnnouncement,
   };
 }

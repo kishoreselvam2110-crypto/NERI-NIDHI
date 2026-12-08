@@ -26,7 +26,15 @@ import {
   type OcrConfidenceStatus,
 } from "./types.ts";
 import { compileMetricsPayload, calculateDaysDifference } from "./calculations.ts";
-import { markDatabaseUnreachable, markDatabaseReachable } from "../db.ts";
+import {
+  buildSyntheticDemoCommandCenterData,
+  isSyntheticDemoModeEnabled,
+} from "./demoMode.ts";
+import {
+  isDatabaseExpectedOnline,
+  markDatabaseUnreachable,
+  markDatabaseReachable,
+} from "../db.ts";
 import { DatabaseUnavailableError, DocumentNotFoundError } from "./errors.ts";
 import {
   calculateCompositeFdrRisk,
@@ -108,8 +116,14 @@ async function authorizeFdrActionScope(
  * Supports single or multi-institution scoping for multi-college trustees.
  */
 export async function getCommandCenterData(
-  institutionId?: string | string[]
+  institutionId?: string | string[],
+  actorRole?: string
 ): Promise<CommandCenterMetricsDto> {
+  if (!isDatabaseExpectedOnline()) {
+    throw new DatabaseUnavailableError(
+      "PostgreSQL database repository is currently unreachable."
+    );
+  }
   const currentDate = new Date();
   const instWhere = Array.isArray(institutionId)
     ? { in: institutionId }
@@ -271,6 +285,9 @@ export async function getCommandCenterData(
     }));
 
     markDatabaseReachable();
+    if (instruments.length === 0 && isSyntheticDemoModeEnabled()) {
+      return buildSyntheticDemoCommandCenterData(institutionId, actorRole);
+    }
     return compileMetricsPayload(
       instruments,
       releaseRequests,
@@ -278,7 +295,8 @@ export async function getCommandCenterData(
       riskFindings,
       auditLogs,
       "database",
-      Array.isArray(institutionId) ? institutionId[0] : institutionId
+      Array.isArray(institutionId) ? institutionId[0] : institutionId,
+      actorRole
     );
   } catch (err: unknown) {
     // Database offline or unreachable: never swallow into an empty financial position.

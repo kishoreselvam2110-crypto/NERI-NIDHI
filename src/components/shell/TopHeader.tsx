@@ -55,7 +55,7 @@ export function TopHeader({
   isSyncing = false,
   onSelectAlertInstrument,
   onOpenRoleModal,
-  dataSource = "synthetic_seed",
+  dataSource = "database",
   lastSuccessfulSyncTime,
   lastSyncTime,
   intervalSeconds = 30,
@@ -346,21 +346,27 @@ export function TopHeader({
               </span>
               <Badge
                 variant={
-                  dataSource === "database" && syncState !== "OFFLINE"
+                  syncState === "OFFLINE"
+                    ? "rose"
+                    : dataSource === "database"
                     ? "emerald"
                     : "amber"
                 }
                 size="sm"
               >
-                {dataSource === "database" && syncState !== "OFFLINE"
+                {syncState === "OFFLINE"
+                  ? "Database Offline"
+                  : dataSource === "database"
                   ? "Connected"
-                  : "Isolated Seed Fallback"}
+                  : "Demo Mode Active"}
               </Badge>
             </div>
             <p className="text-slate-600 dark:text-slate-400 font-mono text-[11px]">
-              {dataSource === "database" && syncState !== "OFFLINE"
+              {syncState === "OFFLINE"
+                ? "PostgreSQL connection unavailable. Portfolio telemetry is in degraded mode until database connectivity recovers."
+                : dataSource === "database"
                 ? "Live PostgreSQL persistence connected via Prisma. Full transactional integrity active."
-                : "PostgreSQL unavailable in sandbox isolation. Operating against local deterministic seed fixtures."}
+                : "Explicit demonstration mode active (ENABLE_SYNTHETIC_DEMO_MODE=true). Synthetic fixtures isolated from live ledger."}
             </p>
           </div>
 
@@ -391,13 +397,17 @@ export function TopHeader({
             <div className="flex items-center justify-between">
               <span className="text-slate-600 dark:text-slate-400">Last Verified Snapshot:</span>
               <span className="text-slate-900 dark:text-slate-200 font-bold">
-                {lastSuccessfulSyncTime ? lastSuccessfulSyncTime.toLocaleTimeString("en-IN") : "Initial Seed Load"}
+                {lastSuccessfulSyncTime ? lastSuccessfulSyncTime.toLocaleTimeString("en-IN") : "Awaiting Database Sync"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-600 dark:text-slate-400">Data Environment:</span>
               <span className="text-slate-900 dark:text-slate-200 font-bold">
-                {dataSource === "database" ? "PostgreSQL Public Schema" : "Isolated Compliance Demo Fixtures"}
+                {syncState === "OFFLINE"
+                  ? "Degraded (PostgreSQL Unreachable)"
+                  : dataSource === "database"
+                  ? "PostgreSQL Live Schema"
+                  : "Explicit Demonstration Fixtures"}
               </span>
             </div>
           </div>

@@ -117,7 +117,7 @@ export async function GET(req: Request) {
 
   try {
     // 3. Fetch latest metrics snapshot
-    const metrics = await getCommandCenterData(effectiveScope);
+    const metrics = await getCommandCenterData(effectiveScope, auth.userRole);
 
     // 4. Synchronize persistent database-backed alerts with idempotent deduplication
     const alertSync = await syncPersistentAlerts(
@@ -222,7 +222,64 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { action, alertId, institutionId } = body;
+    const { action, alertId, institutionId, note } = body;
+
+    if (action === "ISSUE_ALERT_NOTICE") {
+      if (!alertId) {
+        return NextResponse.json(
+          { error: "Bad Request", message: "Missing required parameter: alertId" },
+          { status: 400 }
+        );
+      }
+
+      const existingAlert = await prisma.fdrAlert.findUnique({
+        where: { id: alertId },
+        select: { id: true, institutionId: true, fdrId: true, title: true, severity: true },
+      });
+
+      if (!existingAlert) {
+        return NextResponse.json(
+          { error: "Not Found", message: "Alert not found." },
+          { status: 404 }
+        );
+      }
+
+      const access = await authorizeInstitutionAccess(
+        auth,
+        existingAlert.institutionId,
+        `alert:notice:${alertId}`
+      );
+      if (!access.allowed) {
+        return NextResponse.json(
+          { error: "Forbidden", message: access.reason || "Cross-institution notice dispatch denied." },
+          { status: 403 }
+        );
+      }
+
+      const { recordFdrAuditLogTx } = await import("@/lib/fdr/auditLog");
+      await recordFdrAuditLogTx(prisma, {
+        fdrId: existingAlert.fdrId ?? null,
+        institutionId: existingAlert.institutionId,
+        actorId: auth.userId,
+        actorName: auth.userName,
+        actorRole: auth.userRole,
+        action: "STATUTORY_NOTICE_ISSUED",
+        entityType: "FDR_ALERT",
+        entityId: existingAlert.id,
+        reason: typeof note === "string" && note.trim() ? note.trim() : `Formal escalation notice dispatched for '${existingAlert.title}'.`,
+        details: {
+          alertId: existingAlert.id,
+          alertTitle: existingAlert.title,
+          severity: existingAlert.severity,
+        },
+      });
+
+      invalidateSyncCache();
+      return NextResponse.json({
+        success: true,
+        message: `Formal regulatory notice recorded in immutable audit ledger for alert '${existingAlert.title}'.`,
+      });
+    }
 
     if (action === "RESOLVE_ALERT") {
       if (!alertId) {

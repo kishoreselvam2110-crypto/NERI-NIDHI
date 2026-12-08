@@ -53,7 +53,7 @@ interface MaturityRadarViewProps {
 
 export function MaturityRadarView({
   instruments,
-  dataSource = "synthetic_seed",
+  dataSource = "database",
   onSelectInstrument,
   onOpenWorkbench,
   onOpenRenewalModal,

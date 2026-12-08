@@ -1,0 +1,83 @@
+{
+  "registryVersion": "1.0.0",
+  "project": "FDR Guardian AI — SIH26265",
+  "models": [
+    {
+      "modelKey": "fdr_review_prioritizer",
+      "version": "1.0.0-experimental",
+      "architecture": "RandomForestClassifier(n_estimators=100, max_depth=6, class_weight='balanced')",
+      "dataset": "ml-prototype/synthetic_fdr_features.csv (1,200 synthetic tabular rows)",
+      "license": "PROJECT_INTERNAL_SYNTHETIC",
+      "artifactPath": "ml-prototype/fdr_review_prioritizer.joblib",
+      "status": "TRAINED_EVALUATED_INTEGRATED_ADVISORY_ONLY",
+      "connectedToLivePipeline": true,
+      "evaluation": {
+        "split": "80/20 stratified synthetic (960 train / 240 test)",
+        "precision": 0.7386,
+        "recall": 0.7471,
+        "f1_score": 0.7429,
+        "roc_auc": 0.8845
+      }
+    },
+    {
+      "modelKey": "kriyam_img_tamper_screener",
+      "version": "1.0.0-research",
+      "architecture": "RandomForestClassifier(n_estimators=200, max_depth=8, class_weight='balanced_subsample')",
+      "dataset": "Kriyam TamperFlow (300 complete source docs, 900 C0/C2/C4 images)",
+      "license": "CC-BY-NC-4.0",
+      "artifactPath": "ml-prototype/outputs/image_tamper_v1/model.joblib (gitignored)",
+      "artifactSha256": "39e8b06a392b9d4f65a5a91d5bcce13c0767e5066db0fc93e0e3336e4672961e",
+      "status": "TRAINED_EVALUATED_RESEARCH_ONLY_UNINTEGRATED",
+      "connectedToLivePipeline": false,
+      "evaluation": {
+        "split": "Document-level stratified 70/15/15 by doc_id (210 train / 45 val / 45 test docs)",
+        "test_samples": 135,
+        "precision": 0.9435,
+        "recall": 0.9512,
+        "f1_score": 0.9474,
+        "fpr": 0.5833,
+        "fnr": 0.0488,
+        "roc_auc": 0.8963
+      }
+    },
+    {
+      "modelKey": "kriyam_text_tamper_screener",
+      "version": "1.0.0-research",
+      "architecture": "RandomForestClassifier(n_estimators=200, max_depth=8, class_weight='balanced_subsample')",
+      "dataset": "Kriyam TamperFlow text_replace vs authentic text crops (78 source docs, 1,407 regions)",
+      "license": "CC-BY-NC-4.0",
+      "artifactPath": "ml-prototype/outputs/text_tamper_v1/model.joblib (gitignored)",
+      "artifactSha256": "794f9671d909700d58650c13cb18323b037748f4fbf70860b9a6733c8e77f862",
+      "status": "TRAINED_EVALUATED_RESEARCH_ONLY_UNINTEGRATED",
+      "connectedToLivePipeline": false,
+      "evaluation": {
+        "split": "Document-level stratified 70/15/15 by doc_id (54 train / 12 val / 12 test docs)",
+        "test_regions": 210,
+        "precision": 0.9732,
+        "recall": 0.9561,
+        "f1_score": 0.9646,
+        "fpr": 0.0312,
+        "fnr": 0.0439,
+        "roc_auc": 0.9896
+      }
+    },
+    {
+      "modelKey": "kriyam_resnet18_image_screening",
+      "version": "untrained-stub",
+      "dataset": "None (trainer schema mismatch + offline pretrained weights uncached)",
+      "license": "CC-BY-NC-4.0",
+      "artifactPath": null,
+      "status": "NOT_TRAINED",
+      "connectedToLivePipeline": false
+    },
+    {
+      "modelKey": "doctamper_text_screener",
+      "version": "not-configured",
+      "dataset": "DocTamper (not present in workspace)",
+      "license": "UNKNOWN_EXTERNAL",
+      "artifactPath": null,
+      "status": "NOT_CONFIGURED",
+      "connectedToLivePipeline": false
+    }
+  ]
+}

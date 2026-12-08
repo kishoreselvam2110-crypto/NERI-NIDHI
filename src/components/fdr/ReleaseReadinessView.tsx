@@ -24,6 +24,7 @@ export function ReleaseReadinessView({
 }: ReleaseReadinessViewProps) {
   const [evaluations, setEvaluations] = useState<ReleaseReadinessEvaluationDto[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<{ message: string; isPermissionDenied: boolean } | null>(null);
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
 
   // Transition Modal State
@@ -41,17 +42,28 @@ export function ReleaseReadinessView({
 
   const loadReleases = async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const res = await fetch("/api/fdr/releases");
-      const json = await res.json();
-      if (json.success && json.data) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data) {
         setEvaluations(json.data);
         if (json.data.length > 0 && !selectedRequestId) {
           setSelectedRequestId(json.data[0].requestId);
         }
+      } else {
+        setEvaluations([]);
+        setLoadError({
+          message: json.message || json.error || `Release petitions request failed (HTTP ${res.status}).`,
+          isPermissionDenied: res.status === 401 || res.status === 403,
+        });
       }
-    } catch {
-      // Handled
+    } catch (err: unknown) {
+      setEvaluations([]);
+      setLoadError({
+        message: err instanceof Error ? err.message : "Network error while querying release petitions.",
+        isPermissionDenied: false,
+      });
     } finally {
       setIsLoading(false);
     }
@@ -214,6 +226,22 @@ export function ReleaseReadinessView({
         <div className="p-16 text-center text-[#6B7280] dark:text-slate-400 font-mono text-xs bg-white dark:bg-[#0B0F19] rounded-2xl border border-[#E5E7EB] dark:border-slate-800">
           <span className="animate-spin text-2xl block mb-2 text-[#3758F9]">↻</span>
           Evaluating release readiness requirements and workflow state...
+        </div>
+      ) : loadError ? (
+        <div className="p-10 text-center font-mono text-xs bg-rose-50/70 dark:bg-rose-950/30 rounded-2xl border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 space-y-3">
+          <p className="font-bold text-sm">
+            {loadError.isPermissionDenied ? "Authorization Required / Access Denied" : "Unable to Load Release Petitions"}
+          </p>
+          <p>{loadError.message}</p>
+          {!loadError.isPermissionDenied && (
+            <button
+              type="button"
+              onClick={loadReleases}
+              className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+            >
+              Retry Query
+            </button>
+          )}
         </div>
       ) : evaluations.length === 0 ? (
         <div className="p-12 text-center text-[#6B7280] dark:text-slate-400 font-mono text-xs bg-white dark:bg-[#0B0F19] rounded-2xl border border-[#E5E7EB] dark:border-slate-800">
