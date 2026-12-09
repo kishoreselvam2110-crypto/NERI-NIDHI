@@ -96,7 +96,7 @@ describe("Stage C: Coordinate Mapping & Non-Fabrication Invariants", () => {
 
     for (const raw of missingBoxes) {
       const sourceW = raw && raw.x1 === 100 && raw.y1 === 100 ? 0 : 1000;
-      const { bbox, bboxNorm } = createSafeBoundingBoxes(raw as any, sourceW, 1000, "RASTER_PIXEL");
+      const { bbox, bboxNorm } = createSafeBoundingBoxes(raw as Parameters<typeof createSafeBoundingBoxes>[0], sourceW, 1000, "RASTER_PIXEL");
       assert.strictEqual(bbox, undefined, "Missing/invalid coordinates must NOT produce a bounding box");
       assert.strictEqual(bboxNorm, undefined, "Missing/invalid coordinates must NOT produce a normalized box");
     }
@@ -256,7 +256,7 @@ describe("Stage C: Tesseract WASM Hierarchy Mapping", () => {
                 {
                   words: [
                     { text: "SPECIAL", confidence: NaN, bbox: { x0: 10, y0: 10, x1: 80, y1: 30 } },
-                    { text: "CLAUSE", confidence: undefined as any, bbox: { x0: 90, y0: 10, x1: 160, y1: 30 } },
+                    { text: "CLAUSE", confidence: undefined as unknown as number, bbox: { x0: 90, y0: 10, x1: 160, y1: 30 } },
                   ],
                 },
               ],

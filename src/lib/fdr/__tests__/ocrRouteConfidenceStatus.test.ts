@@ -42,6 +42,7 @@ import {
   type OcrPersistenceProvenance,
   type StagedExtractionPublication,
   type StagedPublicationState,
+  type OcrStandardFieldCandidates,
   type DocumentFieldCorrectionDto,
   type OcrStagedReceipt,
   type OcrStagingScope,
@@ -85,6 +86,10 @@ import prisma, {
   getDatabaseFailureTimestamp,
 } from "../../db.ts";
 
+type PersistDbArg = NonNullable<Parameters<typeof persistDocumentExtraction>[2]>;
+type PersistResultArg = Parameters<typeof persistDocumentExtraction>[1];
+type StagedTxArg = Parameters<typeof persistDocumentExtractionInTransaction>[2];
+type OcrPrismaArg = NonNullable<Parameters<typeof executeInOcrTransaction>[1]>;
 describe("Stage I.4.3: Canonical Contract & Diagnostic Resolution (Unit Suite)", () => {
   // 1. Valid statuses
   it("proves VALID_OCR_CONFIDENCE_STATUSES contains exactly the 4 permitted union members", () => {
@@ -419,7 +424,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
       corrections: [],
     };
 
-    await persistDocumentExtraction("doc_writer_test_01", mockResult, mockDbClient as any);
+    await persistDocumentExtraction("doc_writer_test_01", mockResult, mockDbClient as unknown as PersistDbArg);
 
     assert.ok(capturedCreateData, "create must have been invoked");
     assert.strictEqual(
@@ -470,7 +475,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
       corrections: [],
     };
 
-    await persistDocumentExtraction("doc_writer_failed_01", failedResult, mockDbClient as any);
+    await persistDocumentExtraction("doc_writer_failed_01", failedResult, mockDbClient as unknown as PersistDbArg);
 
     assert.ok(capturedCreateData);
     assert.strictEqual((capturedCreateData as Record<string, unknown>).confidenceStatus, "FAILED");
@@ -513,7 +518,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
       corrections: [],
     };
 
-    await persistDocumentExtraction("doc_writer_update_01", updatedResult, mockDbClient as any);
+    await persistDocumentExtraction("doc_writer_update_01", updatedResult, mockDbClient as unknown as PersistDbArg);
 
     assert.ok(capturedUpdateData);
     assert.strictEqual((capturedUpdateData as Record<string, unknown>).confidenceStatus, "MEASURED");
@@ -529,7 +534,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
       },
     };
 
-    const invalidResult: any = {
+    const invalidResult: Record<string, unknown> = {
       id: "ocr_writer_missing_status",
       documentId: "doc_writer_missing_status",
       extractedFdrNumber: "FDR-FAIL",
@@ -542,7 +547,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc_writer_missing_status", invalidResult, mockDbClient as any);
+        await persistDocumentExtraction("doc_writer_missing_status", invalidResult as unknown as PersistResultArg, mockDbClient as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -589,7 +594,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
       corrections: [],
     };
 
-    await persistDocumentExtraction("doc_writer_aberrant_01", aberrantScoreResult, mockDbClient as any);
+    await persistDocumentExtraction("doc_writer_aberrant_01", aberrantScoreResult, mockDbClient as unknown as PersistDbArg);
 
     assert.ok(capturedCreateData);
     assert.strictEqual(
@@ -636,7 +641,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
       corrections: [],
     };
 
-    await persistDocumentExtraction("doc_writer_zero_01", zeroScoreResult, mockDbClient as any);
+    await persistDocumentExtraction("doc_writer_zero_01", zeroScoreResult, mockDbClient as unknown as PersistDbArg);
 
     assert.ok(capturedCreateData);
     assert.strictEqual((capturedCreateData as Record<string, unknown>).confidenceScore, 0.0);
@@ -706,8 +711,8 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
       corrections: [],
     };
 
-    await persistDocumentExtraction("doc_writer_unmeasured_aberrant", aberrantUnmeasured, mockDbClient as any);
-    await persistDocumentExtraction("doc_writer_failed_aberrant", aberrantFailed, mockDbClient as any);
+    await persistDocumentExtraction("doc_writer_unmeasured_aberrant", aberrantUnmeasured, mockDbClient as unknown as PersistDbArg);
+    await persistDocumentExtraction("doc_writer_failed_aberrant", aberrantFailed, mockDbClient as unknown as PersistDbArg);
 
     assert.ok(capturedCreateDataUnmeasured);
     assert.strictEqual((capturedCreateDataUnmeasured as Record<string, unknown>).confidenceStatus, "UNMEASURED");
@@ -759,7 +764,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc_writer_legacy_01", legacyResult as any, mockDbClient as any);
+        await persistDocumentExtraction("doc_writer_legacy_01", legacyResult as unknown as PersistResultArg, mockDbClient as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -781,7 +786,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
       },
     };
 
-    const invalidStatusResult: any = {
+    const invalidStatusResult: Record<string, unknown> = {
       id: "ocr_writer_invalid_status",
       documentId: "doc_writer_invalid_status",
       extractedFdrNumber: "FDR-INVALID",
@@ -794,7 +799,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc_writer_invalid_status", invalidStatusResult, mockDbClient as any);
+        await persistDocumentExtraction("doc_writer_invalid_status", invalidStatusResult as unknown as PersistResultArg, mockDbClient as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -843,7 +848,7 @@ describe("Stage I.4.3: Persistence Writer (persistDocumentExtraction) Audit (Uni
         corrections: [],
       };
 
-      await persistDocumentExtraction(`doc_writer_nf_${i}`, result, mockDbClient as any);
+      await persistDocumentExtraction(`doc_writer_nf_${i}`, result, mockDbClient as unknown as PersistDbArg);
     }
 
     assert.strictEqual(captured.length, 4);
@@ -890,7 +895,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
 
     const mockDb = {
       documentExtraction: {
-        findFirst: async () => {
+        findFirst: async (): Promise<Record<string, unknown> | null> => {
           calls.findFirst++;
           return null;
         },
@@ -913,7 +918,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
 
   function makeExtractionDto(
     docId: string,
-    status: any,
+    status: unknown,
     score: number | null | undefined
   ): PipelineDocumentOcrExtractionResultDto {
     return {
@@ -926,8 +931,8 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
       extractedIssueDate: "2026-01-01T00:00:00.000Z",
       extractedMaturityDate: "2027-01-01T00:00:00.000Z",
       extractedInstitutionName: "Sentinel Institution",
-      confidenceScore: score as any,
-      confidenceStatus: status,
+      confidenceScore: score as unknown as number,
+      confidenceStatus: status as OcrPipelineConfidenceStatus,
       ocrEngine: "Tesseract.js OCR",
       ocrVersion: "v7.0.0",
       processingDurationMs: 50,
@@ -949,7 +954,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc-val-undef", extraction, mockDb as any);
+        await persistDocumentExtraction("doc-val-undef", extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -969,7 +974,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc-val-null", extraction, mockDb as any);
+        await persistDocumentExtraction("doc-val-null", extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -989,7 +994,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc-val-empty", extraction, mockDb as any);
+        await persistDocumentExtraction("doc-val-empty", extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1009,7 +1014,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc-val-arbitrary", extraction, mockDb as any);
+        await persistDocumentExtraction("doc-val-arbitrary", extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1035,7 +1040,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
       const score = status === "MEASURED" ? 0.88 : null;
       const extraction = makeExtractionDto(`doc-val-perm-${status}`, status, score);
 
-      await persistDocumentExtraction(`doc-val-perm-${status}`, extraction, mockDb as any);
+      await persistDocumentExtraction(`doc-val-perm-${status}`, extraction, mockDb as unknown as PersistDbArg);
 
       assert.strictEqual(calls.create, 1, `create must be called for status ${status}`);
       assert.strictEqual(calls.capturedCreateData?.confidenceStatus, status);
@@ -1050,7 +1055,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     const { mockDb, calls } = createMockDbStub();
     const extraction = makeExtractionDto("doc-create-zero", "MEASURED", 0.0);
 
-    await persistDocumentExtraction("doc-create-zero", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-create-zero", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     assert.strictEqual(calls.update, 0);
@@ -1064,7 +1069,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     const { mockDb, calls } = createMockDbStub();
     const extraction = makeExtractionDto("doc-create-float", "MEASURED", 0.87654321);
 
-    await persistDocumentExtraction("doc-create-float", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-create-float", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     assert.strictEqual(calls.update, 0);
@@ -1078,7 +1083,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     const { mockDb, calls } = createMockDbStub();
     const extraction = makeExtractionDto("doc-create-unmeas", "UNMEASURED", null);
 
-    await persistDocumentExtraction("doc-create-unmeas", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-create-unmeas", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     assert.strictEqual(calls.update, 0);
@@ -1092,7 +1097,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     const { mockDb, calls } = createMockDbStub();
     const extraction = makeExtractionDto("doc-create-failed", "FAILED", null);
 
-    await persistDocumentExtraction("doc-create-failed", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-create-failed", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     assert.strictEqual(calls.update, 0);
@@ -1108,10 +1113,10 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
       id: "ext-stale-01",
       confidenceStatus: "STALE_STATUS",
       confidenceScore: 0.99,
-    }) as any;
+    });
 
     const extraction = makeExtractionDto("doc-upd-zero", "MEASURED", 0.0);
-    await persistDocumentExtraction("doc-upd-zero", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-upd-zero", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 0);
     assert.strictEqual(calls.update, 1);
@@ -1128,10 +1133,10 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
       id: "ext-stale-02",
       confidenceStatus: "FAILED",
       confidenceScore: null,
-    }) as any;
+    });
 
     const extraction = makeExtractionDto("doc-upd-float", "MEASURED", 0.95);
-    await persistDocumentExtraction("doc-upd-float", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-upd-float", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 0);
     assert.strictEqual(calls.update, 1);
@@ -1146,10 +1151,10 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
       id: "ext-stale-03",
       confidenceStatus: "MEASURED",
       confidenceScore: 0.85,
-    }) as any;
+    });
 
     const extraction = makeExtractionDto("doc-upd-unmeas", "UNMEASURED", null);
-    await persistDocumentExtraction("doc-upd-unmeas", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-upd-unmeas", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 0);
     assert.strictEqual(calls.update, 1);
@@ -1164,10 +1169,10 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
       id: "ext-stale-04",
       confidenceStatus: "MEASURED",
       confidenceScore: 0.91,
-    }) as any;
+    });
 
     const extraction = makeExtractionDto("doc-upd-failed", "FAILED", null);
-    await persistDocumentExtraction("doc-upd-failed", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-upd-failed", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 0);
     assert.strictEqual(calls.update, 1);
@@ -1184,7 +1189,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     const { mockDb, calls } = createMockDbStub();
     const extraction = makeExtractionDto("doc-score-neg", "MEASURED", -0.01);
 
-    await persistDocumentExtraction("doc-score-neg", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-score-neg", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     assert.strictEqual(calls.capturedCreateData?.confidenceStatus, "MEASURED");
@@ -1195,7 +1200,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     const { mockDb, calls } = createMockDbStub();
     const extraction = makeExtractionDto("doc-score-high", "MEASURED", 1.01);
 
-    await persistDocumentExtraction("doc-score-high", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-score-high", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     assert.strictEqual(calls.capturedCreateData?.confidenceStatus, "MEASURED");
@@ -1206,7 +1211,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     const { mockDb, calls } = createMockDbStub();
     const extraction = makeExtractionDto("doc-score-nan", "MEASURED", NaN);
 
-    await persistDocumentExtraction("doc-score-nan", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-score-nan", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     assert.strictEqual(calls.capturedCreateData?.confidenceStatus, "MEASURED");
@@ -1217,7 +1222,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     const { mockDb, calls } = createMockDbStub();
     const extraction = makeExtractionDto("doc-score-inf", "MEASURED", Infinity);
 
-    await persistDocumentExtraction("doc-score-inf", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-score-inf", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     assert.strictEqual(calls.capturedCreateData?.confidenceStatus, "MEASURED");
@@ -1228,7 +1233,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     const { mockDb, calls } = createMockDbStub();
     const extraction = makeExtractionDto("doc-score-neginf", "MEASURED", -Infinity);
 
-    await persistDocumentExtraction("doc-score-neginf", extraction, mockDb as any);
+    await persistDocumentExtraction("doc-score-neginf", extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     assert.strictEqual(calls.capturedCreateData?.confidenceStatus, "MEASURED");
@@ -1243,7 +1248,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
       const score = validScores[i];
       const extraction = makeExtractionDto(`doc-score-val-${i}`, "MEASURED", score);
 
-      await persistDocumentExtraction(`doc-score-val-${i}`, extraction, mockDb as any);
+      await persistDocumentExtraction(`doc-score-val-${i}`, extraction, mockDb as unknown as PersistDbArg);
 
       assert.strictEqual(calls.create, 1);
       assert.strictEqual(calls.capturedCreateData?.confidenceStatus, "MEASURED");
@@ -1279,7 +1284,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc-leg-reject", extraction as any, mockDb as any);
+        await persistDocumentExtraction("doc-leg-reject", extraction as unknown as PersistResultArg, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1300,10 +1305,10 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
     await assert.rejects(
       async () => {
         // Even if an adversarial caller passes bypass flags or extra arguments, persistence is strictly rejected
-        await (persistDocumentExtraction as any)(
+        await (persistDocumentExtraction as unknown as (...args: unknown[]) => Promise<unknown>)(
           "doc-leg-bypass-attempt",
           extraction,
-          mockDb as any,
+          mockDb as unknown as PersistDbArg,
           { bypassLegacyGuard: true }
         );
       },
@@ -1353,7 +1358,7 @@ describe("Stage I.5.2.1: Persistence Contract Test Closure & Legacy Status Prove
 describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation", () => {
   function makeExtractionDto(
     docId: string,
-    status: any,
+    status: unknown,
     score: number | null | undefined
   ): PipelineDocumentOcrExtractionResultDto {
     return {
@@ -1366,8 +1371,8 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
       extractedIssueDate: "2026-01-01T00:00:00.000Z",
       extractedMaturityDate: "2027-01-01T00:00:00.000Z",
       extractedInstitutionName: "Sentinel Institution",
-      confidenceScore: score as any,
-      confidenceStatus: status,
+      confidenceScore: score as unknown as number,
+      confidenceStatus: status as OcrPipelineConfidenceStatus,
       ocrEngine: "Tesseract.js OCR",
       ocrVersion: "v7.0.0",
       processingDurationMs: 50,
@@ -1421,7 +1426,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1444,7 +1449,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1467,7 +1472,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1490,7 +1495,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1513,7 +1518,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1536,7 +1541,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
 
     // 1. Seed valid extraction into cache
     const validExtraction = makeExtractionDto(docId, "MEASURED", 0.94);
-    await persistDocumentExtraction(docId, validExtraction, mockDb as any);
+    await persistDocumentExtraction(docId, validExtraction, mockDb as unknown as PersistDbArg);
 
     const cachedBefore = getInMemoryExtraction(docId);
     assert.ok(cachedBefore);
@@ -1547,7 +1552,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     const invalidReplacement = makeExtractionDto(docId, "LEGACY_UNKNOWN", 0.0);
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, invalidReplacement, mockDb as any);
+        await persistDocumentExtraction(docId, invalidReplacement, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1569,12 +1574,12 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     const docId = "doc-cache-survive-uncontracted";
 
     const validExtraction = makeExtractionDto(docId, "MEASURED", 0.88);
-    await persistDocumentExtraction(docId, validExtraction, mockDb as any);
+    await persistDocumentExtraction(docId, validExtraction, mockDb as unknown as PersistDbArg);
 
     const invalidReplacement = makeExtractionDto(docId, "NON_CONTRACTED_STATUS", 0.5);
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, invalidReplacement, mockDb as any);
+        await persistDocumentExtraction(docId, invalidReplacement, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -1598,7 +1603,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     const scoreBefore = inputResult.confidenceScore;
     const statusBefore = inputResult.confidenceStatus;
 
-    await persistDocumentExtraction(docId, inputResult, mockDb as any);
+    await persistDocumentExtraction(docId, inputResult, mockDb as unknown as PersistDbArg);
 
     // Caller's original input object remains strictly unmutated
     assert.strictEqual(inputResult.confidenceScore, scoreBefore, "Caller's input object must not be mutated");
@@ -1619,7 +1624,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     const frozenInput = Object.freeze(makeExtractionDto(docId, "MEASURED", 0.85));
 
     // Must execute cleanly without trying to mutate frozenInput
-    await persistDocumentExtraction(docId, frozenInput, mockDb as any);
+    await persistDocumentExtraction(docId, frozenInput, mockDb as unknown as PersistDbArg);
 
     const cached = getInMemoryExtraction(docId);
     assert.ok(cached);
@@ -1633,7 +1638,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     const { mockDb } = createMockDbStub();
     const docId = "doc-cache-zero";
 
-    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", 0.0), mockDb as any);
+    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", 0.0), mockDb as unknown as PersistDbArg);
 
     const cached = getInMemoryExtraction(docId);
     assert.ok(cached);
@@ -1647,7 +1652,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     const docId = "doc-cache-float";
     const floatScore = 0.987654321;
 
-    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", floatScore), mockDb as any);
+    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", floatScore), mockDb as unknown as PersistDbArg);
 
     const cached = getInMemoryExtraction(docId);
     assert.ok(cached);
@@ -1659,13 +1664,13 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     clearInMemoryExtractionsVault();
     const { mockDb } = createMockDbStub();
 
-    await persistDocumentExtraction("doc-cache-unm", makeExtractionDto("doc-cache-unm", "UNMEASURED", 0.9), mockDb as any);
+    await persistDocumentExtraction("doc-cache-unm", makeExtractionDto("doc-cache-unm", "UNMEASURED", 0.9), mockDb as unknown as PersistDbArg);
     const cachedUnm = getInMemoryExtraction("doc-cache-unm");
     assert.ok(cachedUnm);
     assert.strictEqual(cachedUnm.confidenceStatus, "UNMEASURED");
     assert.strictEqual(cachedUnm.confidenceScore, null);
 
-    await persistDocumentExtraction("doc-cache-fail", makeExtractionDto("doc-cache-fail", "FAILED", 0.7), mockDb as any);
+    await persistDocumentExtraction("doc-cache-fail", makeExtractionDto("doc-cache-fail", "FAILED", 0.7), mockDb as unknown as PersistDbArg);
     const cachedFail = getInMemoryExtraction("doc-cache-fail");
     assert.ok(cachedFail);
     assert.strictEqual(cachedFail.confidenceStatus, "FAILED");
@@ -1676,13 +1681,13 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     clearInMemoryExtractionsVault();
     const { mockDb } = createMockDbStub();
 
-    await persistDocumentExtraction("doc-cache-neg", makeExtractionDto("doc-cache-neg", "MEASURED", -0.05), mockDb as any);
+    await persistDocumentExtraction("doc-cache-neg", makeExtractionDto("doc-cache-neg", "MEASURED", -0.05), mockDb as unknown as PersistDbArg);
     const cachedNeg = getInMemoryExtraction("doc-cache-neg");
     assert.ok(cachedNeg);
     assert.strictEqual(cachedNeg.confidenceScore, null);
     assert.strictEqual(cachedNeg.diagnostic, "SCORE_OUT_OF_RANGE");
 
-    await persistDocumentExtraction("doc-cache-high", makeExtractionDto("doc-cache-high", "MEASURED", 1.05), mockDb as any);
+    await persistDocumentExtraction("doc-cache-high", makeExtractionDto("doc-cache-high", "MEASURED", 1.05), mockDb as unknown as PersistDbArg);
     const cachedHigh = getInMemoryExtraction("doc-cache-high");
     assert.ok(cachedHigh);
     assert.strictEqual(cachedHigh.confidenceScore, null);
@@ -1693,19 +1698,19 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     clearInMemoryExtractionsVault();
     const { mockDb } = createMockDbStub();
 
-    await persistDocumentExtraction("doc-cache-nan", makeExtractionDto("doc-cache-nan", "MEASURED", NaN), mockDb as any);
+    await persistDocumentExtraction("doc-cache-nan", makeExtractionDto("doc-cache-nan", "MEASURED", NaN), mockDb as unknown as PersistDbArg);
     const cachedNan = getInMemoryExtraction("doc-cache-nan");
     assert.ok(cachedNan);
     assert.strictEqual(cachedNan.confidenceScore, null);
     assert.strictEqual(cachedNan.diagnostic, "SCORE_NON_FINITE");
 
-    await persistDocumentExtraction("doc-cache-inf", makeExtractionDto("doc-cache-inf", "MEASURED", Infinity), mockDb as any);
+    await persistDocumentExtraction("doc-cache-inf", makeExtractionDto("doc-cache-inf", "MEASURED", Infinity), mockDb as unknown as PersistDbArg);
     const cachedInf = getInMemoryExtraction("doc-cache-inf");
     assert.ok(cachedInf);
     assert.strictEqual(cachedInf.confidenceScore, null);
     assert.strictEqual(cachedInf.diagnostic, "SCORE_NON_FINITE");
 
-    await persistDocumentExtraction("doc-cache-neginf", makeExtractionDto("doc-cache-neginf", "MEASURED", -Infinity), mockDb as any);
+    await persistDocumentExtraction("doc-cache-neginf", makeExtractionDto("doc-cache-neginf", "MEASURED", -Infinity), mockDb as unknown as PersistDbArg);
     const cachedNegInf = getInMemoryExtraction("doc-cache-neginf");
     assert.ok(cachedNegInf);
     assert.strictEqual(cachedNegInf.confidenceScore, null);
@@ -1718,11 +1723,11 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     const { mockDb } = createMockDbStub();
     const docId = "doc-cache-replace";
 
-    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", 0.5), mockDb as any);
+    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", 0.5), mockDb as unknown as PersistDbArg);
     assert.strictEqual(getAllInMemoryExtractions().length, 1);
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.5);
 
-    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", 0.95), mockDb as any);
+    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", 0.95), mockDb as unknown as PersistDbArg);
     assert.strictEqual(getAllInMemoryExtractions().length, 1, "Cache length must remain 1 after replacement");
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.95, "Cache must reflect updated score");
   });
@@ -1733,7 +1738,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     const { mockDb, calls } = createMockDbStub();
     const docId = "doc-parity-create";
 
-    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", 0.77), mockDb as any);
+    await persistDocumentExtraction(docId, makeExtractionDto(docId, "MEASURED", 0.77), mockDb as unknown as PersistDbArg);
 
     const cached = getInMemoryExtraction(docId);
     assert.ok(cached);
@@ -1748,7 +1753,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
     const { mockDb, calls } = createMockDbStub(existingRow);
     const docId = "doc-parity-update";
 
-    await persistDocumentExtraction(docId, makeExtractionDto(docId, "UNMEASURED", 0.8), mockDb as any);
+    await persistDocumentExtraction(docId, makeExtractionDto(docId, "UNMEASURED", 0.8), mockDb as unknown as PersistDbArg);
 
     const cached = getInMemoryExtraction(docId);
     assert.ok(cached);
@@ -1774,7 +1779,7 @@ describe("Stage I.5.2.3: In-Memory Cache Integrity & Pre-Side-Effect Validation"
 describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Resistance", () => {
   function makeExtractionDtoWithNested(
     docId: string,
-    status: any,
+    status: unknown,
     score: number | null | undefined
   ): PipelineDocumentOcrExtractionResultDto {
     return {
@@ -1787,8 +1792,8 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
       extractedIssueDate: "2026-01-01T00:00:00.000Z",
       extractedMaturityDate: "2027-01-01T00:00:00.000Z",
       extractedInstitutionName: "Sentinel Institution",
-      confidenceScore: score as any,
-      confidenceStatus: status,
+      confidenceScore: score as unknown as number,
+      confidenceStatus: status as OcrPipelineConfidenceStatus,
       ocrEngine: "Tesseract.js OCR",
       ocrVersion: "v7.0.0",
       processingDurationMs: 50,
@@ -1909,7 +1914,7 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
 
     const mockDb = {
       documentExtraction: {
-        findFirst: async () => {
+        findFirst: async (): Promise<Record<string, unknown> | null> => {
           calls.findFirst++;
           return null;
         },
@@ -1937,7 +1942,7 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
     const docId = "doc-iso-input-mut";
     const inputResult = makeExtractionDtoWithNested(docId, "MEASURED", 0.9);
 
-    await persistDocumentExtraction(docId, inputResult, mockDb as any);
+    await persistDocumentExtraction(docId, inputResult, mockDb as unknown as PersistDbArg);
 
     // Act: Mutate the input object in various ways across scalar, array, and nested object fields
     inputResult.extractedFdrNumber = "CORRUPTED_AFTER_PERSIST";
@@ -1965,7 +1970,7 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
     clearInMemoryExtractionsVault();
     const { mockDb } = createMockDbStub();
     const docId = "doc-iso-read-mut";
-    await persistDocumentExtraction(docId, makeExtractionDtoWithNested(docId, "MEASURED", 0.85), mockDb as any);
+    await persistDocumentExtraction(docId, makeExtractionDtoWithNested(docId, "MEASURED", 0.85), mockDb as unknown as PersistDbArg);
 
     // Read 1: mutate returned object
     const read1 = getInMemoryExtraction(docId);
@@ -1987,7 +1992,7 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
     clearInMemoryExtractionsVault();
     const { mockDb } = createMockDbStub();
     const docId = "doc-iso-nested-read-mut";
-    await persistDocumentExtraction(docId, makeExtractionDtoWithNested(docId, "MEASURED", 0.92), mockDb as any);
+    await persistDocumentExtraction(docId, makeExtractionDtoWithNested(docId, "MEASURED", 0.92), mockDb as unknown as PersistDbArg);
 
     // Read 1: mutate nested arrays, objects, and candidate subtrees
     const read1 = getInMemoryExtraction(docId);
@@ -2018,8 +2023,8 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
     const { mockDb } = createMockDbStub();
     const docId1 = "doc-iso-all-1";
     const docId2 = "doc-iso-all-2";
-    await persistDocumentExtraction(docId1, makeExtractionDtoWithNested(docId1, "MEASURED", 0.8), mockDb as any);
-    await persistDocumentExtraction(docId2, makeExtractionDtoWithNested(docId2, "MEASURED", 0.9), mockDb as any);
+    await persistDocumentExtraction(docId1, makeExtractionDtoWithNested(docId1, "MEASURED", 0.8), mockDb as unknown as PersistDbArg);
+    await persistDocumentExtraction(docId2, makeExtractionDtoWithNested(docId2, "MEASURED", 0.9), mockDb as unknown as PersistDbArg);
 
     // Read all and mutate returned array and items
     const all = getAllInMemoryExtractions();
@@ -2041,7 +2046,7 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
     clearInMemoryExtractionsVault();
     const { mockDb } = createMockDbStub();
     const docId = "doc-iso-all-nested";
-    await persistDocumentExtraction(docId, makeExtractionDtoWithNested(docId, "MEASURED", 0.88), mockDb as any);
+    await persistDocumentExtraction(docId, makeExtractionDtoWithNested(docId, "MEASURED", 0.88), mockDb as unknown as PersistDbArg);
 
     const all = getAllInMemoryExtractions();
     all[0].words![0].text = "HACKED_IN_ALL";
@@ -2075,7 +2080,7 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
     const deepFrozen = Object.freeze(baseDto);
 
     // Persist must succeed without attempting in-place mutation of frozen objects
-    await persistDocumentExtraction(docId, deepFrozen, mockDb as any);
+    await persistDocumentExtraction(docId, deepFrozen, mockDb as unknown as PersistDbArg);
 
     // Cached result is isolated and can be freely mutated by readers without affecting vault
     const cached = getInMemoryExtraction(docId);
@@ -2100,13 +2105,13 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
 
     // 1. Initial version
     const v1 = makeExtractionDtoWithNested(docId, "MEASURED", 0.6);
-    await persistDocumentExtraction(docId, v1, mockDb as any);
+    await persistDocumentExtraction(docId, v1, mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.6);
 
     // 2. Replacement version
     const v2 = makeExtractionDtoWithNested(docId, "MEASURED", 0.95);
     v2.extractedBankName = "Updated Sentinel Bank";
-    await persistDocumentExtraction(docId, v2, mockDb as any);
+    await persistDocumentExtraction(docId, v2, mockDb as unknown as PersistDbArg);
 
     // Mutate v2 after persistence
     v2.extractedBankName = "CORRUPTED_AFTER_UPDATE";
@@ -2129,13 +2134,13 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
 
     // Valid seed
     const valid = makeExtractionDtoWithNested(docId, "MEASURED", 0.77);
-    await persistDocumentExtraction(docId, valid, mockDb as any);
+    await persistDocumentExtraction(docId, valid, mockDb as unknown as PersistDbArg);
 
     // Invalid replacement attempt
     const invalid = makeExtractionDtoWithNested(docId, "LEGACY_UNKNOWN", 0.0);
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, invalid, mockDb as any);
+        await persistDocumentExtraction(docId, invalid, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.ok(err.message.includes("[OCR_PERSISTENCE_VALIDATION]"));
@@ -2156,8 +2161,8 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
     clearInMemoryExtractionsVault();
     const { mockDb } = createMockDbStub();
 
-    await persistDocumentExtraction("doc-c1", makeExtractionDtoWithNested("doc-c1", "MEASURED", 0.7), mockDb as any);
-    await persistDocumentExtraction("doc-c2", makeExtractionDtoWithNested("doc-c2", "MEASURED", 0.8), mockDb as any);
+    await persistDocumentExtraction("doc-c1", makeExtractionDtoWithNested("doc-c1", "MEASURED", 0.7), mockDb as unknown as PersistDbArg);
+    await persistDocumentExtraction("doc-c2", makeExtractionDtoWithNested("doc-c2", "MEASURED", 0.8), mockDb as unknown as PersistDbArg);
     assert.strictEqual(getAllInMemoryExtractions().length, 2);
 
     clearInMemoryExtractionsVault();
@@ -2189,7 +2194,7 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
 
   // 11. Direct clone function unit verification
   it("CLONE HELPER: proves cloneDocumentOcrExtraction preserves edge cases (NaN, undefined, null, Date)", () => {
-    const original: any = {
+    const original = {
       id: "test-id",
       documentId: "test-doc",
       extractedFdrNumber: null,
@@ -2201,7 +2206,7 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
       helperFn: () => "ignored",
     };
 
-    const clone = cloneDocumentOcrExtraction(original);
+    const clone = cloneDocumentOcrExtraction(original as unknown as DocumentOcrExtractionResultDto) as unknown as { id: string; extractedFdrNumber: null; confidenceScore: number; diagnostic: string; missingProp: undefined; nestedDate: unknown; words: Array<{ confidence: number; bbox: { x0: number } }> };
 
     // References must be distinct
     assert.notStrictEqual(clone, original);
@@ -2228,7 +2233,7 @@ describe("Stage I.5.2.4: Cache Encapsulation, Reference Isolation & Mutation Res
 describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persistence Failure Isolation", () => {
   function makeExtractionDtoWithNested(
     docId: string,
-    status: any,
+    status: OcrConfidenceStatus,
     score: number | null | undefined
   ): PipelineDocumentOcrExtractionResultDto {
     return {
@@ -2241,8 +2246,8 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
       extractedIssueDate: "2026-01-01T00:00:00.000Z",
       extractedMaturityDate: "2027-01-01T00:00:00.000Z",
       extractedInstitutionName: "Sentinel Institution",
-      confidenceScore: score as any,
-      confidenceStatus: status,
+      confidenceScore: score as unknown as number,
+      confidenceStatus: status as OcrPipelineConfidenceStatus,
       ocrEngine: "Tesseract.js OCR",
       ocrVersion: "v7.0.0",
       processingDurationMs: 50,
@@ -2407,7 +2412,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.strictEqual(err.message, "DB_FIND_FIRST_FAIL_SENTINEL");
@@ -2435,7 +2440,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.strictEqual(err.message, "DB_CREATE_FAIL_SENTINEL");
@@ -2463,7 +2468,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.strictEqual(err.message, "DB_UPDATE_FAIL_SENTINEL");
@@ -2486,7 +2491,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
     const { mockDb: successDb } = createMockDbWithBehaviors({});
     const initialExtraction = makeExtractionDtoWithNested(docId, "MEASURED", 0.75);
     initialExtraction.extractedFdrNumber = "ORIGINAL_PERSISTED_FDR";
-    await persistDocumentExtraction(docId, initialExtraction, successDb as any);
+    await persistDocumentExtraction(docId, initialExtraction, successDb as unknown as PersistDbArg);
 
     const cachedBefore = getInMemoryExtraction(docId);
     assert.ok(cachedBefore);
@@ -2505,7 +2510,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, replacement, failingDb as any);
+        await persistDocumentExtraction(docId, replacement, failingDb as unknown as PersistDbArg);
       },
       (err: Error) => {
         assert.strictEqual(err.message, "DB_UPDATE_TRANSACTION_ABORTED");
@@ -2532,7 +2537,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
     const extraction = makeExtractionDtoWithNested(docId, "MEASURED", 0.88);
 
     await assert.rejects(async () => {
-      await persistDocumentExtraction(docId, extraction, mockDb as any);
+      await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     });
 
     // Verification: Reader querying cache sees undefined, preventing false durable confirmation
@@ -2552,7 +2557,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: CustomPersistenceError) => {
         assert.strictEqual(err instanceof CustomPersistenceError, true);
@@ -2569,7 +2574,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
     const { mockDb, calls } = createMockDbWithBehaviors({});
     const extraction = makeExtractionDtoWithNested(docId, "MEASURED", 0.93);
 
-    await persistDocumentExtraction(docId, extraction, mockDb as any);
+    await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
 
     assert.strictEqual(calls.create, 1);
     const cached = getInMemoryExtraction(docId);
@@ -2643,7 +2648,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
 
   // Group 3: Clone Correctness
   it("CLONE CONTRACT: proves function in an object property is safely omitted", () => {
-    const input: any = {
+    const input: Record<string, unknown> = {
       id: "doc-clone-obj-fn",
       documentId: "doc-1",
       extractedFdrNumber: "FDR-1",
@@ -2656,14 +2661,14 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
       },
     };
 
-    const cloned = cloneDocumentOcrExtraction(input);
+    const cloned = cloneDocumentOcrExtraction(input as unknown as DocumentOcrExtractionResultDto) as unknown as { helperMethod?: unknown; nested: { fnProp?: unknown; data: string } };
     assert.strictEqual(cloned.helperMethod, undefined);
-    assert.strictEqual((cloned as any).nested.fnProp, undefined);
-    assert.strictEqual((cloned as any).nested.data, "REAL_DATA");
+    assert.strictEqual(cloned.nested.fnProp, undefined);
+    assert.strictEqual(cloned.nested.data, "REAL_DATA");
   });
 
   it("CLONE CONTRACT: proves function nested inside an array throws TypeError", () => {
-    const input: any = {
+    const input: Record<string, unknown> = {
       id: "doc-clone-arr-fn",
       documentId: "doc-1",
       extractedFdrNumber: "FDR-1",
@@ -2671,13 +2676,13 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
       confidenceStatus: "MEASURED",
       words: [
         { text: "valid", confidence: 90 },
-        (() => "INVALID_ARRAY_FN") as any,
+        (() => "INVALID_ARRAY_FN" as unknown as { text: string; confidence: number | null }),
       ],
     };
 
     assert.throws(
       () => {
-        cloneDocumentOcrExtraction(input);
+        cloneDocumentOcrExtraction(input as unknown as DocumentOcrExtractionResultDto);
       },
       (err: Error) => {
         assert.strictEqual(err instanceof TypeError, true);
@@ -2689,7 +2694,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
   });
 
   it("CLONE CONTRACT: proves unsupported collection types (Set, Map, WeakMap, Promise) throw TypeError", () => {
-    const withSet: any = {
+    const withSet: Record<string, unknown> = {
       id: "doc-set",
       documentId: "doc-1",
       extractedFdrNumber: null,
@@ -2699,7 +2704,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
 
     assert.throws(
       () => {
-        cloneDocumentOcrExtraction(withSet);
+        cloneDocumentOcrExtraction(withSet as unknown as DocumentOcrExtractionResultDto);
       },
       (err: Error) => {
         assert.strictEqual(err instanceof TypeError, true);
@@ -2709,7 +2714,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
       }
     );
 
-    const withMap: any = {
+    const withMap: Record<string, unknown> = {
       id: "doc-map",
       documentId: "doc-1",
       extractedFdrNumber: null,
@@ -2719,7 +2724,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
 
     assert.throws(
       () => {
-        cloneDocumentOcrExtraction(withMap);
+        cloneDocumentOcrExtraction(withMap as unknown as DocumentOcrExtractionResultDto);
       },
       (err: Error) => {
         assert.strictEqual(err instanceof TypeError, true);
@@ -2734,7 +2739,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
     const testDate = new Date("2026-03-31T00:00:00.000Z");
     const testRegex = /^[A-Z]{4}0[A-Z0-9]{6}$/i;
 
-    const input: any = {
+    const input: Record<string, unknown> = {
       id: "doc-edge-vals",
       documentId: "doc-edge",
       extractedFdrNumber: null,
@@ -2747,7 +2752,15 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
       words: [{ text: "zero-score", confidence: 0.0 }],
     };
 
-    const cloned = cloneDocumentOcrExtraction(input);
+    const cloned = cloneDocumentOcrExtraction(input as unknown as DocumentOcrExtractionResultDto) as unknown as {
+      extractedFdrNumber: null;
+      extractedAmount: number;
+      confidenceScore: number;
+      missingField: undefined;
+      words: Array<{ confidence: number }>;
+      parsedDate: Date;
+      regexPattern: RegExp;
+    };
 
     assert.strictEqual(cloned.extractedFdrNumber, null);
     assert.strictEqual(cloned.extractedAmount, 0.0);
@@ -2767,7 +2780,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
 
   it("CLONE CONTRACT: proves frozen inputs unfreeze into mutable clones without altering source", () => {
     const frozenChild = Object.freeze({ x0: 10, y0: 20 });
-    const frozenInput: any = Object.freeze({
+    const frozenInput = Object.freeze({
       id: "frozen-doc",
       documentId: "doc-f",
       extractedFdrNumber: "FDR-F",
@@ -2775,7 +2788,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
       words: Object.freeze([{ text: "word", confidence: 90, bbox: frozenChild }]),
     });
 
-    const cloned = cloneDocumentOcrExtraction(frozenInput);
+    const cloned = cloneDocumentOcrExtraction(frozenInput as unknown as DocumentOcrExtractionResultDto) as unknown as { extractedFdrNumber: string; words: Array<{ text: string; bbox: { x0: number } }> };
 
     // Mutation of cloned result succeeds
     cloned.extractedFdrNumber = "MUTATED_UNFROZEN";
@@ -2849,7 +2862,7 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
     const { mockDb } = createMockDbWithBehaviors({});
     const extraction = makeExtractionDtoWithNested(docId, "MEASURED", 0.91);
 
-    await persistDocumentExtraction(docId, extraction, mockDb as any);
+    await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
 
     const read1 = getInMemoryExtraction(docId);
     const read2 = getInMemoryExtraction(docId);
@@ -2872,8 +2885,8 @@ describe("Stage I.5.2.5: Cache Write-Through Semantics, Offline Fallback & Persi
     const ext1 = makeExtractionDtoWithNested("doc-cl-1", "MEASURED", 0.7);
     const ext2 = makeExtractionDtoWithNested("doc-cl-2", "MEASURED", 0.8);
 
-    await persistDocumentExtraction("doc-cl-1", ext1, mockDb as any);
-    await persistDocumentExtraction("doc-cl-2", ext2, mockDb as any);
+    await persistDocumentExtraction("doc-cl-1", ext1, mockDb as unknown as PersistDbArg);
+    await persistDocumentExtraction("doc-cl-2", ext2, mockDb as unknown as PersistDbArg);
     assert.strictEqual(getAllInMemoryExtractions().length, 2);
 
     clearInMemoryExtractionsVault();
@@ -2901,7 +2914,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       extractedMaturityDate: "2027-01-15T00:00:00.000Z",
       extractedInstitutionName: "TEST_INSTITUTION",
       confidenceScore: score,
-      confidenceStatus: status,
+      confidenceStatus: status as OcrPipelineConfidenceStatus,
       ocrEngine: "tesseract",
       ocrVersion: "5.0.0",
       processingDurationMs: 120,
@@ -2922,7 +2935,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
           sourcePage: 1,
           supportingTextSnippet: null,
         },
-      } as any,
+      } as unknown as OcrStandardFieldCandidates,
       corrections: [],
       createdAt: new Date().toISOString(),
     };
@@ -2940,7 +2953,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
 
     const origFindFirst = prisma.documentExtraction.findFirst;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => {
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => {
         throw new Prisma.PrismaClientKnownRequestError("Can't reach database server at 127.0.0.1:5432", {
           code: "P1001",
           clientVersion: "6.19.3",
@@ -2954,7 +2967,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       assert.ok(cached);
       assert.strictEqual(cached.documentId, docId);
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
       markDatabaseReachable();
     }
   });
@@ -2968,8 +2981,8 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     const origFindFirst = prisma.documentExtraction.findFirst;
     const origCreate = prisma.documentExtraction.create;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => null;
-      (prisma.documentExtraction as any).create = async () => {
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => null;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = async () => {
         throw new Prisma.PrismaClientInitializationError("Cannot reach database server", "6.19.3", "P1001");
       };
 
@@ -2978,8 +2991,8 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       assert.strictEqual(isDatabaseExpectedOnline(), false);
       assert.ok(getInMemoryExtraction(docId));
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
-      (prisma.documentExtraction as any).create = origCreate;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = origCreate;
       markDatabaseReachable();
     }
   });
@@ -2993,9 +3006,9 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     const origFindFirst = prisma.documentExtraction.findFirst;
     const origUpdate = prisma.documentExtraction.update;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => ({ id: "existing-row", documentId: docId });
-      (prisma.documentExtraction as any).update = async () => {
-        const netErr: any = new Error("connect ECONNREFUSED 127.0.0.1:5432");
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => ({ id: "existing-row", documentId: docId });
+      (prisma.documentExtraction as unknown as Record<string, unknown>).update = async () => {
+        const netErr = new Error("connect ECONNREFUSED 127.0.0.1:5432") as Error & { code?: string };
         netErr.code = "ECONNREFUSED";
         throw netErr;
       };
@@ -3005,8 +3018,8 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       assert.strictEqual(isDatabaseExpectedOnline(), false);
       assert.ok(getInMemoryExtraction(docId));
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
-      (prisma.documentExtraction as any).update = origUpdate;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).update = origUpdate;
       markDatabaseReachable();
     }
   });
@@ -3019,7 +3032,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
 
     const origFindFirst = prisma.documentExtraction.findFirst;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => {
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => {
         throw new Prisma.PrismaClientValidationError("Invalid argument in findFirst", { clientVersion: "6.19.3" });
       };
 
@@ -3038,7 +3051,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       // Invariant: vault must NOT receive the invalid extraction
       assert.strictEqual(getInMemoryExtraction(docId), undefined);
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
       markDatabaseReachable();
     }
   });
@@ -3052,8 +3065,8 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     const origFindFirst = prisma.documentExtraction.findFirst;
     const origCreate = prisma.documentExtraction.create;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => null;
-      (prisma.documentExtraction as any).create = async () => {
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => null;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = async () => {
         throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed on field", {
           code: "P2002",
           clientVersion: "6.19.3",
@@ -3066,7 +3079,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
         },
         (err: unknown) => {
           assert.ok(err instanceof Prisma.PrismaClientKnownRequestError);
-          assert.strictEqual((err as any).code, "P2002");
+          assert.strictEqual((err as unknown as Record<string, unknown>).code, "P2002");
           return true;
         }
       );
@@ -3075,8 +3088,8 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       assert.strictEqual(isDatabaseExpectedOnline(), true);
       assert.strictEqual(getInMemoryExtraction(docId), undefined);
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
-      (prisma.documentExtraction as any).create = origCreate;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = origCreate;
       markDatabaseReachable();
     }
   });
@@ -3089,7 +3102,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
 
     const origFindFirst = prisma.documentExtraction.findFirst;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => {
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => {
         throw new Prisma.PrismaClientUnknownRequestError("Unknown internal database panic", {
           clientVersion: "6.19.3",
         });
@@ -3108,7 +3121,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       assert.strictEqual(isDatabaseExpectedOnline(), true);
       assert.strictEqual(getInMemoryExtraction(docId), undefined);
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
       markDatabaseReachable();
     }
   });
@@ -3132,11 +3145,11 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockTx as any);
+        await persistDocumentExtraction(docId, extraction, mockTx as unknown as StagedTxArg);
       },
       (err: unknown) => {
         assert.ok(err instanceof Prisma.PrismaClientKnownRequestError);
-        assert.strictEqual((err as any).code, "P1001");
+        assert.strictEqual((err as unknown as Record<string, unknown>).code, "P1001");
         return true;
       }
     );
@@ -3163,7 +3176,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     };
 
     try {
-      await persistDocumentExtraction(docId, extraction, mockTx as any);
+      await persistDocumentExtraction(docId, extraction, mockTx as unknown as StagedTxArg);
       assert.fail("Should have thrown");
     } catch (err) {
       assert.strictEqual(err, customErr, "Original exception reference must be preserved exactly");
@@ -3190,7 +3203,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       },
     };
 
-    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as any);
+    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     assert.strictEqual(outcome.status, "PERSISTED");
     assert.strictEqual(findFirstCalled, true);
 
@@ -3207,7 +3220,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     const extraction = makeNeutralExtraction(docId);
 
     // Inject an unsupported type: a function inside the words array
-    (extraction.words as any).push(() => "I am an unsupported function in an array element");
+    (extraction.words as unknown as Array<unknown>).push(() => "I am an unsupported function in an array element");
 
     let prismaCallCount = 0;
     const mockDb = {
@@ -3229,7 +3242,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction(docId, extraction, mockDb as any);
+        await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
       },
       (err: unknown) => {
         assert.ok(err instanceof TypeError);
@@ -3251,11 +3264,11 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     const mockDb = {
       documentExtraction: {
         findFirst: async () => null,
-        create: async (args: any) => ({ id: "created-row", ...args.data }),
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({ id: "created-row", ...args.data }),
       },
     };
 
-    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as any);
+    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     assert.deepStrictEqual(outcome, { status: "PERSISTED", documentId: docId });
 
     const cached = getInMemoryExtraction(docId);
@@ -3272,7 +3285,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     const extraction = makeNeutralExtraction(docId);
 
     // Unsupported Map collection in extraction
-    (extraction as any).unsupportedCollection = new Map();
+    (extraction as unknown as Record<string, unknown>).unsupportedCollection = new Map();
 
     await assert.rejects(
       async () => {
@@ -3301,15 +3314,15 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
         create: async () => ({ id: "init" }),
       },
     };
-    await persistDocumentExtraction(docId, initial, successDb as any);
+    await persistDocumentExtraction(docId, initial, successDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.75);
 
     // Attempt invalid update with unsupported clone type
     const badReplacement = makeNeutralExtraction(docId, "MEASURED", 0.99);
-    (badReplacement.words as any).push(() => {});
+    (badReplacement.words as unknown as Array<unknown>).push(() => {});
 
     await assert.rejects(async () => {
-      await persistDocumentExtraction(docId, badReplacement, successDb as any);
+      await persistDocumentExtraction(docId, badReplacement, successDb as unknown as PersistDbArg);
     });
 
     // Vault entry must survive unchanged
@@ -3335,7 +3348,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       },
     };
 
-    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as any);
+    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     assert.strictEqual(outcome.status, "PERSISTED");
     assert.strictEqual(outcome.documentId, docId);
   });
@@ -3363,7 +3376,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
 
     const origFindFirst = prisma.documentExtraction.findFirst;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => {
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => {
         throw new Prisma.PrismaClientKnownRequestError("Database server timed out", {
           code: "P1002",
           clientVersion: "6.19.3",
@@ -3374,7 +3387,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       assert.strictEqual(outcome.status, "OFFLINE_CACHED");
       assert.strictEqual(outcome.documentId, docId);
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
       markDatabaseReachable();
     }
   });
@@ -3396,7 +3409,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     };
 
     await assert.rejects(async () => {
-      await persistDocumentExtraction(docId, extraction, mockDb as any);
+      await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     });
   });
 
@@ -3453,7 +3466,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       },
     };
 
-    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as any);
+    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     assert.strictEqual(outcome.status, "PERSISTED");
     assert.strictEqual(isDatabaseExpectedOnline(), true);
   });
@@ -3476,16 +3489,16 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       const mockDb = {
         documentExtraction: {
           findFirst: async () => null,
-          create: async (args: any) => {
+          create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => {
             createCalls++;
-            createdIds.push(args.data.documentId);
+            createdIds.push(String(args.data.documentId));
             return { id: "new-row" };
           },
         },
       };
 
       // Persist 4th document
-      const outcome = await persistDocumentExtraction("new-4", makeNeutralExtraction("new-4"), mockDb as any);
+      const outcome = await persistDocumentExtraction("new-4", makeNeutralExtraction("new-4"), mockDb as unknown as PersistDbArg);
       assert.strictEqual(outcome.status, "PERSISTED");
 
       // Invariant: ONLY new-4 was written to database! No auto-replay of old cache entries!
@@ -3503,13 +3516,13 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     const mockDb = {
       documentExtraction: {
         findFirst: async () => null,
-        create: async (args: any) => ({ id: `row-${args.data.documentId}`, ...args.data }),
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({ id: `row-${args.data.documentId}`, ...args.data }),
       },
     };
 
     const docIds = ["par-1", "par-2", "par-3", "par-4", "par-5"];
     const results = await Promise.all(
-      docIds.map((id) => persistDocumentExtraction(id, makeNeutralExtraction(id), mockDb as any))
+      docIds.map((id) => persistDocumentExtraction(id, makeNeutralExtraction(id), mockDb as unknown as PersistDbArg))
     );
 
     for (let i = 0; i < docIds.length; i++) {
@@ -3528,24 +3541,24 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
   // ---------------------------------------------------------------------------
 
   it("TC-526-24: proves confidence provenance rejection remains intact", async () => {
-    const invalid: any = makeNeutralExtraction("doc-526-24");
+    const invalid = makeNeutralExtraction("doc-526-24") as unknown as Record<string, unknown>;
     delete invalid.confidenceStatus;
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc-526-24", invalid);
+        await persistDocumentExtraction("doc-526-24", invalid as unknown as PersistResultArg);
       },
       /\[OCR_PERSISTENCE_VALIDATION\]/
     );
   });
 
   it("TC-526-25: proves LEGACY_UNKNOWN remains strictly rejected on pipeline write path", async () => {
-    const legacy: any = makeNeutralExtraction("doc-526-25");
+    const legacy = makeNeutralExtraction("doc-526-25") as unknown as Record<string, unknown>;
     legacy.confidenceStatus = "LEGACY_UNKNOWN";
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtraction("doc-526-25", legacy);
+        await persistDocumentExtraction("doc-526-25", legacy as unknown as PersistResultArg);
       },
       /\[OCR_PERSISTENCE_VALIDATION\]/
     );
@@ -3563,7 +3576,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
       },
     };
 
-    await persistDocumentExtraction(docId, extraction, mockDb as any);
+    await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
 
     const read = getInMemoryExtraction(docId);
     assert.ok(read);
@@ -3588,7 +3601,7 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
         create: async () => ({ id: "ok" }),
       },
     };
-    await persistDocumentExtraction(docId, extraction, mockDb as any);
+    await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
 
     try {
       // Force offline for correction
@@ -3629,12 +3642,12 @@ describe("Stage I.5.2.6: Persistence Outcome Truthfulness, Connectivity Error Cl
     };
 
     // Insert 2 records
-    await persistDocumentExtraction("doc-a", makeNeutralExtraction("doc-a", "MEASURED", 0.7), mockDb as any);
-    await persistDocumentExtraction("doc-b", makeNeutralExtraction("doc-b", "MEASURED", 0.8), mockDb as any);
+    await persistDocumentExtraction("doc-a", makeNeutralExtraction("doc-a", "MEASURED", 0.7), mockDb as unknown as PersistDbArg);
+    await persistDocumentExtraction("doc-b", makeNeutralExtraction("doc-b", "MEASURED", 0.8), mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtractionsCount(), 2);
 
     // Replace doc-a with new score
-    await persistDocumentExtraction("doc-a", makeNeutralExtraction("doc-a", "MEASURED", 0.95), mockDb as any);
+    await persistDocumentExtraction("doc-a", makeNeutralExtraction("doc-a", "MEASURED", 0.95), mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtractionsCount(), 2, "Replacement must not increase Map size");
     assert.strictEqual(getInMemoryExtraction("doc-a")?.confidenceScore, 0.95);
 
@@ -3664,7 +3677,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       extractedMaturityDate: "2027-01-15T00:00:00.000Z",
       extractedInstitutionName: "TEST_INSTITUTION",
       confidenceScore: score,
-      confidenceStatus: status,
+      confidenceStatus: status as OcrPipelineConfidenceStatus,
       ocrEngine: "tesseract",
       ocrVersion: "5.0.0",
       processingDurationMs: 120,
@@ -3685,7 +3698,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
           sourcePage: 1,
           supportingTextSnippet: null,
         },
-      } as any,
+      } as unknown as OcrStandardFieldCandidates,
       corrections: [],
       createdAt: new Date().toISOString(),
     };
@@ -3711,7 +3724,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     assert.strictEqual(createCalled, true, "Transaction write must execute on tx");
     assert.strictEqual(getInMemoryExtraction(docId), undefined, "Cache must remain untouched before commit()");
     assert.strictEqual(getInMemoryExtractionsCount(), 0, "Vault count must be zero");
@@ -3730,7 +3743,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     assert.strictEqual(getInMemoryExtraction(docId), undefined);
 
     const outcome = staged.commit();
@@ -3757,11 +3770,11 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
 
     let simulatedTxError: Error | null = null;
     try {
-      const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+      const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
       throw new Error("Transaction aborted due to downstream constraint failure");
       staged.commit();
-    } catch (e: any) {
-      simulatedTxError = e;
+    } catch (e: unknown) {
+      simulatedTxError = e as Error;
     }
 
     assert.ok(simulatedTxError);
@@ -3781,7 +3794,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     staged.abort();
     assert.strictEqual(getInMemoryExtraction(docId), undefined);
     assert.strictEqual(getInMemoryExtractionsCount(), 0);
@@ -3799,7 +3812,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     const o1 = staged.commit();
     const o2 = staged.commit();
 
@@ -3818,7 +3831,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
         create: async () => ({ id: "init-row" }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.5);
 
     const updated = makeNeutralExtraction(docId, "MEASURED", 0.99);
@@ -3829,7 +3842,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    const staged = await persistDocumentExtractionInTransaction(docId, updated, mockTx as any);
+    const staged = await persistDocumentExtractionInTransaction(docId, updated, mockTx as unknown as StagedTxArg);
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.5);
 
     staged.abort();
@@ -3851,7 +3864,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
     };
 
     await assert.rejects(async () => {
-      await persistDocumentExtractionInTransaction(docId, extraction, failingTx as any);
+      await persistDocumentExtractionInTransaction(docId, extraction, failingTx as unknown as StagedTxArg);
     }, /Deadlock detected/);
 
     assert.strictEqual(getInMemoryExtractionsCount(), 0);
@@ -3869,7 +3882,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const staged = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     extraction.extractedFdrNumber = "TAMPERED_FDR";
     extraction.extractedBankName = "TAMPERED_BANK";
 
@@ -3897,7 +3910,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as any);
+    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     assert.strictEqual(outcome.status, "PERSISTED");
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTED");
   });
@@ -3914,7 +3927,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    await persistDocumentExtraction(docId, extraction, mockDb as any);
+    await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     const read = getInMemoryExtraction(docId);
     assert.ok(read);
     assert.strictEqual(read.persistenceProvenance, "PERSISTED");
@@ -3947,8 +3960,8 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
     const origFindFirst = prisma.documentExtraction.findFirst;
     const origCreate = prisma.documentExtraction.create;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => null;
-      (prisma.documentExtraction as any).create = async () => {
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => null;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = async () => {
         throw new Prisma.PrismaClientKnownRequestError("Timed out waiting for response from database", {
           code: "P1002",
           clientVersion: "6.19.3",
@@ -3962,8 +3975,8 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       assert.strictEqual(read.persistenceProvenance, "PERSISTENCE_UNKNOWN");
       assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTENCE_UNKNOWN");
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
-      (prisma.documentExtraction as any).create = origCreate;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = origCreate;
     }
   });
 
@@ -3984,7 +3997,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    await persistDocumentExtraction(doc1, makeNeutralExtraction(doc1), mockDb as any);
+    await persistDocumentExtraction(doc1, makeNeutralExtraction(doc1), mockDb as unknown as PersistDbArg);
 
     markDatabaseUnreachable();
     try {
@@ -4013,7 +4026,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    await persistDocumentExtraction(docId, extraction, mockDb as any);
+    await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTED");
 
     markDatabaseUnreachable();
@@ -4046,7 +4059,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       },
     };
 
-    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as any);
+    const outcome = await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     assert.strictEqual(outcome.status, "PERSISTED");
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTED");
     assert.strictEqual(getInMemoryExtraction(docId)?.persistenceProvenance, "PERSISTED");
@@ -4097,7 +4110,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
   });
 
   it("TC-527-22: proves classifyPrismaWriteFailure during UPDATE classifies ECONNRESET as AMBIGUOUS_WRITE_OUTCOME", () => {
-    const err: any = new Error("read ECONNRESET");
+    const err = new Error("read ECONNRESET") as Error & { code?: string };
     err.code = "ECONNRESET";
     assert.strictEqual(classifyPrismaWriteFailure(err, "UPDATE"), "AMBIGUOUS_WRITE_OUTCOME");
   });
@@ -4145,8 +4158,8 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
     const origFindFirst = prisma.documentExtraction.findFirst;
     const origCreate = prisma.documentExtraction.create;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => null;
-      (prisma.documentExtraction as any).create = async () => {
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => null;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = async () => {
         throw new Prisma.PrismaClientKnownRequestError("Timed out waiting for server", {
           code: "P1002",
           clientVersion: "6.19.3",
@@ -4158,8 +4171,8 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       assert.strictEqual(outcome.documentId, docId);
       assert.ok(outcome.error?.includes("Timed out waiting for server"));
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
-      (prisma.documentExtraction as any).create = origCreate;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = origCreate;
     }
   });
 
@@ -4172,9 +4185,9 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
     const origFindFirst = prisma.documentExtraction.findFirst;
     const origCreate = prisma.documentExtraction.create;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => null;
-      (prisma.documentExtraction as any).create = async () => {
-        const netErr: any = new Error("write EPIPE");
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => null;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = async () => {
+        const netErr = new Error("write EPIPE") as Error & { code?: string };
         netErr.code = "EPIPE";
         throw netErr;
       };
@@ -4185,8 +4198,8 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       assert.strictEqual(cached.persistenceProvenance, "PERSISTENCE_UNKNOWN");
       assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTENCE_UNKNOWN");
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
-      (prisma.documentExtraction as any).create = origCreate;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).create = origCreate;
     }
   });
 
@@ -4198,7 +4211,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
 
     const origFindFirst = prisma.documentExtraction.findFirst;
     try {
-      (prisma.documentExtraction as any).findFirst = async () => {
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = async () => {
         throw new Prisma.PrismaClientInitializationError("Can't reach database server", "6.19.3", "P1001");
       };
 
@@ -4207,7 +4220,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
       assert.strictEqual(isDatabaseExpectedOnline(), false);
       assert.strictEqual(getInMemoryExtractionProvenance(docId), "OFFLINE_CACHED");
     } finally {
-      (prisma.documentExtraction as any).findFirst = origFindFirst;
+      (prisma.documentExtraction as unknown as Record<string, unknown>).findFirst = origFindFirst;
       markDatabaseReachable();
     }
   });
@@ -4229,7 +4242,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
     };
 
     await assert.rejects(async () => {
-      await persistDocumentExtraction(docId, extraction, mockDb as any);
+      await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     }, /Foreign key violation/);
 
     assert.strictEqual(getInMemoryExtraction(docId), undefined);
@@ -4268,7 +4281,7 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
     const docId = "doc-527-34";
     const extraction = makeNeutralExtraction(docId);
 
-    let stagedHandle: any = null;
+    let stagedHandle: StagedExtractionPublication | null = null;
     const mockTx = {
       documentExtraction: {
         findFirst: async () => null,
@@ -4277,12 +4290,15 @@ describe("Stage I.5.2.7: Transaction-Aware Cache Publication, Persistence Proven
     };
 
     try {
-      stagedHandle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
-      throw new Error("Audit log unique constraint violation");
+      stagedHandle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
+      const simulateFailure = true;
+      if (simulateFailure) {
+        throw new Error("Audit log unique constraint violation");
+      }
       stagedHandle.commit();
     } catch {
       if (stagedHandle) {
-        stagedHandle.abort();
+        (stagedHandle as StagedExtractionPublication).abort();
       }
     }
 
@@ -4308,7 +4324,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
       extractedMaturityDate: "2027-01-15T00:00:00.000Z",
       extractedInstitutionName: "TEST_INSTITUTION",
       confidenceScore: score,
-      confidenceStatus: status,
+      confidenceStatus: status as OcrPipelineConfidenceStatus,
       ocrEngine: "tesseract",
       ocrVersion: "5.0.0",
       processingDurationMs: 120,
@@ -4374,7 +4390,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
           sourcePage: 1,
           supportingTextSnippet: null,
         },
-      } as any,
+      } as unknown as OcrStandardFieldCandidates,
       corrections: [],
       createdAt: new Date().toISOString(),
     };
@@ -4404,7 +4420,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     return {
       documentExtraction: {
         findFirst: async () => null,
-        create: async (args: any) => ({
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({
           id: `db-row-${args?.data?.documentId || "1"}`,
           documentId: args?.data?.documentId,
           fdrNumber: args?.data?.fdrNumber,
@@ -4413,7 +4429,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
           confidenceStatus: args?.data?.confidenceStatus,
           confidenceScore: args?.data?.confidenceScore,
         }),
-        update: async (args: any) => ({
+        update: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({
           id: `db-row-${args?.where?.id || "1"}`,
           documentId: args?.data?.documentId,
           confidenceStatus: args?.data?.confidenceStatus,
@@ -4431,7 +4447,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const extraction = makeNeutralExtraction(docId);
     const mockTx = createMockTx();
 
-    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     assert.strictEqual(handle.state, "STAGED");
     assert.strictEqual(getInMemoryExtraction(docId), undefined);
 
@@ -4448,7 +4464,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const extraction = makeNeutralExtraction(docId);
     const mockTx = createMockTx();
 
-    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     assert.strictEqual(handle.state, "STAGED");
 
     handle.abort();
@@ -4463,7 +4479,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const extraction = makeNeutralExtraction(docId);
     const mockTx = createMockTx();
 
-    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     const outcome1 = handle.commit();
     assert.strictEqual(outcome1.status, "PERSISTED");
     assert.strictEqual(handle.state, "COMMITTED");
@@ -4480,7 +4496,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const extraction = makeNeutralExtraction(docId);
     const mockTx = createMockTx();
 
-    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     handle.abort();
     assert.strictEqual(handle.state, "ABORTED");
 
@@ -4495,7 +4511,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const extraction = makeNeutralExtraction(docId);
     const mockTx = createMockTx();
 
-    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     handle.commit();
     assert.strictEqual(handle.state, "COMMITTED");
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTED");
@@ -4511,7 +4527,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const extraction = makeNeutralExtraction(docId);
     const mockTx = createMockTx();
 
-    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     handle.abort();
     assert.strictEqual(handle.state, "ABORTED");
 
@@ -4529,7 +4545,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const mockTx = createMockTx();
 
     // Stage an old handle
-    const handleOld = await persistDocumentExtractionInTransaction(docId, oldExtraction, mockTx as any);
+    const handleOld = await persistDocumentExtractionInTransaction(docId, oldExtraction, mockTx as unknown as StagedTxArg);
 
     // Later, a newer entry is committed directly to the vault
     const newerExtraction = makeNeutralExtraction(docId, "MEASURED", 0.99);
@@ -4540,7 +4556,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
         create: async () => ({ id: "db-newer" }),
       },
     };
-    await persistDocumentExtraction(docId, newerExtraction, mockDb as any);
+    await persistDocumentExtraction(docId, newerExtraction, mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.99);
 
     // Now try committing the stale old handle
@@ -4548,7 +4564,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     assert.strictEqual(outcome.status, "PERSISTED");
     assert.strictEqual(outcome.databaseOutcome, "COMMITTED");
     assert.strictEqual(outcome.cacheOutcome, "REJECTED_STALE");
-    assert.match((outcome as any).reason || "", /newer cache entry exists/);
+    assert.match(String((outcome as unknown as { reason?: string }).reason || ""), /newer cache entry exists/);
 
     // Newer entry must remain intact
     const cached = getInMemoryExtraction(docId);
@@ -4561,7 +4577,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const extraction = makeNeutralExtraction(docId, "MEASURED", 0.85);
     const mockTx = createMockTx();
 
-    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
 
     // Mutate caller's object
     extraction.extractedFdrNumber = "TAMPERED_FDR";
@@ -4590,7 +4606,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const extraction = makeNeutralExtraction(docId);
     const mockTx = createMockTx();
 
-    await coordinator.stage(docId, extraction, mockTx as any);
+    await coordinator.stage(docId, extraction, mockTx as unknown as StagedTxArg);
     assert.strictEqual(coordinator.getStagedCount(), 1);
     assert.strictEqual(getInMemoryExtraction(docId), undefined, "Vault must be clean before commitAll");
   });
@@ -4602,8 +4618,8 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const docB = "doc-528-10-b";
     const mockTx = createMockTx();
 
-    await coordinator.stage(docA, makeNeutralExtraction(docA), mockTx as any);
-    await coordinator.stage(docB, makeNeutralExtraction(docB), mockTx as any);
+    await coordinator.stage(docA, makeNeutralExtraction(docA), mockTx as unknown as StagedTxArg);
+    await coordinator.stage(docB, makeNeutralExtraction(docB), mockTx as unknown as StagedTxArg);
     assert.strictEqual(coordinator.getStagedCount(), 2);
 
     const outcomes = coordinator.commitAll();
@@ -4622,7 +4638,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const docId = "doc-528-11";
     const mockTx = createMockTx();
 
-    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as any);
+    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as unknown as StagedTxArg);
     assert.strictEqual(getInMemoryExtraction(docId), undefined);
 
     coordinator.abortAll("Outer transaction aborted");
@@ -4637,8 +4653,8 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const doc2 = "doc-528-12-2";
     const mockTx = createMockTx();
 
-    await coordinator.stage(doc1, makeNeutralExtraction(doc1), mockTx as any);
-    await coordinator.stage(doc2, makeNeutralExtraction(doc2), mockTx as any);
+    await coordinator.stage(doc1, makeNeutralExtraction(doc1), mockTx as unknown as StagedTxArg);
+    await coordinator.stage(doc2, makeNeutralExtraction(doc2), mockTx as unknown as StagedTxArg);
 
     // Simulate failure before third doc can be completed
     coordinator.abortAll("Batch aborted due to doc3 failure");
@@ -4655,10 +4671,10 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const doc2 = "doc-528-13-2";
     const mockTx = createMockTx();
 
-    await coordinator.stage(doc1, makeNeutralExtraction(doc1), mockTx as any);
+    await coordinator.stage(doc1, makeNeutralExtraction(doc1), mockTx as unknown as StagedTxArg);
     assert.strictEqual(getInMemoryExtractionsCount(), 0);
 
-    await coordinator.stage(doc2, makeNeutralExtraction(doc2), mockTx as any);
+    await coordinator.stage(doc2, makeNeutralExtraction(doc2), mockTx as unknown as StagedTxArg);
     assert.strictEqual(getInMemoryExtractionsCount(), 0);
 
     coordinator.commitAll();
@@ -4673,7 +4689,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const docId = "doc-528-14";
     const mockTx = createMockTx();
 
-    const handle = await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as any);
+    const handle = await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as unknown as StagedTxArg);
     // The handle itself exposes state STAGED, but coordinator retains it
     assert.strictEqual(handle.state, "STAGED");
     assert.strictEqual(getInMemoryExtraction(docId), undefined);
@@ -4701,7 +4717,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
       },
     };
 
-    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     assert.strictEqual(findFirstCalled, true);
     assert.strictEqual(handle.state, "STAGED");
   });
@@ -4712,7 +4728,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const extraction = makeNeutralExtraction(docId);
     const mockTx = createMockTx();
 
-    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, extraction, mockTx as unknown as StagedTxArg);
     const candidateBefore = handle.candidate;
 
     handle.commit();
@@ -4727,8 +4743,8 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
   it("TC-528-17: failure during pre-DB candidate preparation aborts immediately before any Prisma mutation", async () => {
     clearInMemoryExtractionsVault();
     const docId = "doc-528-17";
-    const invalidExtraction = makeNeutralExtraction(docId) as any;
-    invalidExtraction.confidenceStatus = "ILLEGAL_STATUS_VALUE";
+    const invalidExtraction = makeNeutralExtraction(docId) as unknown as PersistResultArg;
+    invalidExtraction.confidenceStatus = "ILLEGAL_STATUS_VALUE" as unknown as OcrPipelineConfidenceStatus;
 
     let createCalled = false;
     const mockTx = {
@@ -4742,7 +4758,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     };
 
     await assert.rejects(async () => {
-      await persistDocumentExtractionInTransaction(docId, invalidExtraction, mockTx as any);
+      await persistDocumentExtractionInTransaction(docId, invalidExtraction, mockTx as unknown as StagedTxArg);
     }, /OcrPipelineConfidenceStatus is required/);
 
     assert.strictEqual(createCalled, false, "Prisma mutation must not be invoked on validation failure");
@@ -4760,16 +4776,16 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
       },
     };
 
-    await persistDocumentExtraction(docId, validExtraction, mockDb as any);
+    await persistDocumentExtraction(docId, validExtraction, mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.90);
 
     // Attempt invalid transaction staging on the same docId
-    const invalidExtraction = makeNeutralExtraction(docId) as any;
-    invalidExtraction.confidenceStatus = "NOT_A_VALID_STATUS";
+    const invalidExtraction = makeNeutralExtraction(docId) as unknown as PersistResultArg;
+    invalidExtraction.confidenceStatus = "NOT_A_VALID_STATUS" as unknown as OcrPipelineConfidenceStatus;
 
     const mockTx = createMockTx();
     await assert.rejects(async () => {
-      await persistDocumentExtractionInTransaction(docId, invalidExtraction, mockTx as any);
+      await persistDocumentExtractionInTransaction(docId, invalidExtraction, mockTx as unknown as StagedTxArg);
     }, /OcrPipelineConfidenceStatus is required/);
 
     // Existing vault entry must remain unpolluted
@@ -4791,7 +4807,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
       },
     };
 
-    await persistDocumentExtraction(docId, extraction, mockDb as any);
+    await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTED");
 
     // Apply offline field correction
@@ -4827,7 +4843,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
       },
     };
 
-    await persistDocumentExtraction(docId, extraction, mockDb as any);
+    await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
     applyOfflineFieldCorrection(
       docId,
       "bankName",
@@ -4886,7 +4902,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const docId = "doc-528-22";
     const mockTx = createMockTx();
 
-    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as any);
+    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as unknown as StagedTxArg);
     coordinator.markAllUnknown("Network drop during commit");
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTENCE_UNKNOWN");
 
@@ -4922,8 +4938,8 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const docId = "doc-528-24";
     const extraction = makeNeutralExtraction(docId);
 
-    const mockPrismaClient: any = {
-      $transaction: async (fn: (tx: any) => Promise<any>) => {
+    const mockPrismaClient = {
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
         const mockTx = createMockTx();
         return await fn(mockTx);
       },
@@ -4933,7 +4949,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
       await executeInOcrTransaction(async (tx, coordinator) => {
         await coordinator.stage(docId, extraction, tx);
         throw new Error("Application logic validation failed in transaction");
-      }, mockPrismaClient);
+      }, mockPrismaClient as unknown as OcrPrismaArg);
     }, /Application logic validation failed in transaction/);
 
     assert.strictEqual(getInMemoryExtraction(docId), undefined);
@@ -4945,8 +4961,8 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const docId = "doc-528-25";
     const extraction = makeNeutralExtraction(docId);
 
-    const mockPrismaClient: any = {
-      $transaction: async (fn: (tx: any) => Promise<any>) => {
+    const mockPrismaClient = {
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
         const mockTx = createMockTx();
         return await fn(mockTx);
       },
@@ -4955,7 +4971,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const { result, outcomes } = await executeInOcrTransaction(async (tx, coordinator) => {
       await coordinator.stage(docId, extraction, tx);
       return { success: true };
-    }, mockPrismaClient);
+    }, mockPrismaClient as unknown as OcrPrismaArg);
 
     assert.strictEqual(result.success, true);
     assert.strictEqual(outcomes.length, 1);
@@ -4969,8 +4985,8 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const docId = "doc-528-26";
     const extraction = makeNeutralExtraction(docId);
 
-    const mockPrismaClient: any = {
-      $transaction: async (fn: (tx: any) => Promise<any>) => {
+    const mockPrismaClient = {
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
         const mockTx = createMockTx();
         // Callback completes successfully
         await fn(mockTx);
@@ -4985,7 +5001,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     await assert.rejects(async () => {
       await executeInOcrTransaction(async (tx, coordinator) => {
         await coordinator.stage(docId, extraction, tx);
-      }, mockPrismaClient);
+      }, mockPrismaClient as unknown as OcrPrismaArg);
     }, /Operations timed out during commit/);
 
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTENCE_UNKNOWN");
@@ -4999,7 +5015,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const docId = "doc-528-27";
     const mockTx = createMockTx();
 
-    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as any);
+    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as unknown as StagedTxArg);
     const outcomes = coordinator.markAllUnknown("Socket closed before COMMIT ACK");
 
     assert.strictEqual(outcomes.length, 1);
@@ -5023,8 +5039,8 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     assert.strictEqual(coordinator.isAmbiguous(), true);
 
     // Verification that coordinator does not hold or expose any retry method
-    assert.strictEqual((coordinator as any).retry, undefined);
-    assert.strictEqual((coordinator as any).replay, undefined);
+    assert.strictEqual((coordinator as unknown as Record<string, unknown>).retry, undefined);
+    assert.strictEqual((coordinator as unknown as Record<string, unknown>).replay, undefined);
   });
 
   // --- Category 6: Route API Truthfulness & Sanitization (TC-528-29 to TC-528-34) ---
@@ -5070,7 +5086,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     const docId = "doc-528-33";
     const mockTx = createMockTx();
 
-    const handle = await persistDocumentExtractionInTransaction(docId, makeNeutralExtraction(docId), mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, makeNeutralExtraction(docId), mockTx as unknown as StagedTxArg);
     handle.abort();
 
     const inMemory = getInMemoryExtraction(docId);
@@ -5113,8 +5129,8 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
   it("TC-528-36: LEGACY_UNKNOWN is strictly rejected on pipeline write path with UNCONTRACTED_STATUS_VALUE", async () => {
     clearInMemoryExtractionsVault();
     const docId = "doc-528-36";
-    const legacyExtraction = makeNeutralExtraction(docId) as any;
-    legacyExtraction.confidenceStatus = "LEGACY_UNKNOWN";
+    const legacyExtraction = makeNeutralExtraction(docId) as unknown as PersistResultArg;
+    legacyExtraction.confidenceStatus = "LEGACY_UNKNOWN" as unknown as OcrPipelineConfidenceStatus;
 
     const mockDb = {
       documentExtraction: {
@@ -5124,7 +5140,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
     };
 
     await assert.rejects(async () => {
-      await persistDocumentExtraction(docId, legacyExtraction, mockDb as any);
+      await persistDocumentExtraction(docId, legacyExtraction, mockDb as unknown as PersistDbArg);
     }, /OcrPipelineConfidenceStatus is required/);
 
     assert.strictEqual(getInMemoryExtraction(docId), undefined);
@@ -5141,7 +5157,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
       },
     };
 
-    await persistDocumentExtraction(docId, extraction, mockDb as any);
+    await persistDocumentExtraction(docId, extraction, mockDb as unknown as PersistDbArg);
 
     // Read cached object and mutate it
     const readCopy1 = getInMemoryExtraction(docId);
@@ -5169,8 +5185,8 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
       },
     };
 
-    await persistDocumentExtraction(docA, makeNeutralExtraction(docA), mockDb as any);
-    await persistDocumentExtraction(docB, makeNeutralExtraction(docB), mockDb as any);
+    await persistDocumentExtraction(docA, makeNeutralExtraction(docA), mockDb as unknown as PersistDbArg);
+    await persistDocumentExtraction(docB, makeNeutralExtraction(docB), mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtractionsCount(), 2);
 
     clearInMemoryExtractionsVault();
@@ -5189,7 +5205,7 @@ describe("Stage I.5.2.8: Staged Publication Lifecycle, Offline Correction Proven
       },
     };
 
-    await persistDocumentExtraction(docId, makeNeutralExtraction(docId), mockDb as any);
+    await persistDocumentExtraction(docId, makeNeutralExtraction(docId), mockDb as unknown as PersistDbArg);
     const originalExtraction = getInMemoryExtraction(docId);
     assert.ok(originalExtraction);
 
@@ -5228,7 +5244,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     return {
       id: `ocr_${docId}`,
       documentId: docId,
-      confidenceStatus: status,
+      confidenceStatus: status as OcrPipelineConfidenceStatus,
       confidenceScore: score,
       extractedFdrNumber: `FDR-${docId}`,
       extractedAmount: 50000,
@@ -5254,7 +5270,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
           sourcePage: 1,
           supportingTextSnippet: null,
         },
-      } as any,
+      } as unknown as OcrStandardFieldCandidates,
       corrections: [],
       createdAt: new Date().toISOString(),
     };
@@ -5266,13 +5282,13 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
       documentExtraction: {
         findFirst: async () => null,
         findUnique: async () => null,
-        create: async (args: any) => ({
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({
           id: args?.data?.id || "db-test-id",
           documentId: args?.data?.documentId,
           confidenceStatus: args?.data?.confidenceStatus,
           confidenceScore: args?.data?.confidenceScore,
         }),
-        update: async (args: any) => ({
+        update: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({
           id: args?.where?.id || "db-test-id",
           documentId: args?.data?.documentId,
           confidenceStatus: args?.data?.confidenceStatus,
@@ -5280,10 +5296,10 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
         }),
       },
       documentFieldCorrection: {
-        create: async (args: any) => args.data,
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => args.data,
       },
       fdrAuditLog: {
-        create: async (args: any) => args.data,
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => args.data,
       },
     };
   }
@@ -5291,12 +5307,12 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
   // Helper for mock Prisma Database Client
   function createMockPrismaClient(options: {
     transactionRejects?: boolean;
-    transactionError?: any;
+    transactionError?: unknown;
     commitThrowsAmbiguous?: boolean;
     onCallbackSuccess?: () => void;
   } = {}) {
     return {
-      $transaction: async (callback: (tx: any) => Promise<any>) => {
+      $transaction: async (callback: (tx: unknown) => Promise<unknown>) => {
         if (options.transactionRejects) {
           throw options.transactionError || new Error("Prisma transaction error");
         }
@@ -5307,7 +5323,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
         }
         if (options.commitThrowsAmbiguous) {
           const timeoutErr = new Error("Transaction commit timeout: operations timed out");
-          (timeoutErr as any).code = "P1002";
+          (timeoutErr as unknown as Record<string, unknown>).code = "P1002";
           throw timeoutErr;
         }
         return res;
@@ -5315,14 +5331,14 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
       documentExtraction: {
         findFirst: async () => null,
         findUnique: async () => null,
-        create: async (args: any) => ({ id: "ext-1", ...args.data }),
-        update: async (args: any) => ({ id: "ext-1", ...args.data }),
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({ id: "ext-1", ...args.data }),
+        update: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({ id: "ext-1", ...args.data }),
       },
       documentFieldCorrection: {
-        create: async (args: any) => args.data,
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => args.data,
       },
       fdrAuditLog: {
-        create: async (args: any) => args.data,
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => args.data,
       },
     };
   }
@@ -5335,22 +5351,23 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const extraction = makeNeutralExtraction(docId);
     const mockDb = createMockPrismaClient();
 
-    let scopeCaptured: any = null;
+    let scopeCaptured: OcrStagingScope | null = null;
     await executeInOcrTransaction(async (tx, scope) => {
       scopeCaptured = scope;
-      const receipt = await scope.stage(docId, extraction, tx as any);
+      const receipt = await scope.stage(docId, extraction, tx as unknown as StagedTxArg);
       assert.strictEqual(receipt.documentId, docId);
       assert.strictEqual(scope.getStagedCount(), 1);
       return "SUCCESS";
-    }, mockDb as any);
+    }, mockDb as unknown as OcrPrismaArg);
 
     // Verify boundary encapsulation: scope has no global commitAll or abortAll
+    const scopeAsRecord = scopeCaptured as unknown as Record<string, unknown>;
     assert.ok(scopeCaptured);
-    assert.strictEqual(typeof scopeCaptured.commitAll, "undefined");
-    assert.strictEqual(typeof scopeCaptured.abortAll, "undefined");
-    assert.strictEqual(typeof scopeCaptured.markAllUnknown, "undefined");
-    assert.strictEqual(typeof scopeCaptured.stage, "function");
-    assert.strictEqual(typeof scopeCaptured.getStagedCount, "function");
+    assert.strictEqual(typeof scopeAsRecord.commitAll, "undefined");
+    assert.strictEqual(typeof scopeAsRecord.abortAll, "undefined");
+    assert.strictEqual(typeof scopeAsRecord.markAllUnknown, "undefined");
+    assert.strictEqual(typeof scopeAsRecord.stage, "function");
+    assert.strictEqual(typeof scopeAsRecord.getStagedCount, "function");
   });
 
   it("TC-529-02: staged receipt from scope.stage exposes only read-only properties without commit() or abort()", async () => {
@@ -5359,18 +5376,19 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const extraction = makeNeutralExtraction(docId);
     const mockDb = createMockPrismaClient();
 
-    let receiptCaptured: any = null;
+    let receiptCaptured: OcrStagedReceipt | null = null;
     await executeInOcrTransaction(async (tx, scope) => {
-      receiptCaptured = await scope.stage(docId, extraction, tx as any);
+      receiptCaptured = await scope.stage(docId, extraction, tx as unknown as StagedTxArg);
       return "SUCCESS";
-    }, mockDb as any);
+    }, mockDb as unknown as OcrPrismaArg);
 
+    const receiptAsRecord = receiptCaptured as unknown as Record<string, unknown>;
     assert.ok(receiptCaptured);
-    assert.strictEqual(receiptCaptured.documentId, docId);
-    assert.strictEqual(receiptCaptured.state, "COMMITTED");
-    assert.strictEqual(typeof receiptCaptured.generation, "number");
-    assert.strictEqual(typeof receiptCaptured.commit, "undefined");
-    assert.strictEqual(typeof receiptCaptured.abort, "undefined");
+    assert.strictEqual(receiptAsRecord.documentId, docId);
+    assert.strictEqual(receiptAsRecord.state, "COMMITTED");
+    assert.strictEqual(typeof receiptAsRecord.generation, "number");
+    assert.strictEqual(typeof receiptAsRecord.commit, "undefined");
+    assert.strictEqual(typeof receiptAsRecord.abort, "undefined");
   });
 
   it("TC-529-03: executeInOcrTransaction commits staged candidate strictly AFTER outer transaction successfully resolves", async () => {
@@ -5378,7 +5396,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const docId = "doc-529-03";
     const extraction = makeNeutralExtraction(docId);
 
-    let cacheDuringCallback: any = "NOT_CHECKED";
+    let cacheDuringCallback: unknown = "NOT_CHECKED";
     const mockDb = createMockPrismaClient({
       onCallbackSuccess: () => {
         // Vault should NOT yet contain the entry before outer transaction resolves
@@ -5387,9 +5405,9 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     });
 
     const { result, outcomes } = await executeInOcrTransaction(async (tx, scope) => {
-      await scope.stage(docId, extraction, tx as any);
+      await scope.stage(docId, extraction, tx as unknown as StagedTxArg);
       return { ok: true };
-    }, mockDb as any);
+    }, mockDb as unknown as OcrPrismaArg);
 
     assert.strictEqual(result.ok, true);
     assert.strictEqual(cacheDuringCallback, undefined, "Vault must be unpolluted before commit");
@@ -5405,14 +5423,14 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const extraction = makeNeutralExtraction(docId);
     const mockDb = createMockPrismaClient();
 
-    let caughtError: any = null;
+    let caughtError: Error | null = null;
     try {
       await executeInOcrTransaction(async (tx, scope) => {
-        await scope.stage(docId, extraction, tx as any);
+        await scope.stage(docId, extraction, tx as unknown as StagedTxArg);
         throw new Error("Business validation failure inside transaction");
-      }, mockDb as any);
+      }, mockDb as unknown as OcrPrismaArg);
     } catch (err) {
-      caughtError = err;
+      caughtError = err as Error;
     }
 
     assert.ok(caughtError);
@@ -5429,14 +5447,14 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
       commitThrowsAmbiguous: true,
     });
 
-    let caughtError: any = null;
+    let caughtError: Error | null = null;
     try {
       await executeInOcrTransaction(async (tx, scope) => {
-        await scope.stage(docId, extraction, tx as any);
+        await scope.stage(docId, extraction, tx as unknown as StagedTxArg);
         return "SUCCESS";
-      }, mockDb as any);
+      }, mockDb as unknown as OcrPrismaArg);
     } catch (err) {
-      caughtError = err;
+      caughtError = err as Error;
     }
 
     assert.ok(caughtError);
@@ -5457,12 +5475,12 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handle1 = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.50),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     const handle2 = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.30),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
 
     assert.strictEqual(handle1.generation, 0);
@@ -5479,7 +5497,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     assert.strictEqual(outcome2.databaseOutcome, "COMMITTED");
     assert.strictEqual(outcome2.cacheOutcome, "REJECTED_STALE");
     assert.strictEqual(handle2.state, "REJECTED_STALE");
-    assert.match((outcome2 as any).reason || "", /newer cache entry exists/);
+    assert.match(String((outcome2 as unknown as { reason?: string }).reason || ""), /newer cache entry exists/);
 
     // Newer entry remains intact with confidence 0.50
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.50);
@@ -5494,7 +5512,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handleOld = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.25),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     assert.strictEqual(handleOld.generation, 0);
 
@@ -5508,7 +5526,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     await persistDocumentExtraction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.75),
-      mockDb as any
+      mockDb as unknown as PersistDbArg
     );
     assert.strictEqual(getInMemoryExtractionGeneration(docId), 1);
 
@@ -5531,7 +5549,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handleEpoch1 = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.40),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
 
     // Clear vault: increments globalVaultEpoch
@@ -5542,7 +5560,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handleEpoch2 = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.95),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     handleEpoch2.commit();
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.95);
@@ -5553,7 +5571,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     assert.strictEqual(outcomeEpoch1.databaseOutcome, "COMMITTED");
     assert.strictEqual(outcomeEpoch1.cacheOutcome, "REJECTED_STALE");
     assert.strictEqual(handleEpoch1.state, "REJECTED_STALE");
-    assert.match((outcomeEpoch1 as any).reason || "", /vault epoch changed/);
+    assert.match(String((outcomeEpoch1 as unknown as { reason?: string }).reason || ""), /vault epoch changed/);
 
     // Vault retains epoch 2 extraction
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.95);
@@ -5567,7 +5585,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handle = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
 
     // Advance generation out from under the handle
@@ -5588,7 +5606,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handle = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     getNextDocumentGeneration(docId);
 
@@ -5613,7 +5631,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handle = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     getNextDocumentGeneration(docId);
 
@@ -5640,12 +5658,12 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handleA = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.60),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     const handleB = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.70),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
 
     // Commit handle A first
@@ -5672,14 +5690,14 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handleStale = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.50),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
 
     // A newer write commits
     const handleNewer = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.90),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     handleNewer.commit();
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.90);
@@ -5701,12 +5719,12 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handleX = await persistDocumentExtractionInTransaction(
       docX,
       makeNeutralExtraction(docX, "MEASURED", 0.81),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     const handleY = await persistDocumentExtractionInTransaction(
       docY,
       makeNeutralExtraction(docY, "MEASURED", 0.82),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
 
     // Commit X advances X's generation to 1
@@ -5737,7 +5755,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
         create: async () => ({ id: "ext-15" }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTED");
 
     // Perform offline correction: transitions to LOCAL_MODIFIED
@@ -5773,7 +5791,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
         create: async () => ({ id: "ext-16" }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
 
     // Apply offline edit -> LOCAL_MODIFIED with durable snapshot
     applyOfflineFieldCorrection(
@@ -5832,7 +5850,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
         create: async () => ({ id: "ext-17" }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
 
     // Attempting a bad correction with rejected params leaves vault untouched
     const badOriginal = applyOfflineFieldCorrection(
@@ -5869,7 +5887,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
         create: async () => ({ id: "ext-18" }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
 
     // Mark vault entry as PERSISTENCE_UNKNOWN to simulate ambiguous outcome during field update
     const entry = getInMemoryExtraction(docId);
@@ -5891,7 +5909,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
         create: async () => ({ id: "ext-19" }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTED");
 
     applyOfflineFieldCorrection(
@@ -5930,7 +5948,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
         create: async () => ({ id: "ext-20" }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
 
     // Edit 1
     applyOfflineFieldCorrection(
@@ -6019,7 +6037,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const coordinator = new OcrTransactionCoordinator();
     const mockTx = createMockTxClient();
 
-    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as any);
+    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as unknown as StagedTxArg);
     coordinator.markAllUnknown("Timeout on finalization");
     assert.strictEqual(getInMemoryExtractionProvenance(docId), "PERSISTENCE_UNKNOWN");
 
@@ -6055,7 +6073,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
         create: async () => ({ id: "ext-23" }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
 
     // Attempting correction on a non-existent document
     const res = applyOfflineFieldCorrection(
@@ -6122,7 +6140,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const handle = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
 
     // Staged handle has not committed: global vault must be empty
@@ -6157,13 +6175,13 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const docId = "doc-529-30";
     const legacyCandidate = {
       ...makeNeutralExtraction(docId),
-      confidenceStatus: "LEGACY_UNKNOWN" as any,
+      confidenceStatus: "LEGACY_UNKNOWN" as unknown as OcrPipelineConfidenceStatus,
     };
     const mockTx = createMockTxClient();
 
     await assert.rejects(
       async () => {
-        await persistDocumentExtractionInTransaction(docId, legacyCandidate, mockTx as any);
+        await persistDocumentExtractionInTransaction(docId, legacyCandidate, mockTx as unknown as StagedTxArg);
       },
       (err: Error) => {
         return (
@@ -6182,7 +6200,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
     const candidate = makeNeutralExtraction(docId);
     candidate.words = [{ text: "original_word", confidence: 0.99, bbox: { x0: 10, y0: 10, x1: 50, y1: 50 } }];
 
-    const handle = await persistDocumentExtractionInTransaction(docId, candidate, mockTx as any);
+    const handle = await persistDocumentExtractionInTransaction(docId, candidate, mockTx as unknown as StagedTxArg);
 
     // Mutate candidate post-stage
     candidate.words[0].text = "MUTATED_POST_STAGE";
@@ -6217,7 +6235,7 @@ describe("Stage I.5.2.9: Transaction Coordinator Encapsulation, Monotonic Cache 
       },
     };
 
-    await persistDocumentExtraction(docId, makeNeutralExtraction(docId), mockDb as any);
+    await persistDocumentExtraction(docId, makeNeutralExtraction(docId), mockDb as unknown as PersistDbArg);
     const beforeCorrection = getInMemoryExtraction(docId);
     assert.ok(beforeCorrection);
 
@@ -6281,7 +6299,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
       extractedMaturityDate: "2025-01-01T00:00:00.000Z",
       extractedInstitutionName: "Apex University",
       confidenceScore: score,
-      confidenceStatus: status,
+      confidenceStatus: status as OcrPipelineConfidenceStatus,
       ocrEngine: "Tesseract",
       ocrVersion: "v5.0.0",
       processingDurationMs: 120,
@@ -6298,7 +6316,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
           sourcePage: 1,
           supportingTextSnippet: null,
         },
-      } as any,
+      } as unknown as OcrStandardFieldCandidates,
       corrections: [],
       createdAt: new Date().toISOString(),
     };
@@ -6309,13 +6327,13 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
       documentExtraction: {
         findFirst: async () => null,
         findUnique: async () => null,
-        create: async (args: any) => ({
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({
           id: args?.data?.id || "db-test-id",
           documentId: args?.data?.documentId,
           confidenceStatus: args?.data?.confidenceStatus,
           confidenceScore: args?.data?.confidenceScore,
         }),
-        update: async (args: any) => ({
+        update: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({
           id: args?.where?.id || "db-test-id",
           documentId: args?.data?.documentId,
           confidenceStatus: args?.data?.confidenceStatus,
@@ -6323,10 +6341,10 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
         }),
       },
       documentFieldCorrection: {
-        create: async (args: any) => ({ id: args?.data?.id || "corr-id", ...args?.data }),
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({ id: args?.data?.id || "corr-id", ...args?.data }),
       },
       fdrAuditLog: {
-        create: async (args: any) => ({ id: "audit-id", ...args?.data }),
+        create: async (args: { data: Record<string, unknown>; where?: Record<string, unknown> }) => ({ id: "audit-id", ...args?.data }),
       },
     };
   }
@@ -6341,7 +6359,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const handleA = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.75),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     assert.strictEqual(handleA.generation, 0);
 
@@ -6352,7 +6370,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
         create: async () => ({ id: "ext-direct-01" }),
       },
     };
-    await persistDocumentExtraction(docId, makeNeutralExtraction(docId, "MEASURED", 0.95), directMockDb as any);
+    await persistDocumentExtraction(docId, makeNeutralExtraction(docId, "MEASURED", 0.95), directMockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtractionGeneration(docId), 1);
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.95);
 
@@ -6376,7 +6394,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const handleStale = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.60),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
 
     // Newer entry enters cache
@@ -6388,7 +6406,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     };
     const newerResult = makeNeutralExtraction(docId, "MEASURED", 0.98);
     newerResult.extractedFdrNumber = "FDR-NEWER-02";
-    await persistDocumentExtraction(docId, newerResult, mockDb as any);
+    await persistDocumentExtraction(docId, newerResult, mockDb as unknown as PersistDbArg);
 
     // Attempt stale commit
     const outcome = handleStale.commit();
@@ -6410,7 +6428,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const handle = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     getNextDocumentGeneration(docId);
 
@@ -6434,7 +6452,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const handle = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     getNextDocumentGeneration(docId);
 
@@ -6456,15 +6474,14 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const mockTx = createMockTxClient();
 
     const mockPrisma = {
-      $transaction: async (fn: any) => fn(mockTx),
+      $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(mockTx),
     };
 
     const res = await executeInOcrTransaction(async (tx, scope) => {
       await scope.stage(docId, makeNeutralExtraction(docId, "MEASURED", 0.70), tx);
-      // Advance generation before outer commit resolves
       getNextDocumentGeneration(docId);
       return { success: true };
-    }, mockPrisma as any);
+    }, mockPrisma as unknown as OcrPrismaArg);
 
     assert.strictEqual(res.result.success, true);
     assert.strictEqual(res.outcomes.length, 1);
@@ -6482,7 +6499,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     // Simulate upload route workflow: outer tx succeeds, commitAll executes
     const coordinator = new OcrTransactionCoordinator();
     const mockTx = createMockTxClient();
-    await coordinator.stage(docId, makeNeutralExtraction(docId, "MEASURED", 0.85), mockTx as any);
+    await coordinator.stage(docId, makeNeutralExtraction(docId, "MEASURED", 0.85), mockTx as unknown as StagedTxArg);
 
     // Cache advanced concurrently
     getNextDocumentGeneration(docId);
@@ -6514,7 +6531,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
         create: async () => ({ id: `ext-${docId}` }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
     const expectedGen = getInMemoryExtractionGeneration(docId)!; // expected gen 1
 
     // Perform an intervening update to advance generation to 2
@@ -6573,7 +6590,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
         create: async () => ({ id: `ext-${docId}` }),
       },
     };
-    await persistDocumentExtraction(docId, initial, mockDb as any);
+    await persistDocumentExtraction(docId, initial, mockDb as unknown as PersistDbArg);
     const baseGen = getInMemoryExtractionGeneration(docId)!;
 
     // Advance to newer generation via intervening update
@@ -6636,7 +6653,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const handle = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.65),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     assert.strictEqual(handle.generation, 0);
 
@@ -6647,7 +6664,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
         create: async () => ({ id: "ext-09" }),
       },
     };
-    await persistDocumentExtraction(docId, makeNeutralExtraction(docId, "MEASURED", 0.90), mockDb as any);
+    await persistDocumentExtraction(docId, makeNeutralExtraction(docId, "MEASURED", 0.90), mockDb as unknown as PersistDbArg);
     assert.strictEqual(getInMemoryExtractionsCount(), 1);
 
     // Document is removed via removeInMemoryExtraction
@@ -6677,7 +6694,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const handleA = await persistDocumentExtractionInTransaction(
       docA,
       makeNeutralExtraction(docA),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
 
     // docA was tracked in generation tracker, but is not in vault
@@ -6690,7 +6707,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
         create: async () => ({ id: "ext-10-B" }),
       },
     };
-    await persistDocumentExtraction(docB, makeNeutralExtraction(docB), mockDb as any);
+    await persistDocumentExtraction(docB, makeNeutralExtraction(docB), mockDb as unknown as PersistDbArg);
 
     const epochBefore = getVaultEpoch();
 
@@ -6716,7 +6733,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const handle1 = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.70),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     handle1.commit();
     assert.strictEqual(getInMemoryExtraction(docId)?.confidenceScore, 0.70);
@@ -6729,7 +6746,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const handle2 = await persistDocumentExtractionInTransaction(
       docId,
       makeNeutralExtraction(docId, "MEASURED", 0.92),
-      mockTx as any
+      mockTx as unknown as StagedTxArg
     );
     const outcome2 = handle2.commit();
     assert.strictEqual(outcome2.databaseOutcome, "COMMITTED");
@@ -6749,12 +6766,12 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     input.extractedAmount = 50000;
     input.candidates!.fdrNumber.value = "FDR-ORIGINAL-12";
 
-    const receipt = await scope.stage(docId, input, mockTx as any);
+    const receipt = await scope.stage(docId, input, mockTx as unknown as StagedTxArg);
 
     // Attempt nested and top-level mutations on the receipt candidate
-    (receipt.candidate as any).extractedAmount = 999999;
-    (receipt.candidate as any).extractedFdrNumber = "FDR-HACKED-12";
-    (receipt.candidate.candidates as any).fdrNumber.value = "FDR-HACKED-12";
+    (receipt.candidate as unknown as Record<string, unknown>).extractedAmount = 999999;
+    (receipt.candidate as unknown as Record<string, unknown>).extractedFdrNumber = "FDR-HACKED-12";
+    (receipt.candidate.candidates as unknown as { fdrNumber: { value: string } }).fdrNumber.value = "FDR-HACKED-12";
 
     // Coordinator commits
     coordinator.commitAll();
@@ -6775,14 +6792,14 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const scope = coordinator.asStagingScope();
     const mockTx = createMockTxClient();
 
-    const receipt = await scope.stage(docId, makeNeutralExtraction(docId), mockTx as any);
+    const receipt = await scope.stage(docId, makeNeutralExtraction(docId), mockTx as unknown as StagedTxArg);
 
-    assert.strictEqual((receipt as any).commit, undefined);
-    assert.strictEqual((receipt as any).commitAll, undefined);
-    assert.strictEqual((receipt as any).abort, undefined);
-    assert.strictEqual((receipt as any).abortAll, undefined);
-    assert.strictEqual((receipt as any).markUnknown, undefined);
-    assert.strictEqual((receipt as any).markAllUnknown, undefined);
+    assert.strictEqual((receipt as unknown as Record<string, unknown>).commit, undefined);
+    assert.strictEqual((receipt as unknown as Record<string, unknown>).commitAll, undefined);
+    assert.strictEqual((receipt as unknown as Record<string, unknown>).abort, undefined);
+    assert.strictEqual((receipt as unknown as Record<string, unknown>).abortAll, undefined);
+    assert.strictEqual((receipt as unknown as Record<string, unknown>).markUnknown, undefined);
+    assert.strictEqual((receipt as unknown as Record<string, unknown>).markAllUnknown, undefined);
   });
 
   // TC-529A-14: Database transaction rollback reports databaseOutcome: ROLLED_BACK with cacheOutcome: NOT_APPLICABLE
@@ -6792,7 +6809,7 @@ describe("Stage I.5.2.9-A: Post-Commit Cache Publication Outcome Semantics & Fin
     const coordinator = new OcrTransactionCoordinator();
     const mockTx = createMockTxClient();
 
-    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as any);
+    await coordinator.stage(docId, makeNeutralExtraction(docId), mockTx as unknown as StagedTxArg);
     const rollbackOutcomes = coordinator.abortAll("Simulated database failure");
 
     assert.strictEqual(rollbackOutcomes[0].status, "TRANSACTION_ABORTED");

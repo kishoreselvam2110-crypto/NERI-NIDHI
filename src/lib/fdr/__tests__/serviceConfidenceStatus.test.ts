@@ -29,17 +29,78 @@ import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import prisma from "../../db.ts";
 import { getFdrDocuments } from "../service.ts";
+import { runWithTestServerActionAuth, type AuthContext } from "../auth.ts";
 import type { DocumentDto, OcrConfidenceStatus } from "../types.ts";
 
 describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Status (Unit Suite)", () => {
   let originalFindMany: typeof prisma.fdrDocument.findMany;
+  let originalInstrumentFindUnique: typeof prisma.fdrInstrument.findUnique;
+  let originalAuditCreate: typeof prisma.securityAuditEvent.create;
+
+  const MOCK_OFFICER_AUTH: AuthContext = {
+    userId: "usr-scrutiny-test-01",
+    userName: "Scrutiny Officer Sentinel",
+    userRole: "Regulatory Scrutiny Officer",
+    isRegulatoryOfficer: true,
+  };
+
+  async function fetchDocsAuthorized(fdrId: string): Promise<DocumentDto[]> {
+    return await runWithTestServerActionAuth(MOCK_OFFICER_AUTH, () =>
+      getFdrDocuments(fdrId)
+    );
+  }
 
   beforeEach(() => {
     originalFindMany = prisma.fdrDocument.findMany;
+    originalInstrumentFindUnique = prisma.fdrInstrument.findUnique;
+    originalAuditCreate = prisma.securityAuditEvent.create;
+
+    prisma.fdrInstrument.findUnique = (async () => ({
+      id: "fdr-sentinel-non-prod-fixture-001",
+      institutionId: "inst-sentinel-001",
+    })) as unknown as typeof prisma.fdrInstrument.findUnique;
+    prisma.securityAuditEvent.create = (async () => ({
+      id: "sec-evt-stub-01",
+    })) as unknown as typeof prisma.securityAuditEvent.create;
   });
 
   afterEach(() => {
     prisma.fdrDocument.findMany = originalFindMany;
+    prisma.fdrInstrument.findUnique = originalInstrumentFindUnique;
+    prisma.securityAuditEvent.create = originalAuditCreate;
+  });
+
+  it("0a. rejects unauthenticated calls lacking server action session context", async () => {
+    await assert.rejects(
+      () => getFdrDocuments("fdr-sentinel-non-prod-fixture-001"),
+      /Unauthorized: Authentication required/
+    );
+  });
+
+  it("0b. rejects cross-institution applicant access before querying documents", async () => {
+    let findManyCalled = false;
+    prisma.fdrDocument.findMany = (async () => {
+      findManyCalled = true;
+      return [];
+    }) as unknown as typeof prisma.fdrDocument.findMany;
+
+    const rivalApplicant: AuthContext = {
+      userId: "usr-rival-01",
+      userName: "Rival Applicant",
+      userRole: "applicant",
+      institutionId: "inst-rival-999",
+      institutionIds: ["inst-rival-999"],
+      isRegulatoryOfficer: false,
+    };
+
+    await assert.rejects(
+      () =>
+        runWithTestServerActionAuth(rivalApplicant, () =>
+          getFdrDocuments("fdr-sentinel-non-prod-fixture-001")
+        ),
+      /Access Denied/
+    );
+    assert.strictEqual(findManyCalled, false);
   });
 
   const BASE_SENTINEL_EXTRACTION = {
@@ -119,7 +180,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       }),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
 
     assert.strictEqual(documents.length, 1);
     const extraction = documents[0].extractedData;
@@ -137,7 +198,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       }),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
 
     assert.strictEqual(documents.length, 1);
     const extraction = documents[0].extractedData;
@@ -155,7 +216,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       }),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
 
     assert.strictEqual(documents.length, 1);
     const extraction = documents[0].extractedData;
@@ -174,7 +235,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       }),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
 
     assert.strictEqual(documents.length, 1);
     const extraction = documents[0].extractedData;
@@ -192,7 +253,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       }),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
 
     assert.strictEqual(documents.length, 1);
     const extraction = documents[0].extractedData;
@@ -210,7 +271,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       }),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
 
     assert.strictEqual(documents.length, 1);
     const extraction = documents[0].extractedData;
@@ -228,7 +289,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       }),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
 
     assert.strictEqual(documents.length, 1);
     const extraction = documents[0].extractedData;
@@ -250,7 +311,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       }),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
 
     assert.strictEqual(documents.length, 1);
     const extraction = documents[0].extractedData;
@@ -269,7 +330,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       buildMockDocument(null),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
     assert.strictEqual(documents.length, 1);
     assert.strictEqual(documents[0].extractedData, null);
   });
@@ -283,7 +344,7 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
       }),
     ]) as unknown as typeof prisma.fdrDocument.findMany;
 
-    const documents: DocumentDto[] = await getFdrDocuments("fdr-sentinel-non-prod-fixture-001");
+    const documents: DocumentDto[] = await fetchDocsAuthorized("fdr-sentinel-non-prod-fixture-001");
     const extraction = documents[0].extractedData;
     assert.ok(extraction);
 

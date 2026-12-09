@@ -53,6 +53,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+!.env.test.example
 
 # Private uploaded documents and local storage
 storage/

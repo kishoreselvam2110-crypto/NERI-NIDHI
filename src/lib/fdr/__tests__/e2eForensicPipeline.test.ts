@@ -12,7 +12,7 @@
  *    OCR confidence != legal validity, Stamp != Authenticity, Sandbox != Bank Verified)
  */
 
-import { describe, it } from "node:test";
+import { describe, it, after } from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
 import QRCode from "qrcode";
@@ -28,6 +28,7 @@ import {
 import { analyzeDocumentMetadata } from "../metadataAnalyzer.ts";
 import { extractAndValidateBarcodes, crossValidateBarcodeData } from "../barcodeAnalyzer.ts";
 import { extractCandidateFieldsFromText } from "../ocrEngine.ts";
+import type { BarcodeCrossValidationRecord } from "../types.ts";
 import { performErrorLevelAnalysis } from "../elaAndLayoutAnalyzer.ts";
 import { detectSealAndSignatureRegions } from "../sealAndSignatureDetector.ts";
 import {
@@ -79,6 +80,12 @@ describe("1. End-to-End Forensic Processing Lifecycle", () => {
   let syntheticPdfBuffer: Buffer;
   let syntheticQrPngBuffer: Buffer;
 
+  after(async () => {
+    if (uploadedStorageKey) {
+      await deleteDocument(uploadedStorageKey).catch(() => {});
+    }
+  });
+
   it("Step 1 & 2: Authorized upload validation & private storage vault write", async () => {
     // Generate an actual synthetic PDF with metadata and dimensions
     const pdfDoc = await PDFDocument.create();
@@ -102,9 +109,12 @@ describe("1. End-to-End Forensic Processing Lifecycle", () => {
     assert.strictEqual(validation.detectedMimeType, "application/pdf");
     assert.strictEqual(validation.sanitizedFileName, "sbi_fdr_receipt_88210.pdf");
 
-    // Write to private storage vault outside public web root
+    // Write to private storage vault outside public web root (declare explicit validated PDF MIME type)
     uploadedStorageKey = generateStorageKey();
-    const saveRes = await saveDocument(uploadedStorageKey, syntheticPdfBuffer);
+    const saveRes = await saveDocument(uploadedStorageKey, syntheticPdfBuffer, {
+      mimeType: "application/pdf",
+      category: "ORIGINAL_FDR",
+    });
 
     assert.strictEqual(saveRes.bytesWritten, syntheticPdfBuffer.length);
     assert.ok(saveRes.checksum.length === 64, "Must generate 64-char hex SHA-256");
@@ -215,9 +225,27 @@ describe("1. End-to-End Forensic Processing Lifecycle", () => {
             validationStatus: "MATCH",
             hasMismatch: false,
             comparisons: [
-              { field: "fdrNumber", outcome: "MATCH", firstValue: "FDR-2026-SBI-88210", secondValue: "FDR-2026-SBI-88210" },
-              { field: "amount", outcome: "MATCH", firstValue: "2500000", secondValue: "2500000" },
-            ] as any,
+              {
+                field: "fdrNumber",
+                outcome: "MATCH",
+                firstValue: "FDR-2026-SBI-88210",
+                firstSource: "QR Payload",
+                secondValue: "FDR-2026-SBI-88210",
+                secondSource: "Submitted Ledger",
+                normalizationRule: "EXACT_UPPER_TRIM",
+                explanation: "Matched reference string",
+              },
+              {
+                field: "amount",
+                outcome: "MATCH",
+                firstValue: "2500000",
+                firstSource: "QR Payload",
+                secondValue: "2500000",
+                secondSource: "Submitted Ledger",
+                normalizationRule: "EXACT_INR_PAISE",
+                explanation: "Matched deposit amount",
+              },
+            ] satisfies BarcodeCrossValidationRecord[],
             analyzerVersion: "1.0.0",
             analyzedAt: new Date().toISOString(),
           },
@@ -236,7 +264,7 @@ describe("1. End-to-End Forensic Processing Lifecycle", () => {
           ocrEngine: "Tesseract.js",
           ocrVersion: "7.0.0",
           status: "COMPLETED",
-          candidates: {} as any,
+          candidates: null,
           corrections: [],
           pageCount: 1,
           processingDurationMs: 100,
@@ -251,7 +279,24 @@ describe("1. End-to-End Forensic Processing Lifecycle", () => {
     );
 
     // Evaluate composite risk score
-    const riskEval = calculateCompositeFdrRisk(TEST_FDR.id, findings as any);
+    const normalizedFindings: RiskFindingDto[] = findings.map((f, idx) => ({
+      id: `rf-e2e-${idx}`,
+      fdrId: TEST_FDR.id,
+      documentId: f.documentId,
+      riskCode: f.riskCode,
+      category: f.category,
+      sourceAnalysis: f.sourceAnalysis,
+      evidenceJson: f.evidence ? JSON.stringify(f.evidence) : null,
+      evidence: f.evidence,
+      severity: f.severity,
+      description: f.description,
+      recommendedAction: f.recommendedAction,
+      resolutionState: "OPEN",
+      isResolved: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }));
+    const riskEval = calculateCompositeFdrRisk(TEST_FDR.id, normalizedFindings);
     assert.strictEqual(riskEval.riskTier, "LOW");
     assert.strictEqual(riskEval.score, 0);
     assert.strictEqual(riskEval.evaluationStatus, "NO_INDICATORS_FOUND");

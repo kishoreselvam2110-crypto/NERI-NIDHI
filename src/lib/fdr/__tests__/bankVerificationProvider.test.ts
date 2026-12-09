@@ -204,20 +204,25 @@ describe("FDR Bank Verification - Role Authorization & Server Validation", () =>
   });
 
   it("should reject inquiries with non-positive amounts", async () => {
-    await assert.rejects(
-      async () => {
-        await executeBankVerificationRequest({
-          fdrId: "fdr-1",
-          fdrNumber: "FDR-VALID-01",
-          amount: -5000, // Invalid
-          bankName: "SBI",
-          officerUserId: "usr-officer",
-          officerName: "Officer",
-          officerRole: "Regulatory Scrutiny Officer",
-        });
-      },
-      /Deposit amount must be a positive number/
-    );
+    for (const invalidAmount of [-5000, 0, Number.NaN]) {
+      await assert.rejects(
+        async () => {
+          await executeBankVerificationRequest({
+            fdrId: "fdr-1",
+            fdrNumber: "FDR-VALID-01",
+            amount: invalidAmount, // Invalid per Phase 04 monetary boundary
+            bankName: "SBI",
+            officerUserId: "usr-officer",
+            officerName: "Officer",
+            officerRole: "Regulatory Scrutiny Officer",
+          });
+        },
+        (err: unknown) =>
+          err instanceof Error &&
+          err.name === "MonetaryValidationError" &&
+          /(?:Monetary amount must be > 0 INR|Monetary value must be finite|Invalid monetary amount)/i.test(err.message)
+      );
+    }
   });
 
   it("should generate distinct correlation IDs and maintain lineage on repeat requests", async () => {

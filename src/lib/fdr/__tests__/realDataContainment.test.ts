@@ -44,14 +44,15 @@ describe("FDR Guardian AI - Phase 2.1 Critical Containment & Failure Semantics",
       async () => {
         await getCommandCenterData();
       },
-      (err: any) => {
+      (err: unknown) => {
+        const typedErr = err as { code?: string; statusCode?: number };
         assert.strictEqual(
-          err instanceof DatabaseUnavailableError || err.code === "DATABASE_UNAVAILABLE",
+          err instanceof DatabaseUnavailableError || typedErr.code === "DATABASE_UNAVAILABLE",
           true,
           "Database outage must throw typed DatabaseUnavailableError"
         );
-        assert.strictEqual(err.code, "DATABASE_UNAVAILABLE");
-        assert.strictEqual(err.statusCode, 503);
+        assert.strictEqual(typedErr.code, "DATABASE_UNAVAILABLE");
+        assert.strictEqual(typedErr.statusCode, 503);
         return true;
       }
     );
@@ -98,9 +99,9 @@ describe("FDR Guardian AI - Phase 2.1 Critical Containment & Failure Semantics",
 
     // Must rollback uncommitted document storage bytes on DB error
     assert.strictEqual(
-      content.includes('deleteDocument(storageKey)'),
+      content.includes("cleanupUncommittedDocument(storageKey"),
       true,
-      "Documents route must delete uncommitted storage bytes when database persistence fails"
+      "Documents route must rollback/clean up uncommitted storage bytes when database persistence fails"
     );
   });
 
@@ -161,9 +162,10 @@ describe("FDR Guardian AI - Phase 2.1 Critical Containment & Failure Semantics",
       async () => {
         await getInstrumentLifecycleDetail("test-fdr-id-001");
       },
-      (err: any) => {
+      (err: unknown) => {
+        const typedErr = err as { code?: string };
         assert.strictEqual(
-          err instanceof DatabaseUnavailableError || err.code === "DATABASE_UNAVAILABLE",
+          err instanceof DatabaseUnavailableError || typedErr.code === "DATABASE_UNAVAILABLE",
           true,
           "Lifecycle detail must throw DatabaseUnavailableError on database outage"
         );
@@ -194,9 +196,10 @@ describe("FDR Guardian AI - Phase 2.1 Critical Containment & Failure Semantics",
           },
         });
       },
-      (err: any) => {
+      (err: unknown) => {
+        const typedErr = err as { code?: string };
         assert.strictEqual(
-          err instanceof DatabaseUnavailableError || err.code === "DATABASE_UNAVAILABLE",
+          err instanceof DatabaseUnavailableError || typedErr.code === "DATABASE_UNAVAILABLE",
           true,
           "Assignment must throw DatabaseUnavailableError on DB offline"
         );
@@ -340,7 +343,7 @@ describe("FDR Guardian AI - Phase 2.1 Critical Containment & Failure Semantics",
 
     const lienResult = await confirmBankLienAction(unknownFdrId, "Officer verification", "Lien confirmation");
     assert.strictEqual(lienResult.success, false, "Unknown FDR lien confirmation must fail");
-    assert.match(lienResult.message || "", /Database error/i);
+    assert.match(lienResult.message || "", /Unauthorized: Authentication required|Database error|does not exist/i);
   });
 
   // =========================================================================

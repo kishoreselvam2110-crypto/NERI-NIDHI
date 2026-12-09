@@ -144,7 +144,7 @@ describe("FDR Guardian AI - Phase 2.3 Durable Persistence & Lien Integrity Suite
   // SECTION D2: ATOMIC DOCUMENT UPLOAD & STORAGE RECONCILIATION
   // =========================================================================
 
-  it("D2.1: Documents upload route executes single Prisma interactive transaction", () => {
+  it("D2.1: Documents upload route executes atomic DB registration + Phase 05 job creation", () => {
     const routePath = path.resolve(
       process.cwd(),
       "src/app/api/fdr/[fdrId]/documents/route.ts"
@@ -162,25 +162,84 @@ describe("FDR Guardian AI - Phase 2.3 Durable Persistence & Lien Integrity Suite
       "Document creation must use transaction client tx"
     );
     assert.strictEqual(
-      content.includes("tx.fdrAuditLog.create({"),
+      content.includes("createOrReplayForensicJobTx(tx,"),
       true,
-      "Audit log creation must use transaction client tx"
+      "Durable forensic job registration must run inside the same transaction client tx"
+    );
+    assert.strictEqual(
+      content.includes("recordFdrAuditLogTx(tx,"),
+      true,
+      "Audit log creation must use transaction client tx via recordFdrAuditLogTx"
     );
   });
 
-  it("D2.2: Expensive OCR and ELA analysis execute BEFORE database transaction opens", () => {
-    const routePath = path.resolve(
-      process.cwd(),
-      "src/app/api/fdr/[fdrId]/documents/route.ts"
+  it("D2.2: Phase 05 forensic job orchestrator creates 10 stage states, replays idempotently, and prevents false COMPLETE", async () => {
+    const {
+      buildInitialStageRecords,
+      computeDocumentCompletionStatus,
+      createOrReplayForensicJobTx,
+    } = await import("../forensicPipelineOrchestrator.ts");
+
+    const pdfStages = buildInitialStageRecords("doc-remed-1", "application/pdf");
+    assert.strictEqual(pdfStages.length, 10);
+    assert.strictEqual(pdfStages.find((s) => s.stageName === "FILE_VALIDATION")?.status, "COMPLETED");
+    assert.strictEqual(pdfStages.find((s) => s.stageName === "OCR")?.status, "PENDING");
+    assert.strictEqual(
+      computeDocumentCompletionStatus(pdfStages),
+      "QUEUED",
+      "Pending forensic stages must never yield COMPLETE"
     );
-    const content = fs.readFileSync(routePath, "utf-8");
 
-    const ocrIdx = content.indexOf("processDocumentOcr(");
-    const elaIdx = content.indexOf("performErrorLevelAnalysis(");
-    const txIdx = content.indexOf("prisma.$transaction(async (tx) => {");
+    const partialStages = pdfStages.map((s) =>
+      s.stageName === "OCR"
+        ? { ...s, status: "TIMEOUT" as const }
+        : { ...s, status: "COMPLETED" as const }
+    );
+    assert.strictEqual(
+      computeDocumentCompletionStatus(partialStages),
+      "PARTIAL",
+      "A timed-out required OCR stage must yield PARTIAL, never COMPLETE"
+    );
 
-    assert.strictEqual(ocrIdx !== -1 && ocrIdx < txIdx, true, "OCR must run before transaction");
-    assert.strictEqual(elaIdx !== -1 && elaIdx < txIdx, true, "ELA must run before transaction");
+    // Verify idempotent job replay inside an in-memory mock tx client
+    const storedJobs = new Map<string, Record<string, unknown>>();
+    const mockTx = {
+      fdrForensicJob: {
+        findUnique: async ({ where }: { where: { idempotencyKey: string } }) =>
+          storedJobs.get(where.idempotencyKey) ?? null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          const created = { id: "fjob-mock-001", ...data };
+          storedJobs.set(String(data.idempotencyKey), created);
+          return created;
+        },
+      },
+      fdrForensicStageState: {
+        createMany: async () => ({ count: 10 }),
+      },
+    };
+
+    const first = await createOrReplayForensicJobTx(mockTx as never, {
+      documentId: "doc-remed-1",
+      fdrId: "fdr-remed-1",
+      institutionId: "inst-remed-1",
+      mimeType: "application/pdf",
+      documentChecksum: "abc123",
+      requestedByUserId: "usr-1",
+      requestedByUserRole: "Regulatory Scrutiny Officer",
+    });
+    assert.strictEqual(first.idempotentReplay, false);
+
+    const second = await createOrReplayForensicJobTx(mockTx as never, {
+      documentId: "doc-remed-1",
+      fdrId: "fdr-remed-1",
+      institutionId: "inst-remed-1",
+      mimeType: "application/pdf",
+      documentChecksum: "abc123",
+      requestedByUserId: "usr-1",
+      requestedByUserRole: "Regulatory Scrutiny Officer",
+    });
+    assert.strictEqual(second.idempotentReplay, true);
+    assert.strictEqual(second.job.id, first.job.id);
   });
 
   it("D2.3: Storage cleanup tracking model exists and reconciler protects committed documents", () => {
@@ -254,14 +313,14 @@ describe("FDR Guardian AI - Phase 2.3 Durable Persistence & Lien Integrity Suite
       "FieldVerificationState must include BANK_ENDORSEMENT_REVIEWED"
     );
     assert.strictEqual(
-      content.includes("MANUAL LIEN MARKED"),
+      content.includes("MANUAL LIEN") && content.includes('variant="amber"'),
       true,
-      "Badge text for manual lien must be rendered distinctly"
+      "Badge text and amber tier styling for manual lien must be rendered distinctly"
     );
     assert.strictEqual(
-      content.includes("BANK ENDORSEMENT REVIEWED"),
+      content.includes("ENDORSEMENT REVIEWED") && content.includes('variant="teal"'),
       true,
-      "Badge text for bank endorsement must be rendered distinctly"
+      "Badge text and teal tier styling for bank endorsement must be rendered distinctly"
     );
   });
 

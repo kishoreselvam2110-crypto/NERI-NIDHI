@@ -9,8 +9,9 @@
  * 5. In-flight Request Locking, Obsolescence Cancellation & Tab Visibility Lifecycle
  */
 
-import { describe, it, beforeEach } from "node:test";
+import { describe, it, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
+import { markDatabaseReachable, markDatabaseUnreachable } from "../../db.ts";
 import {
   evaluateAlertCandidates,
   syncPersistentAlerts,
@@ -132,7 +133,12 @@ const TEST_FINDINGS: RiskFindingDto[] = [
 
 describe("1. Persistent Alert Generation & Idempotent Deduplication", () => {
   beforeEach(() => {
+    markDatabaseUnreachable();
     clearInMemoryAlerts();
+  });
+
+  after(() => {
+    markDatabaseReachable();
   });
 
   it("should evaluate alert candidates accurately across compliance triggers", () => {
@@ -294,7 +300,7 @@ describe("3. Visible Synchronization States & Failure Behavior", () => {
 
     // Simulated network error
     const simulatedError = new Error("Gateway timeout 504");
-    let currentData = existingData;
+    const currentData = existingData;
     let syncState: FdrSyncState = "LIVE";
 
     try {

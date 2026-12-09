@@ -1107,7 +1107,11 @@ export function FdrForensicWorkbench({
               onChange={(e) =>
                 setResolveModal((p) => ({
                   ...p,
-                  decision: e.target.value as any,
+                  decision: e.target.value as
+                    | "BANK_CONFIRMED"
+                    | "ACCEPTED_RISK"
+                    | "FALSE_POSITIVE"
+                    | "REJECTED_INSTRUMENT",
                 }))
               }
               className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
@@ -1263,7 +1267,13 @@ export function FdrForensicWorkbench({
               onChange={(e) =>
                 setBankSimModal((p) => ({
                   ...p,
-                  scenario: e.target.value as any,
+                  scenario: e.target.value as
+                    | "MATCH"
+                    | "AMOUNT_MISMATCH"
+                    | "NOT_FOUND"
+                    | "INCONCLUSIVE"
+                    | "TIMEOUT"
+                    | "UNAVAILABLE",
                 }))
               }
               className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"

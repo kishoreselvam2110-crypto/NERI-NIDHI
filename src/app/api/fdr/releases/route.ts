@@ -6,7 +6,15 @@ import {
 import { evaluateReleaseReadiness } from "@/lib/fdr/lifecycleService";
 import { calculateDaysDifference } from "@/lib/fdr/calculations";
 import prisma from "@/lib/db";
-import type { ReleaseRequestDto, ReleaseReadinessEvaluationDto, FdrInstrumentDto, RiskFindingDto } from "@/lib/fdr/types";
+import type {
+  ReleaseRequestDto,
+  ReleaseReadinessEvaluationDto,
+  FdrInstrumentDto,
+  RiskFindingDto,
+  RiskFindingCategory,
+  RiskFindingSourceAnalysis,
+  RiskFindingResolutionState,
+} from "@/lib/fdr/types";
 
 export async function GET(req: Request) {
   const auth = await resolveAuthContextAsync(req);
@@ -148,12 +156,12 @@ export async function GET(req: Request) {
         fdrId: f.fdrId,
         documentId: f.documentId || undefined,
         riskCode: f.riskCode,
-        category: f.category as any,
-        sourceAnalysis: f.sourceAnalysis as any,
+        category: f.category as RiskFindingCategory,
+        sourceAnalysis: f.sourceAnalysis as RiskFindingSourceAnalysis,
         severity: f.severity,
         description: f.description,
         isResolved: f.isResolved,
-        resolutionState: f.resolutionState as any,
+        resolutionState: f.resolutionState as RiskFindingResolutionState,
         resolutionNotes: undefined,
         resolvedByUserId: f.resolvedByUserId || undefined,
         resolvedAt: f.resolvedAt?.toISOString() || undefined,

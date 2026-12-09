@@ -318,17 +318,20 @@ describe("FDR Bank Verification - Legacy Cleanup & Invariant Verification", () =
       officerRole: "Regulatory Scrutiny Officer",
     });
 
-    assert.strictEqual(matchResponse.outcome, "SANDBOX_MATCH");
+    assert.strictEqual(matchResponse.outcome, "UNAVAILABLE");
+    assert.strictEqual(matchResponse.status, "UNAVAILABLE");
     assert.strictEqual(matchResponse.verificationMode, "SANDBOX_SIMULATED");
+    assert.strictEqual(matchResponse.verifiedFields, null);
+    assert.strictEqual(matchResponse.error?.code, "SANDBOX_DISABLED");
     assert.notStrictEqual(
       matchResponse.outcome,
       "EXTERNAL_VERIFIED",
       "Sandbox results must NEVER return or be labeled as EXTERNAL_VERIFIED"
     );
     assert.ok(
-      matchResponse.disclaimer.includes("SANDBOX SIMULATION ONLY") ||
-      matchResponse.disclaimer.includes("Sandbox Gateway"),
-      "Response must include statutory sandbox disclaimer"
+      matchResponse.disclaimer.includes("QUARANTINED") ||
+      matchResponse.disclaimer.includes("Sandbox"),
+      "Response must include explicit quarantine/sandbox disclaimer"
     );
   });
 

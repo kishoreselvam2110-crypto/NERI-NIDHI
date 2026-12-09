@@ -10,6 +10,7 @@
  * - Supports multi-institution ownership (institutionIds[]) & logs suspicious denials
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   extractTokenFromCookieHeader,
   extractTokenFromRequest,
@@ -66,6 +67,22 @@ function isIsolatedTestRuntime(): boolean {
       process.execArgv.some((arg) => arg.includes("--test")) ||
       process.env.ENABLE_TEST_AUTH_ADAPTER === "true")
   );
+}
+
+const testServerActionAuthStore = new AsyncLocalStorage<AuthContext | null>();
+
+/**
+ * Strictly isolated async-context auth helper for unit/mocked Server Action tests.
+ * Always throws in production and never creates a global auth fallback outside its callback scope.
+ */
+export function runWithTestServerActionAuth<T>(
+  actor: AuthContext | null,
+  fn: () => Promise<T>
+): Promise<T> {
+  if (process.env.NODE_ENV === "production" || !isIsolatedTestRuntime()) {
+    throw new Error("Test server action auth context is strictly disabled outside isolated test runtimes.");
+  }
+  return testServerActionAuthStore.run(actor, fn);
 }
 
 function normalizeRegulatoryFlag(role: string, claimedFlag: boolean): boolean {
@@ -219,6 +236,13 @@ export async function resolveAuthContextAsync(req: Request): Promise<AuthContext
  * Never falls back to an administrative user.
  */
 export async function resolveServerActionAuth(): Promise<AuthContext | null> {
+  if (isIsolatedTestRuntime()) {
+    const scopedAuth = testServerActionAuthStore.getStore();
+    if (scopedAuth !== undefined) {
+      return scopedAuth;
+    }
+  }
+
   try {
     const { cookies, headers } = await import("next/headers.js");
     const headerStore = await headers();

@@ -1,0 +1,89 @@
+name: FDR Guardian AI — CI Quality Gate & Disposable E2E
+
+on:
+  push:
+    branches: [main, feature/fdr-ocr-ml]
+  pull_request:
+    branches: [main, feature/fdr-ocr-ml]
+
+jobs:
+  quality-and-disposable-postgres:
+    name: Lint, Typecheck, Unit/Mocked, Build, Disposable PostgreSQL & Playwright E2E
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: fdr_phase26_user
+          POSTGRES_PASSWORD: fdr_phase26_test_pass
+          POSTGRES_DB: fdr_phase26_test
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd="pg_isready -U fdr_phase26_user -d fdr_phase26_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      LOCAL_TEST_DATABASE_URL: postgresql://fdr_phase26_user:fdr_phase26_test_pass@127.0.0.1:5434/fdr_phase26_test?schema=public
+      FDR_PHASE26_DATABASE_URL: postgresql://fdr_phase26_user:fdr_phase26_test_pass@127.0.0.1:5434/fdr_phase26_test?schema=public
+      FDR_AUTH_SECRET: ci-disposable-auth-secret-never-used-in-production-32bytes
+      FDR_STORAGE_PROVIDER: local
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client & deploy migrations to disposable PostgreSQL
+        env:
+          DATABASE_URL: ${{ env.LOCAL_TEST_DATABASE_URL }}
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+
+      - name: ESLint quality gate
+        run: npm run lint
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Prisma schema validation
+        run: npx prisma validate
+
+      - name: Isolated unit & mocked-service suites
+        run: npm test
+
+      - name: Disposable PostgreSQL integration suites
+        run: npm run test:db:local
+
+      - name: Next.js production build
+        env:
+          DATABASE_URL: ${{ env.LOCAL_TEST_DATABASE_URL }}
+        run: npm run build
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright browser E2E regression suite
+        env:
+          DATABASE_URL: ${{ env.LOCAL_TEST_DATABASE_URL }}
+        run: npm run test:e2e:browser
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

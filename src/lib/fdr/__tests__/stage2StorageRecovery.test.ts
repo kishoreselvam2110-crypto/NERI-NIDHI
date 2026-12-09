@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert";
 import fs from "fs";
 import path from "path";
+import { markDatabaseReachable, markDatabaseUnreachable } from "../../db.ts";
 import {
   saveDocument,
   retrieveDocument,
@@ -31,6 +32,7 @@ describe("FDR Guardian AI - Phase 2.5 Stage 2: BLK-24-03 Storage Recovery Journa
   });
 
   afterEach(async () => {
+    markDatabaseReachable();
     await clearRecoveryJournalForTest();
     setStorageProviderForTest(null);
   });
@@ -41,8 +43,8 @@ describe("FDR Guardian AI - Phase 2.5 Stage 2: BLK-24-03 Storage Recovery Journa
 
   it("2.1: Successfully deletes uncommitted document when file exists and unlinking succeeds", async () => {
     const key = `${TEST_STORAGE_KEY_PREFIX}normal_${Date.now()}`;
-    const testBuf = Buffer.from("Ordinary uncommitted file bytes for deletion test");
-    await saveDocument(key, testBuf);
+    const testBuf = Buffer.from("%PDF-1.4\nOrdinary uncommitted file bytes for deletion test");
+    await saveDocument(key, testBuf, { mimeType: "application/pdf" });
 
     assert.strictEqual(await storageFileExists(key), true, "File must exist before deletion");
 
@@ -180,8 +182,8 @@ describe("FDR Guardian AI - Phase 2.5 Stage 2: BLK-24-03 Storage Recovery Journa
 
   it("2.6: Defers storage deletion safely when database is offline to protect unverified records", async () => {
     const key = `${TEST_STORAGE_KEY_PREFIX}deferral_${Date.now()}`;
-    const testBuf = Buffer.from("Important document bytes that might be committed");
-    await saveDocument(key, testBuf);
+    const testBuf = Buffer.from("%PDF-1.4\nImportant document bytes that might be committed");
+    await saveDocument(key, testBuf, { mimeType: "application/pdf" });
 
     // Register job in journal
     await appendOrUpdateJournalEntry({
@@ -190,10 +192,12 @@ describe("FDR Guardian AI - Phase 2.5 Stage 2: BLK-24-03 Storage Recovery Journa
       lastFailureReason: "Simulated previous failure",
     });
 
-    // Reconcile under offline conditions (in test environment where remote Supabase DB is unreachable)
+    // Explicitly simulate database outage instead of relying on development .env being offline
+    markDatabaseUnreachable();
     const result = await reconcilePendingStorageCleanups();
+    markDatabaseReachable();
 
-    // Since DB is unreachable in sandbox, reconciler MUST safely defer deletion!
+    // When DB is unreachable, reconciler MUST safely defer deletion!
     assert.ok(result.deferred >= 1, "Reconciler must safely defer pending jobs when DB is offline");
     assert.strictEqual(result.removed, 0, "Reconciler must NOT remove files when DB is offline");
 

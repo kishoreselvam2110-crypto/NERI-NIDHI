@@ -34,9 +34,11 @@ describe("FDR Guardian AI — OCR & Resource Governance Validation Suite", () =>
     assert.strictEqual(dims.height, 6000);
 
     const validation = validateDocumentFile(pngHeader, "decompression_bomb.png", "image/png");
-    assert.strictEqual(validation.isValid, false, "Image exceeding 36 MP must be rejected");
-    assert.strictEqual(validation.errorCode, "PIXELS_EXCEEDED");
-    assert.ok(validation.errorMessage?.includes("decompression bomb"));
+    assert.strictEqual(validation.isValid, false, "Oversized image dimensions / 42 MP decompression bomb must be rejected");
+    // Per-axis 4096px limit fires first before 36 MP total pixel limit (4096x4096 = 16.77 MP < 36 MP)
+    assert.strictEqual(validation.errorCode, "DIMENSIONS_EXCEEDED");
+    assert.ok(validation.errorMessage?.includes("exceed maximum allowed"));
+    assert.ok(MAX_SAFE_IMAGE_PIXELS >= 36_000_000);
   });
 
   it("6.2: Aggregate memory limit: enforces 15 MB file ceiling", () => {

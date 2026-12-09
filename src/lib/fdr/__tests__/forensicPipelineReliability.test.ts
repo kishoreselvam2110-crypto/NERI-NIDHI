@@ -237,7 +237,7 @@ describe("Phase 05 — Production-Grade Forensic Processing Pipeline", () => {
           ocrEngine: "Tesseract.js",
           ocrVersion: "7.0.0",
           status: "COMPLETED",
-          candidates: {} as any,
+          candidates: null,
           corrections: [],
           pageCount: 1,
           processingDurationMs: 120,

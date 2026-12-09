@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import prisma, { markDatabaseReachable } from "../../db.ts";
 
 import { compileMetricsPayload } from "../calculations.ts";
 import {
@@ -326,24 +327,63 @@ describe("PHASE 7 — Command Center QA & SIH Demonstration Readiness", () => {
     });
 
     it("should construct lineage graph preserving historical predecessor without record overwriting", async () => {
-      const detail = await getInstrumentLifecycleDetail("fdr-synth-102");
-      assert.ok(detail, "Detail must be returned");
-      assert.ok(detail.predecessor, "Predecessor must be linked");
-      assert.equal(detail.predecessor.id, "fdr-synth-106-hist");
-      assert.equal(detail.predecessor.renewalState, "REPLACED_SUPERSEDED");
+      const target = instruments.find((i) => i.id === "fdr-synth-102")!;
+      const pred = instruments.find((i) => i.id === "fdr-synth-106-hist")!;
+      const origFindUnique = prisma.fdrInstrument.findUnique;
+      markDatabaseReachable();
+      prisma.fdrInstrument.findUnique = (async () => ({
+        ...target,
+        amount: target.amount,
+        interestRate: target.interestRate,
+        issueDate: new Date(target.issueDate),
+        maturityDate: new Date(target.maturityDate),
+        lienConfirmedAt: target.lienConfirmedAt ? new Date(target.lienConfirmedAt) : null,
+        createdAt: new Date(target.createdAt),
+        updatedAt: new Date(target.updatedAt),
+        institution: { id: target.institutionId, name: target.institutionName },
+        predecessor: {
+          ...pred,
+          amount: pred.amount,
+          interestRate: pred.interestRate,
+          issueDate: new Date(pred.issueDate),
+          maturityDate: new Date(pred.maturityDate),
+          lienConfirmedAt: pred.lienConfirmedAt ? new Date(pred.lienConfirmedAt) : null,
+          createdAt: new Date(pred.createdAt),
+          updatedAt: new Date(pred.updatedAt),
+          institution: { id: pred.institutionId, name: pred.institutionName },
+        },
+        replacements: [],
+        documents: [],
+        verificationEvents: [],
+        bankVerifications: [],
+        renewalRequests: [],
+        releaseRequests: [],
+        riskFindings: [],
+        auditLogs: [],
+      })) as unknown as typeof prisma.fdrInstrument.findUnique;
 
-      // Verify node graph structure
-      const nodes = detail.lineageGraph.nodes;
-      assert.equal(nodes.length, 2);
-      const histNode = nodes.find((n) => n.id === "fdr-synth-106-hist")!;
-      const currNode = nodes.find((n) => n.id === "fdr-synth-102")!;
-      assert.equal(histNode.isPredecessor, true);
-      assert.equal(currNode.isCurrent, true);
+      try {
+        const detail = await getInstrumentLifecycleDetail("fdr-synth-102");
+        assert.ok(detail, "Detail must be returned");
+        assert.ok(detail.predecessor, "Predecessor must be linked");
+        assert.equal(detail.predecessor.id, "fdr-synth-106-hist");
+        assert.equal(detail.predecessor.renewalState, "REPLACED_SUPERSEDED");
 
-      const edge = detail.lineageGraph.edges[0];
-      assert.equal(edge.source, "fdr-synth-106-hist");
-      assert.equal(edge.target, "fdr-synth-102");
-      assert.equal(edge.relationship, "SUPERSEDED_BY");
+        // Verify node graph structure
+        const nodes = detail.lineageGraph.nodes;
+        assert.equal(nodes.length, 2);
+        const histNode = nodes.find((n) => n.id === "fdr-synth-106-hist")!;
+        const currNode = nodes.find((n) => n.id === "fdr-synth-102")!;
+        assert.equal(histNode.isPredecessor, true);
+        assert.equal(currNode.isCurrent, true);
+
+        const edge = detail.lineageGraph.edges[0];
+        assert.equal(edge.source, "fdr-synth-106-hist");
+        assert.equal(edge.target, "fdr-synth-102");
+        assert.equal(edge.relationship, "SUPERSEDED_BY");
+      } finally {
+        prisma.fdrInstrument.findUnique = origFindUnique;
+      }
     });
   });
 

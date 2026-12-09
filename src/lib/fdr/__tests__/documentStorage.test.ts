@@ -126,7 +126,10 @@ describe("FDR Private Storage Vault - Isolation & Integrity", () => {
     const storageKey = generateStorageKey();
     createdTestKeys.push(storageKey);
 
-    const writeRes = await saveDocument(storageKey, VALID_PDF_BUFFER);
+    const writeRes = await saveDocument(storageKey, VALID_PDF_BUFFER, {
+      mimeType: "application/pdf",
+      category: "ORIGINAL_FDR",
+    });
     assert.strictEqual(writeRes.bytesWritten, VALID_PDF_BUFFER.length);
 
     const expectedChecksum = computeSha256(VALID_PDF_BUFFER);
@@ -163,7 +166,10 @@ describe("FDR Private Storage Vault - Isolation & Integrity", () => {
 
   it("should delete document cleanly and prevent orphaned files on failed operations", async () => {
     const rollbackKey = generateStorageKey();
-    await saveDocument(rollbackKey, VALID_JPEG_BUFFER);
+    await saveDocument(rollbackKey, VALID_JPEG_BUFFER, {
+      mimeType: "image/jpeg",
+      category: "ORIGINAL_FDR",
+    });
 
     assert.strictEqual(await storageFileExists(rollbackKey), true);
 

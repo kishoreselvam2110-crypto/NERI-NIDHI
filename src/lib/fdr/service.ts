@@ -24,6 +24,10 @@ import {
   type RiskFindingSourceAnalysis,
   type RiskFindingResolutionState,
   type OcrConfidenceStatus,
+  type LayoutAnomalyFindingDto,
+  type VisualRegionCandidateClass,
+  type VisualRegionDetectionMethod,
+  type VisualRegionDetectionStatus,
 } from "./types.ts";
 import { compileMetricsPayload, calculateDaysDifference } from "./calculations.ts";
 import {
@@ -557,7 +561,7 @@ export async function getFdrDocuments(fdrId: string): Promise<DocumentDto[]> {
           ? d.layoutFindings.map((lf) => ({
               id: lf.id,
               documentId: lf.documentId,
-              anomalyType: lf.anomalyType as any,
+              anomalyType: lf.anomalyType as LayoutAnomalyFindingDto["anomalyType"],
               pageNumber: lf.pageNumber,
               severity: lf.severity,
               fieldName: lf.fieldName,
@@ -574,9 +578,9 @@ export async function getFdrDocuments(fdrId: string): Promise<DocumentDto[]> {
           ? d.visualRegions.map((vr) => ({
               id: vr.id,
               documentId: vr.documentId,
-              candidateClass: vr.candidateClass as any,
-              detectionMethod: vr.detectionMethod as any,
-              detectionStatus: vr.detectionStatus as any,
+              candidateClass: vr.candidateClass as VisualRegionCandidateClass,
+              detectionMethod: vr.detectionMethod as VisualRegionDetectionMethod,
+              detectionStatus: vr.detectionStatus as VisualRegionDetectionStatus,
               pageNumber: vr.pageNumber,
               confidenceScore: vr.confidenceScore,
               boundingBox: vr.boundingBoxJson ? JSON.parse(vr.boundingBoxJson) : null,

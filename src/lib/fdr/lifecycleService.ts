@@ -18,9 +18,15 @@ import {
   type FdrInstrumentDto,
   type ReleaseRequestDto,
   type RiskFindingDto,
+  type RiskFindingCategory,
+  type RiskFindingSourceAnalysis,
+  type RiskFindingResolutionState,
   type DocumentDto,
   type BankVerificationResponseDto,
+  type BankVerificationMode,
+  type BankVerificationOutcome,
   type AuditLogDto,
+  type OcrStandardFieldCandidates,
   type InstrumentLifecycleDetailDto,
   type LineageGraphNode,
   type LineageGraphEdge,
@@ -354,7 +360,7 @@ export function compareEvidenceFields(
   bankVerification: BankVerificationResponseDto | null
 ): EvidenceDiscrepancyField[] {
   const ocrData = document?.extractedData || null;
-  const ocrCandidates = ocrData?.candidates as Record<string, any> | null;
+  const ocrCandidates = ocrData?.candidates as OcrStandardFieldCandidates | null;
   const primaryBarcode = document?.barcodes?.[0] || null;
   const corrections = ocrData?.corrections || [];
 
@@ -878,9 +884,9 @@ export async function getInstrumentLifecycleDetail(
         fdrId: bv.fdrId,
         providerKey: bv.providerKey,
         providerName: bv.providerKey === "SANDBOX_GATEWAY" ? "FDR Guardian AI Sandbox Gateway" : "Core Banking API Gateway",
-        verificationMode: bv.providerMode as any,
-        outcome: bv.responseOutcome as any,
-        status: bv.status as any,
+        verificationMode: bv.providerMode as BankVerificationMode,
+        outcome: bv.responseOutcome as BankVerificationOutcome,
+        status: bv.status as "COMPLETED" | "FAILED" | "TIMEOUT" | "UNAVAILABLE",
         requestedFields: {
           fdrNumber: bv.requestedFdrNumber,
           amount: Number(bv.requestedAmount),
@@ -891,7 +897,7 @@ export async function getInstrumentLifecycleDetail(
           fdrNumber: bv.requestedFdrNumber,
           amount: bv.verifiedAmount ? Number(bv.verifiedAmount) : null,
           bankName: bv.verifiedBankName,
-          accountStatus: bv.verifiedAccountStatus as any,
+          accountStatus: bv.verifiedAccountStatus as "ACTIVE_PLEDGED" | "CLOSED" | "NOT_FOUND" | "FROZEN" | null,
           isLienMarked: bv.isLienConfirmed,
         },
         verifiedAmount: bv.verifiedAmount ? Number(bv.verifiedAmount) : null,
@@ -918,8 +924,8 @@ export async function getInstrumentLifecycleDetail(
         institutionName: instDb.institution.name,
         documentId: rf.documentId,
         riskCode: rf.riskCode,
-        category: rf.category as any,
-        sourceAnalysis: rf.sourceAnalysis as any,
+        category: rf.category as RiskFindingCategory,
+        sourceAnalysis: rf.sourceAnalysis as RiskFindingSourceAnalysis,
         evidenceJson: rf.evidenceJson,
         evidence: rf.evidenceJson ? JSON.parse(rf.evidenceJson) : null,
         ruleKey: rf.ruleKey || undefined,
@@ -927,7 +933,7 @@ export async function getInstrumentLifecycleDetail(
         severity: rf.severity,
         description: rf.description,
         recommendedAction: rf.recommendedAction,
-        resolutionState: rf.resolutionState as any,
+        resolutionState: rf.resolutionState as RiskFindingResolutionState,
         isResolved: rf.isResolved,
         reviewerDecision: rf.reviewerDecision,
         reviewerJustification: rf.reviewerJustification,
@@ -1075,10 +1081,10 @@ export async function getInstrumentLifecycleDetail(
 function assembleChronologicalTimeline(
   instrument: FdrInstrumentDto,
   documents: DocumentDto[],
-  verificationEvents: any[],
+  verificationEvents: InstrumentLifecycleDetailDto["verificationEvents"],
   bankVerifications: BankVerificationResponseDto[],
   discrepancies: RiskFindingDto[],
-  renewalRequests: any[],
+  renewalRequests: InstrumentLifecycleDetailDto["renewalRequests"],
   releaseRequests: ReleaseRequestDto[],
   auditLogs: AuditLogDto[]
 ): LifecycleTimelineEvent[] {
@@ -1477,12 +1483,12 @@ export async function transitionReleaseRequest(params: {
         fdrId: f.fdrId,
         documentId: f.documentId || undefined,
         riskCode: f.riskCode,
-        category: f.category as any,
-        sourceAnalysis: f.sourceAnalysis as any,
+        category: f.category as RiskFindingCategory,
+        sourceAnalysis: f.sourceAnalysis as RiskFindingSourceAnalysis,
         severity: f.severity,
         description: f.description,
         isResolved: f.isResolved,
-        resolutionState: f.resolutionState as any,
+        resolutionState: f.resolutionState as RiskFindingResolutionState,
         resolutionNotes: undefined,
         resolvedByUserId: f.resolvedByUserId || undefined,
         resolvedAt: f.resolvedAt?.toISOString() || undefined,

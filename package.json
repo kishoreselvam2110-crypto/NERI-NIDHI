@@ -7,7 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/__tests__/*.test.ts src/lib/fdr/__tests__/*.test.ts"
+    "test": "node scripts/run-test-tier.mjs safe",
+    "test:unit": "node scripts/run-test-tier.mjs unit",
+    "test:mocked": "node scripts/run-test-tier.mjs mocked",
+    "test:db:local": "node scripts/run-test-tier.mjs local-db",
+    "test:supabase": "node scripts/run-test-tier.mjs supabase",
+    "test:e2e:browser": "node scripts/run-test-tier.mjs browser"
   },
   "prisma": {
     "seed": "node --experimental-strip-types prisma/seed.ts"
@@ -32,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/pngjs": "^6.0.5",

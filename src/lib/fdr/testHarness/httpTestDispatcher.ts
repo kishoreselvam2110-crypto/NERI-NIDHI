@@ -5,9 +5,9 @@
  * exercising authentic HTTP semantics (request parsing, headers, status codes, JSON serialization).
  */
 
-export interface DispatchOptions {
+export interface DispatchOptions<P = Record<string, string>> {
   headers?: Record<string, string>;
-  params?: Record<string, string>;
+  params?: P;
 }
 
 export interface DispatchedResponse<T = unknown> {
@@ -18,12 +18,12 @@ export interface DispatchedResponse<T = unknown> {
   rawText: string;
 }
 
-export async function dispatchHttpRoute<T = unknown>(
-  handler: (req: Request, context: any) => Promise<Response>,
+export async function dispatchHttpRoute<T = unknown, P = Record<string, string>>(
+  handler: (req: Request, context: { params: Promise<P> }) => Promise<Response>,
   method: string,
   url: string,
   body?: unknown,
-  options?: DispatchOptions
+  options?: DispatchOptions<P>
 ): Promise<DispatchedResponse<T>> {
   const headers = new Headers(options?.headers || {});
   if (body !== undefined && !headers.has("content-type")) {
@@ -40,7 +40,7 @@ export async function dispatchHttpRoute<T = unknown>(
   }
 
   const request = new Request(url, reqInit);
-  const paramsPromise = Promise.resolve(options?.params || {});
+  const paramsPromise = Promise.resolve((options?.params ?? {}) as P);
 
   const response = await handler(request, { params: paramsPromise });
 

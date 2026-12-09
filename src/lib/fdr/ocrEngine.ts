@@ -407,7 +407,7 @@ function recursiveDeepClone<T>(val: T, seen = new WeakMap<object, unknown>()): T
     val instanceof WeakSet ||
     val instanceof Promise
   ) {
-    throw new TypeError(`[OCR_CLONE_UNSUPPORTED] Unsupported object type: ${(val as any).constructor.name}`);
+    throw new TypeError(`[OCR_CLONE_UNSUPPORTED] Unsupported object type: ${(val as { constructor?: { name?: string } }).constructor?.name || "Unknown"}`);
   }
 
   if (Array.isArray(val)) {
@@ -527,7 +527,7 @@ interface RawOcrOutput {
     source?: "NATIVE_PDF_TEXT" | "RASTER_OCR";
   }>;
   hierarchy?: OcrDocumentResult;
-  tesseractData?: any;
+  tesseractData?: Parameters<typeof buildHybridPage>[0]["tesseractData"];
 }
 
 function getTesseractWorkerOptions(): Record<string, unknown> {
@@ -832,17 +832,20 @@ export async function extractPdfTextAndOcr(
           })),
           tesseractData: ocrResult.tesseractData ?? {
             text: ocrResult.text,
-            confidence: ocrResult.meanConfidence,
+            confidence: ocrResult.meanConfidence ?? undefined,
             blocks: [
               {
                 text: ocrResult.text,
-                confidence: ocrResult.meanConfidence,
+                confidence: ocrResult.meanConfidence ?? undefined,
                 paragraphs: [
                   {
                     lines: [
                       {
                         text: ocrResult.text,
-                        words: ocrResult.words,
+                        words: ocrResult.words.map((w) => ({
+                          ...w,
+                          confidence: w.confidence ?? undefined,
+                        })),
                       },
                     ],
                   },
@@ -905,17 +908,20 @@ export async function extractPdfTextAndOcr(
           rotation: page.rotation,
           tesseractData: ocrResult.tesseractData ?? {
             text: ocrResult.text,
-            confidence: ocrResult.meanConfidence,
+            confidence: ocrResult.meanConfidence ?? undefined,
             blocks: [
               {
                 text: ocrResult.text,
-                confidence: ocrResult.meanConfidence,
+                confidence: ocrResult.meanConfidence ?? undefined,
                 paragraphs: [
                   {
                     lines: [
                       {
                         text: ocrResult.text,
-                        words: ocrResult.words,
+                        words: ocrResult.words.map((w) => ({
+                          ...w,
+                          confidence: w.confidence ?? undefined,
+                        })),
                       },
                     ],
                   },
@@ -1113,19 +1119,20 @@ export async function processDocumentOcr(
         ? err
         : "OCR recognition failed";
     const lowerMessage = errMessage.toLowerCase();
+    const errWithCode = err as { code?: string };
     const isTimeout =
-      lowerMessage.includes("timed out") || (error as any)?.code === "RENDER_TIMEOUT";
+      lowerMessage.includes("timed out") || errWithCode?.code === "RENDER_TIMEOUT";
     const isAbort =
       lowerMessage.includes("abort") ||
       lowerMessage.includes("cancel") ||
-      (error as any)?.code === "RENDER_CANCELLED";
+      errWithCode?.code === "RENDER_CANCELLED";
     const isResourceLimit =
-      (error as any)?.code === "DIMENSION_LIMIT_EXCEEDED" ||
-      (error as any)?.code === "TOTAL_PIXELS_EXCEEDED";
+      errWithCode?.code === "DIMENSION_LIMIT_EXCEEDED" ||
+      errWithCode?.code === "TOTAL_PIXELS_EXCEEDED";
     const isInvalidPdf =
-      (error as any)?.code === "INVALID_PDF" ||
-      (error as any)?.code === "PASSWORD_PROTECTED_PDF" ||
-      (error as any)?.code === "EMPTY_DOCUMENT" ||
+      errWithCode?.code === "INVALID_PDF" ||
+      errWithCode?.code === "PASSWORD_PROTECTED_PDF" ||
+      errWithCode?.code === "EMPTY_DOCUMENT" ||
       lowerMessage.includes("invalid pdf") ||
       lowerMessage.includes("pdf structure") ||
       lowerMessage.includes("corrupt");
@@ -1963,7 +1970,7 @@ export function applyOfflineFieldCorrection(
   if (!updated.corrections) {
     updated.corrections = [];
   }
-  updated.corrections.push(cloneDocumentOcrExtraction(correctionDto as any));
+  updated.corrections.push(recursiveDeepClone(correctionDto));
 
   // Determine transition provenance (Phase D)
   let newProvenance: OcrPersistenceProvenance = existingEntry.provenance;
@@ -2064,7 +2071,7 @@ export function applyDurableFieldCorrection(
   if (!updated.corrections) {
     updated.corrections = [];
   }
-  updated.corrections.push(cloneDocumentOcrExtraction(correctionDto as any));
+  updated.corrections.push(recursiveDeepClone(correctionDto));
 
   const nextGen = getNextDocumentGeneration(documentId);
   const token = generateRevisionToken(documentId, globalVaultEpoch);

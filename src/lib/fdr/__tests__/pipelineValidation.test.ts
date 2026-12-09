@@ -121,16 +121,20 @@ describe("Phase 4: End-to-End Document Pipeline Validation", () => {
     assert.equal(validation.detectedMimeType, "application/pdf");
     assert.equal(validation.sanitizedFileName, "SBI_FDR_88210_Test.pdf");
 
-    // Stage 2: Private Vault Storage
+    // Stage 2: Private Vault Storage (declare explicit validated PDF MIME type)
     const storageKey = generateStorageKey();
-    const saveResult = await saveDocument(storageKey, pdfBuffer);
-    assert.ok(saveResult.bytesWritten > 0);
-    assert.equal(typeof saveResult.checksum, "string");
-    assert.equal(saveResult.checksum.length, 64); // SHA-256
+    try {
+      const saveResult = await saveDocument(storageKey, pdfBuffer, {
+        mimeType: "application/pdf",
+        category: "ORIGINAL_FDR",
+      });
+      assert.ok(saveResult.bytesWritten > 0);
+      assert.equal(typeof saveResult.checksum, "string");
+      assert.equal(saveResult.checksum.length, 64); // SHA-256
 
-    const retrieved = await retrieveDocument(storageKey);
-    assert.ok(retrieved);
-    assert.equal(retrieved.size, pdfBuffer.length);
+      const retrieved = await retrieveDocument(storageKey);
+      assert.ok(retrieved);
+      assert.equal(retrieved.size, pdfBuffer.length);
 
     // Stage 3: Metadata Forensics
     const metaRes = await analyzeDocumentMetadata(docId, pdfBuffer, "application/pdf");
@@ -218,75 +222,97 @@ describe("Phase 4: End-to-End Document Pipeline Validation", () => {
       createdAt: new Date().toISOString(),
     }));
 
-    const compositeRisk = calculateCompositeFdrRisk(testFdrContext.id, findingDtos);
-    assert.equal(typeof compositeRisk.score, "number");
-    assert.ok(compositeRisk.score >= 0 && compositeRisk.score <= 100);
-    assert.ok(["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(compositeRisk.riskTier));
-
-    // Cleanup storage file
-    await deleteDocument(storageKey);
+      const compositeRisk = calculateCompositeFdrRisk(testFdrContext.id, findingDtos);
+      assert.equal(typeof compositeRisk.score, "number");
+      assert.ok(compositeRisk.score >= 0 && compositeRisk.score <= 100);
+      assert.ok(["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(compositeRisk.riskTier));
+    } finally {
+      // Cleanup storage file reliably even if assertions throw
+      await deleteDocument(storageKey).catch(() => {});
+    }
   });
 
   // --------------------------------------------------------------------------
-  // 2. PostgreSQL Connectivity and Document Persistence
+  // 2. PostgreSQL Connectivity and Document Persistence (DB Integration Tier)
   // --------------------------------------------------------------------------
-  it("verifies live PostgreSQL connectivity and persists document record without destructive changes", async () => {
+  it("verifies live PostgreSQL connectivity and persists document record without destructive changes", async (t) => {
+    if (process.env.FDR_TEST_TIER === "UNIT" || process.env.FDR_TEST_TIER === "MOCKED_SERVICE") {
+      t.skip("Database persistence test executes in test:supabase / test:db:local tier.");
+      return;
+    }
+
+    const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const ephUserId = `usr_pv_${suffix}`;
+    const ephInstId = `inst_pv_${suffix}`;
+    const ephFdrId = `fdr_pv_${suffix}`;
+    const tempDocId = `doc_val_pg_${suffix}`;
+
     try {
-      // 1. Query seeded FDR instrument from PostgreSQL
-      const fdr = await prisma.fdrInstrument.findUnique({
-        where: { fdrNumber: "FDR-2021-SBI-88210" },
-        include: { institution: true },
+      await prisma.user.create({
+        data: {
+          id: ephUserId,
+          email: `pv.${suffix}@test.local`,
+          password_hash: "scrypt$dummy",
+          role: "applicant",
+        },
+      });
+      await prisma.institution.create({
+        data: {
+          id: ephInstId,
+          userId: ephUserId,
+          name: `Validation Inst ${suffix}`,
+          trustName: "Validation Trust",
+          landAreaAcres: 5.0,
+        },
+      });
+      await prisma.fdrInstrument.create({
+        data: {
+          id: ephFdrId,
+          institutionId: ephInstId,
+          fdrNumber: `FDR-PV-${suffix}`,
+          bankName: "State Bank of India",
+          branchName: "Main Branch",
+          ifscCode: "SBIN0004132",
+          amount: "3500000.00",
+          issueDate: new Date("2021-01-15T00:00:00.000Z"),
+          maturityDate: new Date("2026-01-15T00:00:00.000Z"),
+          tenureMonths: 60,
+          interestRate: "7.10",
+          jointHolderName: "AICTE",
+        },
       });
 
-      if (!fdr) {
-        console.log("PostgreSQL host unreachable in current sandbox network boundary; skipping remote query.");
-        return;
-      }
-
-      assert.equal(fdr.bankName, "State Bank of India");
-      assert.equal(Number(fdr.amount), 3500000);
-
-      // 2. Non-destructive write: Insert a temporary validation document record
-      const tempDocId = `doc_val_pg_${Date.now()}`;
       const createdDoc = await prisma.fdrDocument.create({
         data: {
           id: tempDocId,
-          fdrId: fdr.id,
+          fdrId: ephFdrId,
           documentType: "FDR_CERTIFICATE_SCAN",
           fileName: "validation_test_record.pdf",
-          fileUrl: `/api/fdr/${fdr.id}/documents/${tempDocId}/download`,
+          fileUrl: `/api/fdr/${ephFdrId}/documents/${tempDocId}/download`,
           fileSizeBytes: 1024,
           mimeType: "application/pdf",
-          storageKey: "val_storage_key_test",
+          storageKey: `val_storage_${suffix}`,
           sha256Checksum: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-          uploadedByUserId: "usr-officer-01",
-          uploadedByRole: "Regulatory Scrutiny Officer",
+          uploadedByUserId: ephUserId,
+          uploadedByRole: "applicant",
           processingStatus: "ANALYZED",
           isVerified: false,
         },
       });
 
       assert.equal(createdDoc.id, tempDocId);
-      assert.equal(createdDoc.fdrId, fdr.id);
+      assert.equal(createdDoc.fdrId, ephFdrId);
 
-      // 3. Read back from PostgreSQL
       const retrievedDoc = await prisma.fdrDocument.findUnique({
         where: { id: tempDocId },
       });
       assert.ok(retrievedDoc);
       assert.equal(retrievedDoc.fileName, "validation_test_record.pdf");
-
-      // 4. Clean up only the temporary record to maintain database hygiene
-      await prisma.fdrDocument.delete({ where: { id: tempDocId } });
-      const checkDeleted = await prisma.fdrDocument.findUnique({ where: { id: tempDocId } });
-      assert.equal(checkDeleted, null);
-    } catch (err: unknown) {
-      const error = err as Error;
-      if (error.message.includes("Can't reach database server") || error.message.includes("sandbox")) {
-        console.log("Database network isolated in sandbox environment; skipping remote verification.");
-      } else {
-        throw error;
-      }
+    } finally {
+      await prisma.fdrDocument.deleteMany({ where: { id: tempDocId } }).catch(() => {});
+      await prisma.fdrInstrument.deleteMany({ where: { id: ephFdrId } }).catch(() => {});
+      await prisma.institution.deleteMany({ where: { id: ephInstId } }).catch(() => {});
+      await prisma.user.deleteMany({ where: { id: ephUserId } }).catch(() => {});
     }
   });
 

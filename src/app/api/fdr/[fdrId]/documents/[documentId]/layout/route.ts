@@ -132,7 +132,7 @@ export async function GET(
   }
 
   // 5. On-demand analysis from OCR provenance/extractions
-  let words: Array<{ text: string; confidence: number; bbox?: { x0: number; y0: number; x1: number; y1: number } }> = [];
+  const words: Array<{ text: string; confidence: number; bbox?: { x0: number; y0: number; x1: number; y1: number } }> = [];
 
   const inMemExtraction = getInMemoryExtraction(documentId);
   if (inMemExtraction && inMemExtraction.candidates) {

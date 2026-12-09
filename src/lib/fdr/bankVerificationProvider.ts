@@ -339,7 +339,7 @@ export async function getBankVerificationsForFdr(
               fdrNumber: r.requestedFdrNumber,
               amount: Number(r.verifiedAmount),
               bankName: r.verifiedBankName,
-              accountStatus: (r.verifiedAccountStatus as any) || null,
+              accountStatus: (r.verifiedAccountStatus as "ACTIVE_PLEDGED" | "CLOSED" | "NOT_FOUND" | "FROZEN" | null) || null,
               isLienMarked: r.isLienConfirmed,
               lienConfirmedAt: r.createdAt.toISOString(),
             }

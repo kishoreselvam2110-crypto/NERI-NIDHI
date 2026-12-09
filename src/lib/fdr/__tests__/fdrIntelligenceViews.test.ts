@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import prisma, { markDatabaseReachable, markDatabaseUnreachable } from "../../db.ts";
 
 import {
   evaluateMaturityFollowUpTasks,
@@ -9,6 +10,8 @@ import {
   transitionReleaseRequest,
   assignReviewerToInstrument,
   inMemoryAssignmentsVault,
+  DatabaseUnavailableError,
+  DocumentNotFoundError,
 } from "../lifecycleService.ts";
 import {
   getSyntheticFdrInstruments,
@@ -96,20 +99,100 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
     it("should assign and preserve scrutiny officer assignments on follow-up tasks", async () => {
       const instruments = getSyntheticFdrInstruments();
       const targetInst = instruments[0];
+      const origTx = prisma.$transaction;
 
-      await assignReviewerToInstrument({
-        fdrId: targetInst.id,
-        officerId: "usr-officer-01",
-        officerName: "Dr. R. Ramanathan",
-        officerRole: "Regulatory Scrutiny Officer",
-        actor: mockOfficerAuth,
-      });
+      prisma.$transaction = (async (callback: (tx: unknown) => Promise<unknown>) => {
+        const mockTx = {
+          fdrInstrument: {
+            findUnique: async () => ({
+              id: targetInst.id,
+              institutionId: targetInst.institutionId,
+              fdrNumber: targetInst.fdrNumber,
+            }),
+          },
+          fdrAssignment: {
+            updateMany: async () => ({ count: 0 }),
+            create: async ({ data }: { data: Record<string, unknown> }) => ({
+              id: "asgn-mock-001",
+              ...data,
+              closedAt: null,
+            }),
+          },
+          fdrAuditLog: {
+            create: async () => ({ id: "audit-mock-001" }),
+          },
+        };
+        return callback(mockTx);
+      }) as unknown as typeof prisma.$transaction;
 
-      const tasks = evaluateMaturityFollowUpTasks(instruments);
-      const assignedTask = tasks.find((t) => t.fdrId === targetInst.id);
+      try {
+        const assigned = await assignReviewerToInstrument({
+          fdrId: targetInst.id,
+          officerId: "usr-officer-01",
+          officerName: "Dr. R. Ramanathan",
+          officerRole: "Regulatory Scrutiny Officer",
+          actor: mockOfficerAuth,
+        });
 
-      assert.ok(assignedTask);
-      assert.match(assignedTask?.assignedOfficer || "", /Dr\. R\. Ramanathan/);
+        assert.equal(assigned.success, true);
+        assert.equal(assigned.assignment.reviewerName, "Dr. R. Ramanathan");
+        assert.equal(assigned.assignment.status, "ACTIVE");
+
+        // Verify follow-up task enrichment helper displays assigned officer cleanly
+        inMemoryAssignmentsVault.set(targetInst.id, {
+          officerId: assigned.assignment.reviewerId,
+          officerName: assigned.assignment.reviewerName,
+          officerRole: assigned.assignment.reviewerRole,
+          assignedAt: assigned.assignment.assignedAt,
+        });
+        const tasks = evaluateMaturityFollowUpTasks(instruments);
+        const assignedTask = tasks.find((t) => t.fdrId === targetInst.id);
+
+        assert.ok(assignedTask);
+        assert.match(assignedTask?.assignedOfficer || "", /Dr\. R\. Ramanathan/);
+      } finally {
+        prisma.$transaction = origTx;
+        inMemoryAssignmentsVault.delete(targetInst.id);
+        markDatabaseReachable();
+      }
+    });
+
+    it("should propagate DocumentNotFoundError and DatabaseUnavailableError cleanly on assignment failure", async () => {
+      const origTx = prisma.$transaction;
+      prisma.$transaction = (async (callback: (tx: unknown) => Promise<unknown>) =>
+        callback({
+          fdrInstrument: { findUnique: async () => null },
+        })) as unknown as typeof prisma.$transaction;
+
+      try {
+        await assert.rejects(
+          () =>
+            assignReviewerToInstrument({
+              fdrId: "fdr-missing-01",
+              officerId: "usr-officer-01",
+              officerName: "Dr. R. Ramanathan",
+              officerRole: "Regulatory Scrutiny Officer",
+              actor: mockOfficerAuth,
+            }),
+          DocumentNotFoundError
+        );
+
+        markDatabaseUnreachable();
+        await assert.rejects(
+          () =>
+            assignReviewerToInstrument({
+              fdrId: "fdr-offline-01",
+              officerId: "usr-officer-01",
+              officerName: "Dr. R. Ramanathan",
+              officerRole: "Regulatory Scrutiny Officer",
+              actor: mockOfficerAuth,
+            }),
+          DatabaseUnavailableError
+        );
+      } finally {
+        prisma.$transaction = origTx;
+        markDatabaseReachable();
+      }
     });
 
     it("should reject reviewer assignment attempts by non-regulatory applicants", async () => {
@@ -344,49 +427,185 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
   // C. INSTRUMENT LIFECYCLE EXPLORER
   // ==========================================
   describe("C. Instrument Lifecycle Explorer & Lineage Invariants", () => {
-    it("should retrieve complete instrument lifecycle detail with timeline and real relations", async () => {
-      // fdr-synth-102 has predecessor fdr-synth-106-hist
-      const detail = await getInstrumentLifecycleDetail("fdr-synth-102");
+    function buildMockInstrumentDb(fdrId: string) {
+      const baseTime = new Date("2025-01-15T10:00:00.000Z");
+      const is102 = fdrId === "fdr-synth-102";
+      return {
+        id: fdrId,
+        institutionId: "inst-mock-001",
+        institution: { id: "inst-mock-001", name: "Mock Engineering Institute" },
+        fdrNumber: is102 ? "FDR-MOCK-102" : "FDR-MOCK-101",
+        bankName: "State Bank of India",
+        branchName: "Chennai Main",
+        ifscCode: "SBIN0000800",
+        amount: 3500000,
+        issueDate: new Date("2024-01-01T00:00:00.000Z"),
+        maturityDate: new Date("2027-01-01T00:00:00.000Z"),
+        tenureMonths: 36,
+        interestRate: 7.25,
+        jointHolderName: "Member Secretary, AICTE",
+        isLienMarked: true,
+        lienConfirmedAt: baseTime,
+        verificationState: "PENDING",
+        administrativeState: "PLEDGED_ACTIVE",
+        renewalState: is102 ? "RENEWED_ACTIVE" : "ORIGINAL",
+        predecessorId: is102 ? "fdr-synth-106-hist" : null,
+        predecessor: is102
+          ? {
+              id: "fdr-synth-106-hist",
+              institutionId: "inst-mock-001",
+              institution: { id: "inst-mock-001", name: "Mock Engineering Institute" },
+              fdrNumber: "FDR-MOCK-106-HIST",
+              bankName: "State Bank of India",
+              branchName: "Chennai Main",
+              ifscCode: "SBIN0000800",
+              amount: 2500000,
+              issueDate: new Date("2019-01-01T00:00:00.000Z"),
+              maturityDate: new Date("2024-01-01T00:00:00.000Z"),
+              tenureMonths: 60,
+              interestRate: 7.0,
+              jointHolderName: "Member Secretary, AICTE",
+              isLienMarked: true,
+              lienConfirmedAt: baseTime,
+              verificationState: "VERIFIED",
+              administrativeState: "SUPERSEDED",
+              renewalState: "REPLACED_SUPERSEDED",
+              predecessorId: null,
+              createdAt: new Date("2019-01-01T00:00:00.000Z"),
+              updatedAt: new Date("2024-01-01T00:00:00.000Z"),
+            }
+          : null,
+        replacements: [],
+        documents: [
+          {
+            id: "doc-mock-001",
+            fdrId,
+            documentType: "FDR_RECEIPT",
+            fileName: "mock_fdr.pdf",
+            fileUrl: "/api/fdr/mock/download",
+            fileSizeBytes: 120400,
+            mimeType: "application/pdf",
+            storageKey: "orig/mock-doc-001.pdf",
+            sha256Checksum: "a".repeat(64),
+            uploadedByUserId: "usr-officer-01",
+            uploadedByRole: "Regulatory Scrutiny Officer",
+            processingStatus: "COMPLETED",
+            isVerified: false,
+            verifiedAt: null,
+            extractions: [],
+            createdAt: new Date("2025-01-16T08:00:00.000Z"),
+          },
+        ],
+        verificationEvents: [
+          {
+            id: "ve-mock-001",
+            officerName: "Dr. R. Ramanathan",
+            officerRole: "Regulatory Scrutiny Officer",
+            actionTaken: "DOCUMENT_SCRUTINY",
+            previousState: "PENDING",
+            newState: "PENDING",
+            remarks: "Initial document verification queued",
+            createdAt: new Date("2025-01-17T09:00:00.000Z"),
+          },
+        ],
+        bankVerifications: [],
+        renewalRequests: [],
+        releaseRequests: [],
+        riskFindings: [],
+        auditLogs: [
+          {
+            id: "al-mock-001",
+            fdrId,
+            institutionId: "inst-mock-001",
+            actorId: "usr-officer-01",
+            actorName: "Dr. R. Ramanathan",
+            actorRole: "Regulatory Scrutiny Officer",
+            action: "FDR_REGISTERED",
+            entityType: "FDR_INSTRUMENT",
+            entityId: fdrId,
+            detailsJson: JSON.stringify({ note: "Registered in mock DB" }),
+            createdAt: new Date("2025-01-18T11:00:00.000Z"),
+          },
+        ],
+        createdAt: new Date("2025-01-01T00:00:00.000Z"),
+        updatedAt: new Date("2025-01-18T11:00:00.000Z"),
+      };
+    }
 
-      assert.ok(detail.instrument);
-      assert.equal(detail.instrument.id, "fdr-synth-102");
-      assert.ok(detail.timeline.length > 0, "Timeline events should be synthesized");
-      assert.ok(detail.documents.length > 0, "Linked documents should be present");
+    it("should retrieve complete instrument lifecycle detail with timeline and real relations", async () => {
+      const origFindUnique = prisma.fdrInstrument.findUnique;
+      prisma.fdrInstrument.findUnique = (async ({ where }: { where: { id: string } }) =>
+        where.id === "fdr-missing-empty" ? null : buildMockInstrumentDb(where.id)) as unknown as typeof prisma.fdrInstrument.findUnique;
+
+      try {
+        const detail = await getInstrumentLifecycleDetail("fdr-synth-102");
+
+        assert.ok(detail.instrument);
+        assert.equal(detail.instrument.id, "fdr-synth-102");
+        assert.ok(detail.timeline.length > 0, "Timeline events should be synthesized");
+        assert.ok(detail.documents.length > 0, "Linked documents should be present");
+
+        await assert.rejects(
+          () => getInstrumentLifecycleDetail("fdr-missing-empty"),
+          DocumentNotFoundError
+        );
+      } finally {
+        prisma.fdrInstrument.findUnique = origFindUnique;
+        markDatabaseReachable();
+      }
     });
 
     it("CRITICAL: should NEVER overwrite historical predecessor instruments when replaced", async () => {
-      const detail = await getInstrumentLifecycleDetail("fdr-synth-102");
+      const origFindUnique = prisma.fdrInstrument.findUnique;
+      prisma.fdrInstrument.findUnique = (async ({ where }: { where: { id: string } }) =>
+        buildMockInstrumentDb(where.id)) as unknown as typeof prisma.fdrInstrument.findUnique;
 
-      assert.ok(detail.predecessor, "Must link to historical predecessor");
-      assert.equal(detail.predecessor?.id, "fdr-synth-106-hist");
-      assert.equal(detail.predecessor?.renewalState, "REPLACED_SUPERSEDED");
+      try {
+        const detail = await getInstrumentLifecycleDetail("fdr-synth-102");
 
-      // Verify Lineage Graph
-      const graph = detail.lineageGraph;
-      assert.equal(graph.nodes.length, 2, "Should contain predecessor and current nodes");
+        assert.ok(detail.predecessor, "Must link to historical predecessor");
+        assert.equal(detail.predecessor?.id, "fdr-synth-106-hist");
+        assert.equal(detail.predecessor?.renewalState, "REPLACED_SUPERSEDED");
 
-      const predNode = graph.nodes.find((n) => n.id === "fdr-synth-106-hist");
-      const currNode = graph.nodes.find((n) => n.id === "fdr-synth-102");
-      assert.ok(predNode && currNode);
-      assert.equal(predNode?.isPredecessor, true);
-      assert.equal(currNode?.isCurrent, true);
+        // Verify Lineage Graph
+        const graph = detail.lineageGraph;
+        assert.equal(graph.nodes.length, 2, "Should contain predecessor and current nodes");
 
-      // Verify Directed Edge
-      const edge = graph.edges.find((e) => e.source === "fdr-synth-106-hist" && e.target === "fdr-synth-102");
-      assert.ok(edge);
-      assert.equal(edge?.relationship, "SUPERSEDED_BY");
+        const predNode = graph.nodes.find((n) => n.id === "fdr-synth-106-hist");
+        const currNode = graph.nodes.find((n) => n.id === "fdr-synth-102");
+        assert.ok(predNode && currNode);
+        assert.equal(predNode?.isPredecessor, true);
+        assert.equal(currNode?.isCurrent, true);
+
+        // Verify Directed Edge
+        const edge = graph.edges.find((e) => e.source === "fdr-synth-106-hist" && e.target === "fdr-synth-102");
+        assert.ok(edge);
+        assert.equal(edge?.relationship, "SUPERSEDED_BY");
+      } finally {
+        prisma.fdrInstrument.findUnique = origFindUnique;
+        markDatabaseReachable();
+      }
     });
 
     it("should synthesize chronological lifecycle timeline with descending ordering", async () => {
-      const detail = await getInstrumentLifecycleDetail("fdr-synth-101");
-      const timeline = detail.timeline;
+      const origFindUnique = prisma.fdrInstrument.findUnique;
+      prisma.fdrInstrument.findUnique = (async ({ where }: { where: { id: string } }) =>
+        buildMockInstrumentDb(where.id)) as unknown as typeof prisma.fdrInstrument.findUnique;
 
-      assert.ok(timeline.length >= 3, "Timeline must capture issuance, ingestion, and audit events");
+      try {
+        const detail = await getInstrumentLifecycleDetail("fdr-synth-101");
+        const timeline = detail.timeline;
 
-      for (let i = 0; i < timeline.length - 1; i++) {
-        const t1 = new Date(timeline[i].timestamp).getTime();
-        const t2 = new Date(timeline[i + 1].timestamp).getTime();
-        assert.ok(t1 >= t2, "Timeline must be chronologically ordered (newest first)");
+        assert.ok(timeline.length >= 3, "Timeline must capture issuance, ingestion, and audit events");
+
+        for (let i = 0; i < timeline.length - 1; i++) {
+          const t1 = new Date(timeline[i].timestamp).getTime();
+          const t2 = new Date(timeline[i + 1].timestamp).getTime();
+          assert.ok(t1 >= t2, "Timeline must be chronologically ordered (newest first)");
+        }
+      } finally {
+        prisma.fdrInstrument.findUnique = origFindUnique;
+        markDatabaseReachable();
       }
     });
   });
@@ -578,19 +797,43 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
         submissionDate: new Date().toISOString(),
       };
 
-      const result = await transitionReleaseRequest({
-        requestId: releaseReq.id,
-        newStatus: "APPROVED",
-        actor: mockDirectorAuth,
-        remarks: "Audited by Regional Committee: 8-year lock-in satisfied, clean forensic record. Approved for refund.",
-        releaseRequest: releaseReq,
-        instrument: inst,
-        findings: [],
-      });
+      const origTx = prisma.$transaction;
+      prisma.$transaction = (async (callback: (tx: unknown) => Promise<unknown>) => {
+        const mockTx = {
+          fdrReleaseRequest: {
+            findUnique: async () => ({ id: releaseReq.id, status: "COMMITTEE_REVIEW", version: 1 }),
+            updateMany: async () => ({ count: 1 }),
+          },
+          fdrInstrument: {
+            findUnique: async () => ({ id: inst.id, administrativeState: "PLEDGED_ACTIVE", version: 1 }),
+            updateMany: async () => ({ count: 1 }),
+          },
+          fdrAuditLog: {
+            findFirst: async () => null,
+            create: async () => ({ id: "audit-rel-mock-01" }),
+          },
+        };
+        return callback(mockTx);
+      }) as unknown as typeof prisma.$transaction;
 
-      assert.equal(result.success, true);
-      assert.equal(result.evaluation.currentStatus, "APPROVED");
-      assert.equal(result.evaluation.readinessState, "COMPLETE");
+      try {
+        const result = await transitionReleaseRequest({
+          requestId: releaseReq.id,
+          newStatus: "APPROVED",
+          actor: mockDirectorAuth,
+          remarks: "Audited by Regional Committee: 8-year lock-in satisfied, clean forensic record. Approved for refund.",
+          releaseRequest: releaseReq,
+          instrument: inst,
+          findings: [],
+        });
+
+        assert.equal(result.success, true);
+        assert.equal(result.evaluation.currentStatus, "APPROVED");
+        assert.equal(result.evaluation.readinessState, "COMPLETE");
+      } finally {
+        prisma.$transaction = origTx;
+        markDatabaseReachable();
+      }
     });
 
     it("CRITICAL: AI output must NEVER autonomously authorize a financial or regulatory release", () => {

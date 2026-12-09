@@ -47,11 +47,21 @@ describe("FDR Guardian AI - Phase 2.5 Stage 1: BLK-24-02 Registry / Lien UI Inte
   });
 
   it("1.3: REGISTRY_VERIFIED is visually distinguished from BANK_CONFIRMED", () => {
-    // BANK_CONFIRMED uses emerald (green); REGISTRY_VERIFIED uses indigo
+    // BANK_CONFIRMED uses emerald Badge variant; REGISTRY_VERIFIED uses indigo Badge variant
+    const registryBlockStart = metadataRowSource.indexOf('verificationState === "REGISTRY_VERIFIED"');
+    const bankBlockStart = metadataRowSource.indexOf('verificationState === "BANK_CONFIRMED"');
+    assert.ok(registryBlockStart !== -1 && bankBlockStart !== -1, "Both verification states must be rendered");
+    const registrySnippet = metadataRowSource.slice(registryBlockStart, registryBlockStart + 250);
+    const bankSnippet = metadataRowSource.slice(bankBlockStart, bankBlockStart + 250);
     assert.strictEqual(
-      metadataRowSource.includes("bg-indigo-50 text-indigo-700"),
+      registrySnippet.includes('variant="indigo"'),
       true,
-      "REGISTRY_VERIFIED badge must use distinct indigo styling to prevent visual confusion with bank confirmation"
+      "REGISTRY_VERIFIED badge must use distinct indigo Badge variant to prevent confusion with bank confirmation"
+    );
+    assert.strictEqual(
+      bankSnippet.includes('variant="emerald"'),
+      true,
+      "BANK_CONFIRMED badge must use emerald Badge variant"
     );
   });
 
@@ -157,8 +167,9 @@ describe("FDR Guardian AI - Phase 2.5 Stage 1: BLK-24-02 Registry / Lien UI Inte
     const jointHolderBlock = jointHolderBlockMatch[0];
 
     // Must require PRODUCTION_LIVE for BANK_CONFIRMED
+    const normalizedBlock = jointHolderBlock.replace(/\s+/g, " ");
     assert.strictEqual(
-      jointHolderBlock.includes('latestBankVerification?.verificationMode === "PRODUCTION_LIVE"'),
+      normalizedBlock.includes('latestBankVerification?.verificationMode === "PRODUCTION_LIVE"'),
       true,
       "Joint Holder row must require PRODUCTION_LIVE mode for BANK_CONFIRMED"
     );

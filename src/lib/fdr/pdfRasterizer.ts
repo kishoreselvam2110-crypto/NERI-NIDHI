@@ -220,7 +220,35 @@ export async function rasterizePdfDocument(
       }, config.timeoutMs);
     });
 
-    const parserAny = parser as any;
+interface PdfJsViewport {
+  width: number;
+  height: number;
+  convertToViewportRectangle?: (rect: number[]) => number[];
+}
+
+interface PdfJsTextItem {
+  str?: string;
+  transform?: number[];
+  width?: number;
+  height?: number;
+}
+
+interface PdfJsPageProxy {
+  rotate?: number;
+  getViewport: (opts: { scale: number }) => PdfJsViewport;
+  getTextContent: () => Promise<{ items?: PdfJsTextItem[] }>;
+  cleanup?: () => void;
+}
+
+interface PdfJsParserInternals {
+  load: () => Promise<void>;
+  doc?: {
+    numPages?: number;
+    getPage: (pageNum: number) => Promise<PdfJsPageProxy>;
+  };
+}
+
+    const parserAny = parser as unknown as PdfJsParserInternals;
 
     const loadPromise = (async () => {
       if (config.signal?.aborted) {
@@ -252,9 +280,12 @@ export async function rasterizePdfDocument(
       let combinedNativeText = "";
 
       for (const pageNum of pageIndices) {
-        let pageProxy: any = null;
+        let pageProxy: PdfJsPageProxy | null = null;
         try {
-          pageProxy = await parserAny.doc.getPage(pageNum);
+          pageProxy = (await parserAny.doc?.getPage(pageNum)) ?? null;
+          if (!pageProxy) {
+            throw new PdfRasterizerError("RENDER_FAILED", `Unable to obtain PDF page ${pageNum}.`);
+          }
           const rotation: number = pageProxy.rotate || 0;
           const originalViewport = pageProxy.getViewport({ scale: 1 });
           const renderedViewport = pageProxy.getViewport({ scale: config.scale });
@@ -283,7 +314,9 @@ export async function rasterizePdfDocument(
           }
 
           // Retrieve rendered screenshot for this page
-          const renderedItem = screenshotResult.pages.find((p: any) => p.pageNumber === pageNum);
+          const renderedItem = (screenshotResult.pages as Array<{ pageNumber: number; data?: Uint8Array; dataUrl?: string }>).find(
+            (p) => p.pageNumber === pageNum
+          );
           let imageBuffer: Buffer;
           let dataUrl = "";
 

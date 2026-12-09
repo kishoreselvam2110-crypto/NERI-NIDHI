@@ -34,6 +34,8 @@ interface AppShellProps {
   intervalSeconds?: number;
   isPaused?: boolean;
   onRefresh?: () => void;
+  isAuthenticated?: boolean;
+  onSignOut?: () => void;
 }
 
 export function AppShell({
@@ -57,6 +59,8 @@ export function AppShell({
   intervalSeconds,
   isPaused,
   onRefresh,
+  isAuthenticated,
+  onSignOut,
 }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -130,6 +134,8 @@ export function AppShell({
             intervalSeconds={intervalSeconds}
             isPaused={isPaused}
             onRefresh={onRefresh}
+            isAuthenticated={isAuthenticated}
+            onSignOut={onSignOut}
           />
 
           {/* Optional Page Title & Contextual Action Bar */}

@@ -21,6 +21,7 @@ import type {
   AlertDto,
   AlertType,
   AlertSeverity,
+  CommandCenterMetricsDto,
   FdrInstrumentDto,
   RiskFindingDto,
 } from "./types.ts";
@@ -573,9 +574,9 @@ export async function resolveAllAlerts(
  * Assembles live synchronization response payload from metrics snapshot
  */
 export function buildLiveSyncResponse(
-  metrics: any,
+  metrics: CommandCenterMetricsDto,
   activeAlerts: AlertDto[]
-): any {
+) {
   const serverTimestamp = new Date().toISOString();
   return {
     success: true,

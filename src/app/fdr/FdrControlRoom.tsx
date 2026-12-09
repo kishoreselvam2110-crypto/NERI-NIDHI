@@ -131,7 +131,7 @@ export function FdrControlRoom({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [router, refreshNow]);
+  }, [router, refreshNow, data.instruments]);
 
   // Confirmation modal state
   const [confirmModal, setConfirmModal] = useState<{
@@ -924,6 +924,12 @@ export function FdrControlRoom({
       intervalSeconds={intervalSeconds}
       isPaused={isPaused}
       onRefresh={refreshNow}
+      isAuthenticated={!isAuthBlocked && Boolean(currentUser)}
+      onSignOut={async () => {
+        await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+        router.push("/login");
+        router.refresh();
+      }}
       onSelectAlertInstrument={(fdrNum) => {
         setSearchQuery(fdrNum);
         const params = new URLSearchParams(searchParams.toString());
@@ -2315,7 +2321,7 @@ export function FdrControlRoom({
                     onChange={(e) =>
                       setBankVerifyModal((prev) => ({
                         ...prev,
-                        preferMode: e.target.value as any,
+                        preferMode: e.target.value as BankVerificationMode,
                         latestResult: null,
                       }))
                     }

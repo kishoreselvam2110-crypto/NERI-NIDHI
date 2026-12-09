@@ -41,6 +41,8 @@ interface TopHeaderProps {
   intervalSeconds?: number;
   isPaused?: boolean;
   onRefresh?: () => void;
+  isAuthenticated?: boolean;
+  onSignOut?: () => void;
 }
 
 export function TopHeader({
@@ -61,6 +63,8 @@ export function TopHeader({
   intervalSeconds = 30,
   isPaused = false,
   onRefresh,
+  isAuthenticated = false,
+  onSignOut,
 }: TopHeaderProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -294,6 +298,16 @@ export function TopHeader({
                 </span>
               </div>
             </div>
+
+            {isAuthenticated && onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-mono font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Sign Out
+              </button>
+            )}
           </div>
         </div>
       </header>
