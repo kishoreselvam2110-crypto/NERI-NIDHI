@@ -15,7 +15,6 @@ import type {
   DocumentDto,
   FdrDocumentType,
   RiskFindingDto,
-  RiskFindingCategory,
   BankVerificationResponseDto,
   BankVerificationMode,
 } from "@/lib/fdr/types";
@@ -29,7 +28,6 @@ import {
   calculateCompositeFdrRisk,
 } from "@/lib/fdr/riskEngine";
 import { useFdrSync } from "@/lib/fdr/useFdrSync";
-import { SyncStatusIndicator } from "@/components/fdr/SyncStatusIndicator";
 import { FdrForensicWorkbench } from "./FdrForensicWorkbench";
 import { MaturityRadarView } from "@/components/fdr/MaturityRadarView";
 import { InstrumentLifecycleExplorer } from "@/components/fdr/InstrumentLifecycleExplorer";

@@ -14,10 +14,7 @@ import {
 import {
   performErrorLevelAnalysis,
   persistDocumentElaResult,
-  getInMemoryElaResult,
-  ELA_ANALYZER_VERSION,
 } from "@/lib/fdr/elaAndLayoutAnalyzer";
-import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
 import { ELA_REGULATORY_DISCLAIMER } from "@/lib/fdr/types";
 import type { DocumentElaResultDto } from "@/lib/fdr/types";
 

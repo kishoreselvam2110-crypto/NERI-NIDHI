@@ -39,6 +39,32 @@ describe("FDR Guardian AI — Global Edge Security Middleware Suite", () => {
     assert.ok(csp.includes("default-src 'self'"), "CSP must include default-src 'self'");
     assert.ok(csp.includes("frame-ancestors 'none'"), "CSP must forbid iframe embedding");
     assert.ok(csp.includes("connect-src 'self'"), "CSP must restrict connect-src to 'self'");
+    assert.ok(csp.includes("object-src 'none'"), "CSP must forbid object embeds");
+  });
+
+  it("M.2b: Production CSP enforces per-request cryptographic nonces and forbids 'unsafe-eval' / 'unsafe-inline' scripts", () => {
+    const origEnv = process.env.NODE_ENV;
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      const res1 = middleware(new NextRequest("https://fdr-guardian.gov.in/fdr"));
+      const res2 = middleware(new NextRequest("https://fdr-guardian.gov.in/fdr"));
+
+      const nonce1 = res1.headers.get("x-nonce");
+      const nonce2 = res2.headers.get("x-nonce");
+      const csp1 = res1.headers.get("content-security-policy") || "";
+
+      assert.ok(nonce1 && nonce1.length >= 16, "Production response must carry cryptographic x-nonce");
+      assert.notStrictEqual(nonce1, nonce2, "Every HTTP response must receive a unique CSP nonce");
+      assert.ok(
+        csp1.includes(`script-src 'self' 'nonce-${nonce1}'`),
+        `Production script-src must enforce nonce: ${csp1}`
+      );
+      const scriptDirective = csp1.split(";").find((d) => d.trim().startsWith("script-src")) || "";
+      assert.ok(!scriptDirective.includes("'unsafe-eval'"), "Production script-src must forbid 'unsafe-eval'");
+      assert.ok(!scriptDirective.includes("'unsafe-inline'"), "Production script-src must forbid 'unsafe-inline'");
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = origEnv;
+    }
   });
 
   it("M.3: Injects Strict-Transport-Security (HSTS) in production environment", () => {

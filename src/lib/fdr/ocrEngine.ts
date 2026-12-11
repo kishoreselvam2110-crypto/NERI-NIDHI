@@ -19,7 +19,6 @@
  */
 
 import { createWorker } from "tesseract.js";
-import { PDFParse } from "pdf-parse";
 import path from "node:path";
 import fs from "node:fs";
 import jpeg from "jpeg-js";
@@ -29,13 +28,10 @@ import { Prisma } from "@prisma/client";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable, markDatabaseReachable } from "../db.ts";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
-import { parseNumericAmount, normalizeDateString } from "./barcodeAnalyzer.ts";
 import { decodeImageToRgba, downscaleDecodedImage } from "./elaAndLayoutAnalyzer.ts";
 import {
   rasterizePdfDocument,
   type PdfRasterizationResult,
-  PdfRasterizerError,
-  COORDINATE_SYSTEM_NAME,
 } from "./pdfRasterizer.ts";
 import type {
   DocumentOcrExtractionResultDto,
@@ -48,26 +44,20 @@ import type {
   StagedExtractionPublication,
   OcrStagedReceipt,
   OcrStagingScope,
-  ExtractedFieldCandidate,
   DocumentFieldCorrectionDto,
   OcrDocumentResult,
   OcrPage,
   OcrEngineError,
   OcrErrorCode,
-  OcrStandardFieldCandidates,
-  OcrConfidenceStatus,
   OcrPipelineConfidenceStatus,
 } from "./types.ts";
 import {
-  isValidOcrConfidenceStatus,
   isPipelineOcrConfidenceStatus,
   resolveOcrConfidencePair,
 } from "./types.ts";
 import {
   buildHierarchyFromTesseract,
-  buildHierarchyFromNativePdf,
   buildFailedOcrResult,
-  buildEmptyStandardFields,
   buildPageFromTesseract,
   buildPageFromNativeWords,
   buildHybridPage,

@@ -8,11 +8,8 @@ import {
 import {
   analyzeTextLayoutConsistency,
   persistDocumentLayoutFindings,
-  getInMemoryLayoutFindings,
-  ELA_ANALYZER_VERSION,
 } from "@/lib/fdr/elaAndLayoutAnalyzer";
 import { getInMemoryExtraction } from "@/lib/fdr/ocrEngine";
-import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
 import { ELA_REGULATORY_DISCLAIMER } from "@/lib/fdr/types";
 import type { LayoutAnomalyFindingDto } from "@/lib/fdr/types";
 

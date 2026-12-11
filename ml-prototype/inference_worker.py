@@ -83,6 +83,9 @@ def compute_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+_MODEL_BUNDLE_CACHE: Dict[str, Tuple[str, Dict[str, Any]]] = {}
+
+
 def load_and_verify_model(model_key: str, expected_sha256: str = None) -> Tuple[Dict[str, Any], str]:
     if model_key not in MODEL_SPECS:
         raise KeyError(f"Unknown model key '{model_key}'")
@@ -97,11 +100,16 @@ def load_and_verify_model(model_key: str, expected_sha256: str = None) -> Tuple[
             f"Artifact SHA-256 mismatch for '{model_key}': expected {expected_sha256}, got {actual_sha}"
         )
 
+    cached = _MODEL_BUNDLE_CACHE.get(model_key)
+    if cached and cached[0] == actual_sha:
+        return cached[1], actual_sha
+
     import joblib
 
     bundle = joblib.load(artifact_path)
     if not isinstance(bundle, dict) or "model" not in bundle:
         raise ValueError(f"Invalid joblib bundle structure for '{model_key}'")
+    _MODEL_BUNDLE_CACHE[model_key] = (actual_sha, bundle)
     return bundle, actual_sha
 
 
@@ -249,7 +257,29 @@ def run_prediction(request: Dict[str, Any]) -> Dict[str, Any]:
 def main():
     parser = argparse.ArgumentParser(description="FDR Guardian Controlled ML Inference Worker")
     parser.add_argument("--payload-json", type=str, default=None)
+    parser.add_argument("--daemon", action="store_true", help="Run NDJSON stdin/stdout worker loop")
     args = parser.parse_args()
+
+    if args.daemon:
+        while True:
+            line = sys.stdin.readline()
+            if not line:
+                break
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                req = json.loads(stripped)
+            except json.JSONDecodeError as e:
+                sys.stdout.write(
+                    json.dumps({"status": "INVALID_INPUT_SCHEMA", "error": f"Malformed JSON: {e}", "advisorySignal": None}) + "\n"
+                )
+                sys.stdout.flush()
+                continue
+            resp = run_prediction(req)
+            sys.stdout.write(json.dumps(resp) + "\n")
+            sys.stdout.flush()
+        return
 
     raw_input = args.payload_json if args.payload_json is not None else sys.stdin.read()
     if not raw_input or not raw_input.strip():

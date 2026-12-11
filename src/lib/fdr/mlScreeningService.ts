@@ -192,6 +192,211 @@ export function validateAdvisoryFeatures(
   return { valid: true, features: clean };
 }
 
+// Bounded FIFO worker concurrency semaphore + controlled persistent worker reuse
+// Eliminates repeated 5-15s Python+scikit-learn cold imports while preserving strict
+// per-request timeouts, output limits, process isolation, and fail-closed eviction.
+import type { ChildProcess } from "node:child_process";
+
+let activeMlWorkers = 0;
+const mlWorkerWaitQueue: Array<() => void> = [];
+
+const MAX_REQUESTS_PER_PERSISTENT_WORKER = 50;
+const MAX_OUTPUT_BYTES = 256 * 1024;
+
+interface PersistentDaemonState {
+  child: ChildProcess;
+  pythonBin: string;
+  workerPath: string;
+  requestsServed: number;
+  busy: boolean;
+  buffer: string;
+  idleTimer: ReturnType<typeof setTimeout> | null;
+  pendingResolve: ((resp: MlScreeningResult) => void) | null;
+  pendingStartedAt: number;
+  pendingModelKey: string;
+  pendingTimeoutTimer: ReturnType<typeof setTimeout> | null;
+}
+
+let sharedDaemon: PersistentDaemonState | null = null;
+
+function destroyDaemon(state: PersistentDaemonState | null, reason?: string): void {
+  if (!state) return;
+  if (sharedDaemon === state) {
+    sharedDaemon = null;
+  }
+  if (state.idleTimer) {
+    clearTimeout(state.idleTimer);
+    state.idleTimer = null;
+  }
+  if (state.pendingTimeoutTimer) {
+    clearTimeout(state.pendingTimeoutTimer);
+    state.pendingTimeoutTimer = null;
+  }
+  const resolver = state.pendingResolve;
+  state.pendingResolve = null;
+  if (resolver) {
+    resolver({
+      status: "UNAVAILABLE",
+      modelKey: state.pendingModelKey,
+      durationMs: Date.now() - state.pendingStartedAt,
+      advisorySignal: null,
+      error: reason || "Python inference worker exited unexpectedly.",
+      disclaimer: ML_SCREENING_DISCLAIMER,
+    });
+  }
+  try {
+    state.child.kill("SIGKILL");
+  } catch {
+    // ignore cleanup error
+  }
+}
+
+export function shutdownMlWorkerPool(): void {
+  destroyDaemon(sharedDaemon, "ML worker pool shutdown.");
+}
+
+function getOrStartPersistentDaemon(pythonBin: string, workerPath: string): PersistentDaemonState {
+  if (
+    sharedDaemon &&
+    sharedDaemon.pythonBin === pythonBin &&
+    sharedDaemon.workerPath === workerPath &&
+    sharedDaemon.requestsServed < MAX_REQUESTS_PER_PERSISTENT_WORKER &&
+    !sharedDaemon.child.killed &&
+    sharedDaemon.child.exitCode === null
+  ) {
+    if (sharedDaemon.idleTimer) {
+      clearTimeout(sharedDaemon.idleTimer);
+      sharedDaemon.idleTimer = null;
+    }
+    return sharedDaemon;
+  }
+
+  destroyDaemon(sharedDaemon, "Recycling ML worker process.");
+
+  const child = spawn(pythonBin, [workerPath, "--daemon"], {
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+
+  const state: PersistentDaemonState = {
+    child,
+    pythonBin,
+    workerPath,
+    requestsServed: 0,
+    busy: false,
+    buffer: "",
+    idleTimer: null,
+    pendingResolve: null,
+    pendingStartedAt: 0,
+    pendingModelKey: "fdr_review_prioritizer",
+    pendingTimeoutTimer: null,
+  };
+  sharedDaemon = state;
+
+  child.stdout?.on("data", (chunk: Buffer) => {
+    if (state.buffer.length + chunk.length > MAX_OUTPUT_BYTES) {
+      destroyDaemon(state, "ML inference worker exceeded output size limit.");
+      return;
+    }
+    state.buffer += chunk.toString("utf-8");
+    const nlIdx = state.buffer.indexOf("\n");
+    if (nlIdx === -1) return;
+
+    const line = state.buffer.slice(0, nlIdx).trim();
+    state.buffer = state.buffer.slice(nlIdx + 1);
+
+    const resolver = state.pendingResolve;
+    if (!resolver) return;
+    state.pendingResolve = null;
+    state.busy = false;
+    if (state.pendingTimeoutTimer) {
+      clearTimeout(state.pendingTimeoutTimer);
+      state.pendingTimeoutTimer = null;
+    }
+
+    try {
+      const parsed = JSON.parse(line) as MlScreeningResult;
+      resolver({
+        ...parsed,
+        durationMs: Date.now() - state.pendingStartedAt,
+        disclaimer: parsed.disclaimer || ML_SCREENING_DISCLAIMER,
+      });
+    } catch {
+      destroyDaemon(state, "Malformed JSON returned by Python inference daemon.");
+      resolver({
+        status: "UNAVAILABLE",
+        modelKey: state.pendingModelKey,
+        durationMs: Date.now() - state.pendingStartedAt,
+        advisorySignal: null,
+        error: "Malformed JSON returned by Python inference worker.",
+        disclaimer: ML_SCREENING_DISCLAIMER,
+      });
+    }
+  });
+
+  child.stderr?.on("data", () => {
+    // Non-fatal library warnings (e.g., sklearn version notices) are ignored unless process fails
+  });
+
+  child.on("error", (err: Error) => {
+    destroyDaemon(state, `Python worker unavailable: ${err.message}`);
+  });
+
+  child.on("close", (code: number | null) => {
+    destroyDaemon(state, `Python worker closed with code ${code}.`);
+  });
+
+  return state;
+}
+
+function getMaxConcurrentMlWorkers(): number {
+  const configured = Number(process.env.ML_MAX_CONCURRENT_WORKERS);
+  if (Number.isFinite(configured) && configured >= 1) {
+    return Math.min(4, Math.floor(configured));
+  }
+  return 1;
+}
+
+async function acquireMlWorkerSlot(deadlineMs: number): Promise<boolean> {
+  const limit = getMaxConcurrentMlWorkers();
+  if (activeMlWorkers < limit) {
+    activeMlWorkers++;
+    return true;
+  }
+
+  const remaining = deadlineMs - Date.now();
+  if (remaining <= 0) {
+    return false;
+  }
+
+  return new Promise<boolean>((resolve) => {
+    let resolved = false;
+    const grant = () => {
+      if (resolved) return;
+      resolved = true;
+      clearTimeout(waitTimer);
+      activeMlWorkers++;
+      resolve(true);
+    };
+    const waitTimer = setTimeout(() => {
+      if (resolved) return;
+      resolved = true;
+      const idx = mlWorkerWaitQueue.indexOf(grant);
+      if (idx >= 0) mlWorkerWaitQueue.splice(idx, 1);
+      resolve(false);
+    }, remaining);
+    mlWorkerWaitQueue.push(grant);
+  });
+}
+
+function releaseMlWorkerSlot(): void {
+  activeMlWorkers = Math.max(0, activeMlWorkers - 1);
+  const next = mlWorkerWaitQueue.shift();
+  if (next) {
+    next();
+  }
+}
+
 export async function invokeControlledMlWorker(params: {
   modelKey?: string;
   mode?: "predict" | "verify";
@@ -204,7 +409,11 @@ export async function invokeControlledMlWorker(params: {
 }): Promise<MlScreeningResult> {
   const startedAt = Date.now();
   const modelKey = params.modelKey || "fdr_review_prioritizer";
-  const timeoutMs = params.timeoutMs ?? 15_000;
+  const needsColdDaemonBoot =
+    params.timeoutMs === undefined &&
+    (!sharedDaemon || sharedDaemon.child.killed || sharedDaemon.child.exitCode !== null);
+  const timeoutMs = params.timeoutMs ?? (needsColdDaemonBoot ? 25_000 : 15_000);
+  const deadlineMs = startedAt + timeoutMs;
 
   if (process.env.ML_SCREENING_ENABLED === "false") {
     return {
@@ -246,6 +455,19 @@ export async function invokeControlledMlWorker(params: {
     }
   }
 
+  const acquired = await acquireMlWorkerSlot(deadlineMs);
+  if (!acquired) {
+    return {
+      status: "TIMEOUT",
+      modelKey,
+      durationMs: Date.now() - startedAt,
+      advisorySignal: null,
+      error: `ML inference worker queue wait exceeded ${timeoutMs}ms timeout budget.`,
+      disclaimer: ML_SCREENING_DISCLAIMER,
+    };
+  }
+
+  const remainingBudgetMs = Math.max(1, deadlineMs - Date.now());
   const payload = JSON.stringify({
     modelKey,
     mode,
@@ -255,12 +477,88 @@ export async function invokeControlledMlWorker(params: {
   });
 
   const pythonBin = params.pythonBin || process.env.ML_PYTHON_BIN || "python";
+  const allowDaemonReuse =
+    process.env.ML_WORKER_REUSE !== "false" &&
+    !params.pythonBin &&
+    !params.workerPath &&
+    timeoutMs > 100 &&
+    getMaxConcurrentMlWorkers() === 1;
+
+  if (allowDaemonReuse) {
+    return new Promise<MlScreeningResult>((resolve) => {
+      let slotReleased = false;
+      const releaseOnce = () => {
+        if (!slotReleased) {
+          slotReleased = true;
+          releaseMlWorkerSlot();
+        }
+      };
+
+      try {
+        const daemon = getOrStartPersistentDaemon(pythonBin, workerPath);
+        daemon.busy = true;
+        daemon.requestsServed += 1;
+        daemon.pendingStartedAt = startedAt;
+        daemon.pendingModelKey = modelKey;
+
+        const finish = (result: MlScreeningResult) => {
+          if (daemon.idleTimer) {
+            clearTimeout(daemon.idleTimer);
+          }
+          const idleTtlMs = process.env.NODE_ENV === "test" ? 1_500 : 60_000;
+          daemon.idleTimer = setTimeout(() => {
+            if (!daemon.busy) {
+              destroyDaemon(daemon, "Idle ML daemon TTL reached.");
+            }
+          }, idleTtlMs);
+          daemon.idleTimer.unref?.();
+          releaseOnce();
+          resolve(result);
+        };
+
+        daemon.pendingResolve = finish;
+        daemon.pendingTimeoutTimer = setTimeout(() => {
+          daemon.pendingResolve = null;
+          destroyDaemon(daemon, `ML inference worker exceeded ${timeoutMs}ms timeout budget.`);
+          releaseOnce();
+          resolve({
+            status: "TIMEOUT",
+            modelKey,
+            durationMs: Date.now() - startedAt,
+            advisorySignal: null,
+            error: `ML inference worker exceeded ${timeoutMs}ms timeout budget.`,
+            disclaimer: ML_SCREENING_DISCLAIMER,
+          });
+        }, remainingBudgetMs);
+
+        daemon.child.stdin?.write(payload + "\n");
+      } catch (err: unknown) {
+        destroyDaemon(sharedDaemon, "Failed to dispatch ML request.");
+        releaseOnce();
+        resolve({
+          status: "UNAVAILABLE",
+          modelKey,
+          durationMs: Date.now() - startedAt,
+          advisorySignal: null,
+          error: err instanceof Error ? err.message : "Failed to start Python daemon.",
+          disclaimer: ML_SCREENING_DISCLAIMER,
+        });
+      }
+    });
+  }
 
   return new Promise<MlScreeningResult>((resolve) => {
     let stdout = "";
     let stderr = "";
     let settled = false;
-    const MAX_OUTPUT_BYTES = 256 * 1024;
+    let slotReleased = false;
+
+    const releaseOnce = () => {
+      if (!slotReleased) {
+        slotReleased = true;
+        releaseMlWorkerSlot();
+      }
+    };
 
     let child;
     try {
@@ -269,6 +567,7 @@ export async function invokeControlledMlWorker(params: {
         windowsHide: true,
       });
     } catch (spawnErr: unknown) {
+      releaseOnce();
       resolve({
         status: "UNAVAILABLE",
         modelKey,
@@ -286,6 +585,7 @@ export async function invokeControlledMlWorker(params: {
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      releaseOnce();
       try {
         child.kill("SIGKILL");
       } catch {
@@ -299,7 +599,7 @@ export async function invokeControlledMlWorker(params: {
         error: `ML inference worker exceeded ${timeoutMs}ms timeout budget.`,
         disclaimer: ML_SCREENING_DISCLAIMER,
       });
-    }, timeoutMs);
+    }, remainingBudgetMs);
 
     child.stdout?.on("data", (chunk: Buffer) => {
       if (stdout.length + chunk.length <= MAX_OUTPUT_BYTES) {
@@ -317,6 +617,7 @@ export async function invokeControlledMlWorker(params: {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      releaseOnce();
       resolve({
         status: "UNAVAILABLE",
         modelKey,
@@ -331,6 +632,7 @@ export async function invokeControlledMlWorker(params: {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      releaseOnce();
 
       if (code !== 0 || !stdout.trim()) {
         resolve({

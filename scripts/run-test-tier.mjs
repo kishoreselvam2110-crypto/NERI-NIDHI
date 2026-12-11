@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 
 const tier = process.argv[2] || "safe";
@@ -17,6 +18,8 @@ const PURE_UNIT_TESTS = [
   "src/lib/fdr/__tests__/liveMotionAndInteractions.test.ts",
   "src/lib/fdr/__tests__/metadataAnalyzer.test.ts",
   "src/lib/fdr/__tests__/middlewareSecurityHeaders.test.ts",
+  "src/lib/fdr/__tests__/externalIntegrationBoundaries.test.ts",
+  "src/lib/fdr/__tests__/productionReadiness.test.ts",
   "src/lib/fdr/__tests__/ocrEngine.test.ts",
   "src/lib/fdr/__tests__/ocrIntelligence.test.ts",
   "src/lib/fdr/__tests__/ocrMultiPagePipeline.test.ts",
@@ -200,20 +203,93 @@ if (tier === "browser") {
     }
   }
 
-  const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
-  const result = spawnSync(npxCmd, ["playwright", "test"], {
-    stdio: "inherit",
-    shell: process.platform === "win32",
-    env: {
-      ...process.env,
-      FDR_TEST_TIER: "BROWSER_E2E",
-      FDR_STORAGE_PROVIDER: "local",
-      SUPABASE_URL: "",
-      SUPABASE_SERVICE_ROLE_KEY: "",
-      RUN_SUPABASE_INTEGRATION_TESTS: "false",
-    },
-  });
-  process.exit(result.status ?? 1);
+  const e2ePort = Number(process.env.E2E_PORT || 3219);
+  const isolatedDbUrl =
+    localUrl ||
+    "postgresql://fdr_offline_unit:isolated@127.0.0.1:59999/fdr_unit_isolated?schema=public";
+
+  const cleanEnv = {
+    ...process.env,
+    NODE_ENV: "production",
+    FDR_TEST_TIER: "BROWSER_E2E",
+    FDR_STORAGE_PROVIDER: "local",
+    DATABASE_URL: isolatedDbUrl,
+    FDR_AUTH_SECRET:
+      process.env.FDR_AUTH_SECRET ||
+      "playwright-isolated-test-auth-secret-never-used-in-prod-32bytes",
+    AUTH_SECRET:
+      process.env.AUTH_SECRET ||
+      process.env.FDR_AUTH_SECRET ||
+      "playwright-isolated-test-auth-secret-never-used-in-prod-32bytes",
+    ENABLE_SYNTHETIC_DEMO_MODE: "false",
+    ML_SCREENING_ENABLED: "false",
+    SUPABASE_URL: "",
+    SUPABASE_SERVICE_ROLE_KEY: "",
+    RUN_SUPABASE_INTEGRATION_TESTS: "false",
+    E2E_PORT: String(e2ePort),
+    E2E_SKIP_WEBSERVER: "1",
+    NO_PROXY: "127.0.0.1,localhost",
+    no_proxy: "127.0.0.1,localhost",
+  };
+  delete cleanEnv.HTTP_PROXY;
+  delete cleanEnv.HTTPS_PROXY;
+  delete cleanEnv.http_proxy;
+  delete cleanEnv.https_proxy;
+
+  const nextBin = path.resolve(process.cwd(), "node_modules", "next", "dist", "bin", "next");
+  const serverProc = spawn(
+    process.execPath,
+    [nextBin, "start", "--port", String(e2ePort), "--hostname", "127.0.0.1"],
+    { stdio: "inherit", env: cleanEnv }
+  );
+
+  const stopServer = () => {
+    try {
+      if (process.platform === "win32" && serverProc.pid) {
+        spawnSync("taskkill", ["/PID", String(serverProc.pid), "/T", "/F"], { stdio: "ignore" });
+      } else {
+        serverProc.kill("SIGKILL");
+      }
+    } catch {
+      // ignore teardown errors
+    }
+  };
+
+  async function waitForServerReady(timeoutMs = 60_000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const ready = await new Promise((resolve) => {
+        const req = http.get(`http://127.0.0.1:${e2ePort}/login`, (res) => {
+          res.resume();
+          resolve(res.statusCode >= 200 && res.statusCode < 500);
+        });
+        req.on("error", () => resolve(false));
+        req.setTimeout(1500, () => {
+          req.destroy();
+          resolve(false);
+        });
+      });
+      if (ready) return;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    throw new Error(`Next.js E2E server did not become ready on 127.0.0.1:${e2ePort} within ${timeoutMs}ms.`);
+  }
+
+  await (async () => {
+    let exitCode = 1;
+    try {
+      await waitForServerReady();
+      const pwCli = path.resolve(process.cwd(), "node_modules", "@playwright", "test", "cli.js");
+      const result = spawnSync(process.execPath, [pwCli, "test"], {
+        stdio: "inherit",
+        env: cleanEnv,
+      });
+      exitCode = result.status ?? 1;
+    } finally {
+      stopServer();
+    }
+    process.exit(exitCode);
+  })();
 }
 
 console.error(`Unknown test tier '${tier}'. Supported: safe, unit, mocked, local-db, supabase, browser.`);

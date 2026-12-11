@@ -18,7 +18,6 @@ import {
   REGULATORY_AUTHENTICITY_DISCLAIMER,
   ANALYZER_VERSION,
 } from "@/lib/fdr/barcodeAnalyzer";
-import { findInMemoryDocument } from "@/lib/storage/documentRegistry";
 import type { DocumentBarcodeDto, FdrInstrumentDto } from "@/lib/fdr/types";
 
 /**

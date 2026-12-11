@@ -128,15 +128,15 @@ export function getAllAuthSecrets(): string[] {
 }
 
 export function getAuthSecret(): string {
-  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  const secret = process.env.FDR_AUTH_SECRET || process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
   if (!secret) {
     if (process.env.NODE_ENV === "production") {
-      throw new Error("FATAL: AUTH_SECRET must be configured in production environment.");
+      throw new Error("FATAL: AUTH_SECRET or FDR_AUTH_SECRET must be configured in production environment.");
     }
     return "fdr_guardian_dev_secret_insecure_min_32_characters_long_key";
   }
   if (secret.length < 32 && process.env.NODE_ENV === "production") {
-    throw new Error("FATAL: AUTH_SECRET must be at least 32 characters long in production.");
+    throw new Error("FATAL: AUTH_SECRET/FDR_AUTH_SECRET must be at least 32 characters long in production.");
   }
   return secret;
 }

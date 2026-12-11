@@ -42,6 +42,14 @@ jobs:
           node-version: "22"
           cache: "npm"
 
+      - name: Setup Python 3.11 for controlled ML worker tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python ML inference runtime dependencies
+        run: pip install --no-cache-dir scikit-learn==1.5.0 joblib==1.4.2 numpy==1.26.4
+
       - name: Install dependencies
         run: npm ci
 
@@ -61,8 +69,11 @@ jobs:
       - name: Prisma schema validation
         run: npx prisma validate
 
-      - name: Isolated unit & mocked-service suites
-        run: npm test
+      - name: Isolated unit suites
+        run: npm run test:unit
+
+      - name: Isolated mocked-service suites
+        run: npm run test:mocked
 
       - name: Disposable PostgreSQL integration suites
         run: npm run test:db:local

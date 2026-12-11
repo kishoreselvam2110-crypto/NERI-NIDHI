@@ -39,13 +39,6 @@ import {
   History,
   Plus,
   RefreshCw,
-  Building2,
-  Scale,
-  CheckCircle2,
-  AlertTriangle,
-  Send,
-  Check,
-  Clock,
   Landmark,
 } from "lucide-react";
 

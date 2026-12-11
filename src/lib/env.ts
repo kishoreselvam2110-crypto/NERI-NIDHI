@@ -15,8 +15,8 @@ export interface AppConfig {
 
 let cachedConfig: AppConfig | null = null;
 
-export function validateEnvironment(): AppConfig {
-  if (cachedConfig) {
+export function validateEnvironment(options?: { bypassCache?: boolean }): AppConfig {
+  if (cachedConfig && !options?.bypassCache) {
     return cachedConfig;
   }
 
@@ -29,14 +29,19 @@ export function validateEnvironment(): AppConfig {
     throw new Error("FATAL CONFIGURATION ERROR: DATABASE_URL is required in production environment.");
   }
 
-  // 2. AUTH_SECRET
-  const authSecret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "";
+  // 2. AUTH_SECRET / FDR_AUTH_SECRET
+  const authSecret =
+    process.env.FDR_AUTH_SECRET || process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "";
   if (isProd) {
     if (!authSecret) {
-      throw new Error("FATAL SECURITY ERROR: AUTH_SECRET must be configured in production environment.");
+      throw new Error(
+        "FATAL SECURITY ERROR: AUTH_SECRET or FDR_AUTH_SECRET must be configured in production environment."
+      );
     }
     if (authSecret.length < 32) {
-      throw new Error("FATAL SECURITY ERROR: AUTH_SECRET must be at least 32 characters long in production.");
+      throw new Error(
+        "FATAL SECURITY ERROR: AUTH_SECRET/FDR_AUTH_SECRET must be at least 32 characters long in production."
+      );
     }
   }
 

@@ -1,4 +1,4 @@
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import assert from "node:assert";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,6 +6,7 @@ import {
   buildAdvisoryFeaturesFromDocument,
   invokeControlledMlWorker,
   ML_MODEL_GOVERNANCE_CATALOG,
+  shutdownMlWorkerPool,
   validateAdvisoryFeatures,
   verifyModelReadiness,
 } from "../mlScreeningService.ts";
@@ -210,5 +211,49 @@ describe("Phase 06 — Controlled ML Screening Governance & Inference Integratio
     const compRisk = calculateCompositeFdrRisk("fdr-iso", []);
     assert.strictEqual(compRisk.score, 0);
     assert.strictEqual(compRisk.evaluationStatus, "NO_INDICATORS_FOUND");
+  });
+
+  it("5. Enforces bounded concurrent Python worker execution without timeout thrashing", async (t) => {
+    const joblibPath = path.resolve(process.cwd(), "ml-prototype", "fdr_review_prioritizer.joblib");
+    if (!fs.existsSync(joblibPath)) {
+      t.skip("fdr_review_prioritizer.joblib artifact absent");
+      return;
+    }
+
+    const sampleFeatures: Record<string, unknown> = {
+      ocr_confidence: 0.91,
+      qr_mismatch: 0,
+      amount_mismatch: 0,
+      metadata_suspicious_editor: 0,
+      metadata_date_inconsistency: 0,
+      ela_anomaly_score: 0.05,
+      layout_anomaly_count: 0,
+      missing_mandatory_fields: 0,
+      seal_signature_count: 1,
+    };
+
+    const t0 = Date.now();
+    const batch = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        invokeControlledMlWorker({
+          modelKey: "fdr_review_prioritizer",
+          mode: "predict",
+          features: sampleFeatures,
+          timeoutMs: 15_000,
+        })
+      )
+    );
+    const totalMs = Date.now() - t0;
+
+    assert.strictEqual(batch.length, 6);
+    for (const item of batch) {
+      assert.strictEqual(item.status, "OK", `Concurrent worker failed: ${item.error || item.status}`);
+      assert.strictEqual(item.advisorySignal?.isAdvisoryOnly, true);
+    }
+    assert.ok(totalMs < 20_000, `Bounded 6-worker queue took unexpectedly long: ${totalMs}ms`);
+  });
+
+  after(() => {
+    shutdownMlWorkerPool();
   });
 });

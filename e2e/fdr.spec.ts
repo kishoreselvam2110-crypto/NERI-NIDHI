@@ -60,9 +60,15 @@ async function cleanupFixtures() {
   const userIds = [TEST_IDS.userOfficer, TEST_IDS.userAlpha, TEST_IDS.userBeta];
   const instIds = [TEST_IDS.instAlpha, TEST_IDS.instBeta];
 
-  await prisma.fdrForensicStageState.deleteMany({
-    where: { document: { fdrId: { in: fdrIds } } },
-  }).catch(() => {});
+  const docs = await prisma.fdrDocument
+    .findMany({ where: { fdrId: { in: fdrIds } }, select: { id: true } })
+    .catch(() => [] as Array<{ id: string }>);
+  const docIds = docs.map((d) => d.id);
+  if (docIds.length > 0) {
+    await prisma.fdrForensicStageState
+      .deleteMany({ where: { documentId: { in: docIds } } })
+      .catch(() => {});
+  }
   await prisma.fdrForensicJob.deleteMany({ where: { fdrId: { in: fdrIds } } }).catch(() => {});
   await prisma.fdrRiskFinding.deleteMany({ where: { fdrId: { in: fdrIds } } }).catch(() => {});
   await prisma.fdrDocument.deleteMany({ where: { fdrId: { in: fdrIds } } }).catch(() => {});
@@ -87,7 +93,7 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
           id: TEST_IDS.userOfficer,
           email: TEST_IDS.officerEmail,
           password_hash: passwordHash,
-          role: "Regulatory Scrutiny Officer",
+          role: "scrutiny_officer",
         },
         {
           id: TEST_IDS.userAlpha,
@@ -177,7 +183,7 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
     // Unauthenticated /fdr must fail closed without leaking live instruments
     const fdrResponse = await page.goto("/fdr");
     expect(fdrResponse?.status()).toBe(200);
-    await expect(page.getByText("Authentication Required")).toBeVisible();
+    await expect(page.getByText("Authentication Required", { exact: true })).toBeVisible();
 
     // Navigate to /login via Sign In CTA
     await page.getByRole("button", { name: /Sign In/i }).click();
@@ -218,7 +224,7 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
     await page.getByRole("button", { name: /Sign In/i }).click();
     await expect(page).toHaveURL(/\/fdr/);
     await expect(page.getByRole("button", { name: /Sign Out/i })).toBeVisible();
-    await expect(page.getByText("Authentication Required")).toHaveCount(0);
+    await expect(page.getByText("Authentication Required", { exact: true })).toHaveCount(0);
 
     // Sign out revokes session
     await page.getByRole("button", { name: /Sign Out/i }).click();
@@ -255,16 +261,27 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
     expect(pageErrors).toEqual([]);
   });
 
-  test("Scenario 3, 4, 5 & 6b: Upload pipeline, CSV/PDF reports, multi-tenant isolation & security headers", async ({
+  test("Scenario 6b: Security headers and unauthenticated API rejections enforced in browser", async ({
     page,
   }) => {
-    // Verify middleware security headers regardless of DB availability
     const headerRes = await page.goto("/login");
     const headers = headerRes?.headers() || {};
     expect(headers["x-content-type-options"]).toBe("nosniff");
     expect(headers["x-frame-options"]).toBe("DENY");
     expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
 
+    const statuses = await page.evaluate(async () => {
+      const csvR = await fetch("/api/fdr/reports/export?format=csv");
+      const relR = await fetch("/api/fdr/releases");
+      return { csvStatus: csvR.status, relStatus: relR.status };
+    });
+    expect(statuses.csvStatus).toBe(401);
+    expect(statuses.relStatus).toBe(401);
+  });
+
+  test("Scenario 3, 4 & 5: Upload pipeline, CSV/PDF reports & multi-tenant isolation", async ({
+    page,
+  }) => {
     test.skip(
       !hasDisposableDb,
       "Requires LOCAL_TEST_DATABASE_URL disposable PostgreSQL (executed in CI PostgreSQL service job)."
@@ -294,7 +311,7 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
         const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
         const fd = new FormData();
         fd.append("file", new Blob([bin], { type: "application/pdf" }), "pw_test_fdr.pdf");
-        fd.append("documentType", "FDR_RECEIPT");
+        fd.append("documentType", "FDR_CERTIFICATE_SCAN");
         const r = await fetch(`/api/fdr/${fdrId}/documents`, { method: "POST", body: fd });
         return { status: r.status, body: await r.json() };
       },
@@ -316,9 +333,9 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
 
     // 4. Reports: CSV & PDF generation + formula injection neutralization + field exclusion
     const exportChecks = await page.evaluate(async () => {
-      const csvR = await fetch("/api/fdr/reports/export?format=csv&reportType=portfolio_digest");
+      const csvR = await fetch("/api/fdr/reports/export?format=csv&type=portfolio_digest");
       const csvText = await csvR.text();
-      const pdfR = await fetch("/api/fdr/reports/export?format=pdf&reportType=portfolio_digest");
+      const pdfR = await fetch("/api/fdr/reports/export?format=pdf&type=portfolio_digest");
       const pdfPrefix = new TextDecoder().decode((await pdfR.arrayBuffer()).slice(0, 5));
       return {
         csvStatus: csvR.status,

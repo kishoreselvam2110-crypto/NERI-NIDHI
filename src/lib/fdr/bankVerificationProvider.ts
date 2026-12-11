@@ -18,13 +18,11 @@ import { toInrDecimal } from "./money.ts";
 import type {
   BankVerificationMode,
   BankVerificationOutcome,
-  BankVerificationComparisonItem,
   BankVerificationRequestParams,
   BankVerificationResponseDto,
   BankVerificationProviderStatusDto,
   BankVerificationProvider,
 } from "./types.ts";
-import { BANK_VERIFICATION_SANDBOX_DISCLAIMER } from "./types.ts";
 
 /**
  * Synthetic demonstration fixture dataset for the Sandbox Gateway.

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const port = Number(process.env.E2E_PORT || 3100);
+const port = Number(process.env.E2E_PORT || 3219);
 const baseURL = `http://127.0.0.1:${port}`;
 const isolatedDbUrl =
   process.env.LOCAL_TEST_DATABASE_URL ||
@@ -31,20 +31,27 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: `npm run start -- --port ${port} --hostname 127.0.0.1`,
-    url: `${baseURL}/login`,
-    reuseExistingServer: false,
-    timeout: 90_000,
-    env: {
-      NODE_ENV: "production",
-      DATABASE_URL: isolatedDbUrl,
-      FDR_STORAGE_PROVIDER: "local",
-      FDR_AUTH_SECRET:
-        process.env.FDR_AUTH_SECRET ||
-        "playwright-isolated-test-auth-secret-never-used-in-prod-32bytes",
-      ENABLE_SYNTHETIC_DEMO_MODE: "false",
-      ML_SCREENING_ENABLED: "false",
-    },
-  },
+  webServer:
+    process.env.E2E_SKIP_WEBSERVER === "1"
+      ? undefined
+      : {
+          command: `node ./node_modules/next/dist/bin/next start --port ${port} --hostname 127.0.0.1`,
+          url: `${baseURL}/login`,
+          reuseExistingServer: false,
+          timeout: 90_000,
+          env: {
+            NODE_ENV: "production",
+            DATABASE_URL: isolatedDbUrl,
+            FDR_STORAGE_PROVIDER: "local",
+            FDR_AUTH_SECRET:
+              process.env.FDR_AUTH_SECRET ||
+              "playwright-isolated-test-auth-secret-never-used-in-prod-32bytes",
+            AUTH_SECRET:
+              process.env.AUTH_SECRET ||
+              process.env.FDR_AUTH_SECRET ||
+              "playwright-isolated-test-auth-secret-never-used-in-prod-32bytes",
+            ENABLE_SYNTHETIC_DEMO_MODE: "false",
+            ML_SCREENING_ENABLED: "false",
+          },
+        },
 });
