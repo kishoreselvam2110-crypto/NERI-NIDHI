@@ -15,9 +15,6 @@
     "test:supabase": "node scripts/run-test-tier.mjs supabase",
     "test:e2e:browser": "node scripts/run-test-tier.mjs browser"
   },
-  "prisma": {
-    "seed": "node --experimental-strip-types prisma/seed.ts"
-  },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",

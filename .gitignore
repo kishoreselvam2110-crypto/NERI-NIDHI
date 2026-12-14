@@ -42,6 +42,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Prisma 7 generated client
+src/generated/prisma/
+
 # Dependencies and build output
 node_modules/
 .next/

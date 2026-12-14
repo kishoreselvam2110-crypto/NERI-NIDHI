@@ -23,6 +23,7 @@ const eslintConfig = [
       "playwright-report/**",
       "test-results/**",
       "next-env.d.ts",
+      "src/generated/prisma/**",
       "storage/**",
       "prisma/**",
       "ml-prototype/**",
