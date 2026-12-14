@@ -33,8 +33,93 @@ describe("FDR Guardian AI - Phase 2.5 Stage 3: BLK-24-04 Assignment Concurrency 
     );
   });
 
+  it("3.1b: isActiveAssignmentConflict recognizes Prisma 7 @prisma/adapter-pg P2002 metadata via constraint.index and constraint.fields", () => {
+    const adapterIndexErr = {
+      code: "P2002",
+      meta: {
+        modelName: "FdrAssignment",
+        driverAdapterError: {
+          name: "DriverAdapterError",
+          cause: {
+            kind: "UniqueConstraintViolation",
+            originalCode: "23505",
+            constraint: {
+              index: "fdr_assignments_fdrId_active_unique_idx",
+            },
+            table: "fdr_assignments",
+          },
+        },
+      },
+      message: "Unique constraint failed on the constraint: fdr_assignments_fdrId_active_unique_idx",
+    };
+
+    const adapterQuotedFieldsErr = {
+      code: "P2002",
+      meta: {
+        modelName: "FdrAssignment",
+        driverAdapterError: {
+          name: "DriverAdapterError",
+          cause: {
+            kind: "UniqueConstraintViolation",
+            originalCode: "23505",
+            constraint: {
+              fields: ['"fdrId"'],
+            },
+            table: "fdr_assignments",
+          },
+        },
+      },
+      message: "Unique constraint failed",
+    };
+
+    assert.strictEqual(
+      isActiveAssignmentConflict(adapterIndexErr),
+      true,
+      "Must recognize Prisma 7 driverAdapterError.cause.constraint.index"
+    );
+    assert.strictEqual(
+      isActiveAssignmentConflict(adapterQuotedFieldsErr),
+      true,
+      "Must normalize quoted field names in driverAdapterError.cause.constraint.fields"
+    );
+  });
+
   it("3.2: isActiveAssignmentConflict rejects unrelated P2002 unique constraint violations", () => {
-    // P2002 on storage cleanup job storageKey
+    // P2002 on FdrAssignment primary key id collision (legacy & Prisma 7 adapter shapes)
+    const assignmentPkIndexErr = {
+      code: "P2002",
+      meta: {
+        modelName: "FdrAssignment",
+        driverAdapterError: {
+          name: "DriverAdapterError",
+          cause: {
+            kind: "UniqueConstraintViolation",
+            originalCode: "23505",
+            constraint: { index: "fdr_assignments_pkey" },
+            table: "fdr_assignments",
+          },
+        },
+      },
+      message: "Unique constraint failed on the constraint: fdr_assignments_pkey",
+    };
+    const assignmentPkFieldsErr = {
+      code: "P2002",
+      meta: {
+        modelName: "FdrAssignment",
+        driverAdapterError: {
+          name: "DriverAdapterError",
+          cause: {
+            kind: "UniqueConstraintViolation",
+            originalCode: "23505",
+            constraint: { fields: ["id"] },
+            table: "fdr_assignments",
+          },
+        },
+      },
+      message: "Unique constraint failed",
+    };
+
+    // P2002 on storage cleanup job storageKey (legacy & adapter shapes)
     const storageKeyErr = {
       code: "P2002",
       meta: {
@@ -42,6 +127,20 @@ describe("FDR Guardian AI - Phase 2.5 Stage 3: BLK-24-04 Assignment Concurrency 
         modelName: "FdrStorageCleanupJob",
       },
       message: "Unique constraint failed on the fields: (`storageKey`)",
+    };
+    const storageKeyAdapterErr = {
+      code: "P2002",
+      meta: {
+        modelName: "FdrStorageCleanupJob",
+        driverAdapterError: {
+          cause: {
+            kind: "UniqueConstraintViolation",
+            constraint: { index: "fdr_storage_cleanup_jobs_storageKey_key" },
+            table: "fdr_storage_cleanup_jobs",
+          },
+        },
+      },
+      message: "Unique constraint failed",
     };
 
     // P2002 on user email
@@ -55,14 +154,63 @@ describe("FDR Guardian AI - Phase 2.5 Stage 3: BLK-24-04 Assignment Concurrency 
     };
 
     assert.strictEqual(
+      isActiveAssignmentConflict(assignmentPkIndexErr),
+      false,
+      "Must reject FdrAssignment primary key index collision"
+    );
+    assert.strictEqual(
+      isActiveAssignmentConflict(assignmentPkFieldsErr),
+      false,
+      "Must reject FdrAssignment primary key id field collision"
+    );
+    assert.strictEqual(
       isActiveAssignmentConflict(storageKeyErr),
       false,
       "Must return false for P2002 on storageKey"
     );
     assert.strictEqual(
+      isActiveAssignmentConflict(storageKeyAdapterErr),
+      false,
+      "Must return false for Prisma 7 adapter P2002 on storageKey"
+    );
+    assert.strictEqual(
       isActiveAssignmentConflict(userEmailErr),
       false,
       "Must return false for P2002 on User email"
+    );
+  });
+
+  it("3.2b: isActiveAssignmentConflict fails closed on missing or malformed adapter metadata", () => {
+    assert.strictEqual(
+      isActiveAssignmentConflict({
+        code: "P2002",
+        meta: { modelName: "FdrAssignment", driverAdapterError: null },
+        message: "Unique constraint failed",
+      }),
+      false,
+      "Must fail closed when driverAdapterError is null without target or exact index"
+    );
+    assert.strictEqual(
+      isActiveAssignmentConflict({
+        code: "P2002",
+        meta: { modelName: "FdrAssignment", driverAdapterError: { cause: { constraint: {} } } },
+        message: "Unique constraint failed",
+      }),
+      false,
+      "Must fail closed when adapter constraint object is empty"
+    );
+    assert.strictEqual(
+      isActiveAssignmentConflict({
+        code: "P2002",
+        meta: {
+          driverAdapterError: {
+            cause: { constraint: { fields: ["fdrId"] }, table: "other_table" },
+          },
+        },
+        message: "Unique constraint failed",
+      }),
+      false,
+      "Must fail closed when table mismatches fdr_assignments"
     );
   });
 
