@@ -65,103 +65,148 @@ function normalizeIdentifier(identifier: unknown): string {
   return identifier.trim().replace(/^["'`]+|["'`]+$/g, "");
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasOnlyValidFdrIdField(fields: unknown): boolean {
+  if (!Array.isArray(fields) || fields.length !== 1 || typeof fields[0] !== "string") {
+    return false;
+  }
+  return normalizeIdentifier(fields[0]) === "fdrId";
+}
+
+function isLegacyTargetActiveAssignment(target: unknown): boolean {
+  if (Array.isArray(target)) {
+    if (target.length !== 1 || typeof target[0] !== "string") return false;
+    const normalized = normalizeIdentifier(target[0]);
+    return normalized === "fdrId" || normalized === ACTIVE_ASSIGNMENT_UNIQUE_INDEX;
+  }
+  if (typeof target === "string") {
+    const normalized = normalizeIdentifier(target);
+    return normalized === "fdrId" || normalized === ACTIVE_ASSIGNMENT_UNIQUE_INDEX;
+  }
+  return false;
+}
+
 /**
  * Checks whether an error represents a Prisma P2002 unique constraint violation
  * specifically on the active-assignment partial unique index (fdr_assignments_fdrId_active_unique_idx).
  *
- * Supports both legacy Prisma 6 engine metadata (`meta.target`) and Prisma 7
- * PostgreSQL driver adapter metadata (`meta.driverAdapterError.cause.constraint`).
+ * Uses strictly structured Prisma / PostgreSQL driver-adapter metadata (`meta.modelName`,
+ * `meta.target`, and `meta.driverAdapterError.cause.constraint` / `.table`). Never inspects
+ * error message strings (`err.message`, `originalMessage`, etc.).
  *
  * CRITICAL SAFETY REQUIREMENT:
  * Does NOT classify P1001 (database connection error), P2003 (foreign key error),
  * P2034 (transaction serialization error), FdrAssignment PK (`id`) collisions,
- * or other P2002 errors (e.g. on users, institutions, or storage keys)
- * as assignment concurrency conflicts. Fails closed when metadata is absent or ambiguous.
+ * other unique indexes on FdrAssignment, or P2002 errors on other models/tables
+ * as assignment concurrency conflicts. Fails closed when structured metadata is
+ * absent, malformed, contradictory, or ambiguous.
  */
 export function isActiveAssignmentConflict(err: unknown): boolean {
-  if (typeof err !== "object" || err === null) return false;
+  if (!isPlainRecord(err)) return false;
 
-  const anyErr = err as {
-    code?: string;
-    meta?: {
-      target?: unknown;
-      modelName?: string;
-      driverAdapterError?: {
-        cause?: {
-          kind?: string;
-          table?: unknown;
-          constraint?: {
-            fields?: unknown;
-            index?: unknown;
-          };
-        };
-      };
-    };
-    message?: string;
-  };
+  // Must strictly be Prisma P2002 unique constraint violation with structured metadata
+  if (err.code !== "P2002") return false;
+  if (!isPlainRecord(err.meta)) return false;
 
-  // Must strictly be Prisma P2002 unique constraint violation
-  if (anyErr.code !== "P2002") return false;
+  const meta = err.meta;
 
-  const target = anyErr.meta?.target;
-  const modelName = anyErr.meta?.modelName;
-  const message = typeof anyErr.message === "string" ? anyErr.message : "";
-  const adapterCause = anyErr.meta?.driverAdapterError?.cause;
-  const adapterTable =
-    typeof adapterCause?.table === "string" ? normalizeIdentifier(adapterCause.table) : undefined;
-  const adapterConstraint = adapterCause?.constraint;
-  const adapterIndex =
-    typeof adapterConstraint?.index === "string"
-      ? normalizeIdentifier(adapterConstraint.index)
-      : undefined;
-  const adapterFields = Array.isArray(adapterConstraint?.fields)
-    ? adapterConstraint.fields.map((f) => normalizeIdentifier(f))
-    : undefined;
-
-  // Reject explicit mismatches on unrelated models or tables immediately
-  if (modelName && modelName !== "FdrAssignment") {
-    return false;
-  }
-  if (adapterTable && adapterTable !== "fdr_assignments") {
-    return false;
+  // Validate modelName if present
+  let modelName: string | undefined;
+  if (meta.modelName !== undefined) {
+    if (typeof meta.modelName !== "string" || meta.modelName !== "FdrAssignment") {
+      return false;
+    }
+    modelName = meta.modelName;
   }
 
-  // Exact adapter constraint index discrimination (available in @prisma/adapter-pg 7.10.1 when PG sends constraint name)
-  if (adapterIndex !== undefined) {
-    return adapterIndex === ACTIVE_ASSIGNMENT_UNIQUE_INDEX;
+  // Validate Prisma 7 PostgreSQL driver-adapter structured metadata if present
+  let adapterTable: string | undefined;
+  let adapterIndex: string | undefined;
+  let hasValidAdapterFields = false;
+
+  if (meta.driverAdapterError !== undefined) {
+    if (!isPlainRecord(meta.driverAdapterError)) {
+      return false;
+    }
+
+    const cause = meta.driverAdapterError.cause;
+    if (cause !== undefined) {
+      if (!isPlainRecord(cause)) {
+        return false;
+      }
+
+      if (cause.kind !== undefined && cause.kind !== "UniqueConstraintViolation") {
+        return false;
+      }
+
+      if (cause.table !== undefined) {
+        if (typeof cause.table !== "string") {
+          return false;
+        }
+        adapterTable = normalizeIdentifier(cause.table);
+        if (adapterTable !== "fdr_assignments") {
+          return false;
+        }
+      }
+
+      const constraint = cause.constraint;
+      if (constraint !== undefined) {
+        if (!isPlainRecord(constraint)) {
+          return false;
+        }
+
+        if (constraint.foreignKey !== undefined) {
+          return false;
+        }
+
+        const hasIndex = constraint.index !== undefined;
+        const hasFields = constraint.fields !== undefined;
+        if (!hasIndex && !hasFields) {
+          return false;
+        }
+
+        if (hasIndex) {
+          if (typeof constraint.index !== "string") {
+            return false;
+          }
+          adapterIndex = normalizeIdentifier(constraint.index);
+          if (adapterIndex !== ACTIVE_ASSIGNMENT_UNIQUE_INDEX) {
+            return false;
+          }
+        }
+
+        if (hasFields) {
+          if (!hasOnlyValidFdrIdField(constraint.fields)) {
+            return false;
+          }
+          hasValidAdapterFields = true;
+        }
+      }
+    }
   }
 
-  // Adapter constraint fields fallback (if error.constraint omitted by adapter, fail closed unless FdrAssignment context & fdrId)
-  const hasAssignmentContext =
-    modelName === "FdrAssignment" ||
-    adapterTable === "fdr_assignments" ||
-    message.includes("FdrAssignment") ||
-    message.includes("fdr_assignments");
+  // Validate legacy Prisma meta.target if present
+  let hasValidLegacyTarget = false;
+  if (meta.target !== undefined) {
+    if (!isLegacyTargetActiveAssignment(meta.target)) {
+      return false;
+    }
+    hasValidLegacyTarget = true;
+  }
 
+  // Exact partial unique index name uniquely identifies the active-assignment constraint
+  if (adapterIndex === ACTIVE_ASSIGNMENT_UNIQUE_INDEX) {
+    return true;
+  }
+
+  // Adapter constraint.fields and legacy meta.target require explicit structured assignment context
+  const hasAssignmentContext = modelName === "FdrAssignment" || adapterTable === "fdr_assignments";
   if (!hasAssignmentContext) {
     return false;
   }
 
-  if (adapterFields !== undefined) {
-    return adapterFields.includes("fdrId");
-  }
-
-  // Legacy Prisma 6 engine target format
-  if (Array.isArray(target)) {
-    return target.map((t) => normalizeIdentifier(t)).includes("fdrId");
-  }
-  if (typeof target === "string") {
-    const normalizedTarget = normalizeIdentifier(target);
-    return (
-      normalizedTarget === "fdrId" ||
-      normalizedTarget === ACTIVE_ASSIGNMENT_UNIQUE_INDEX ||
-      normalizedTarget.includes(ACTIVE_ASSIGNMENT_UNIQUE_INDEX)
-    );
-  }
-
-  // Strictly scoped constraint-name fallback only when no structured target/adapter constraint was present
-  return (
-    message.includes(ACTIVE_ASSIGNMENT_UNIQUE_INDEX) ||
-    message.includes("FdrAssignment_fdrId_active_unique")
-  );
+  return hasValidAdapterFields || hasValidLegacyTarget;
 }
