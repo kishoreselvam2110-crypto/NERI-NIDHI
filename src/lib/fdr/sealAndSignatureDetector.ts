@@ -29,7 +29,7 @@
 import { rasterizePdfDocument, type PdfRasterizationResult } from "./pdfRasterizer.ts";
 import { PNG } from "pngjs";
 import jpeg from "jpeg-js";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../../generated/prisma/client.ts";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;

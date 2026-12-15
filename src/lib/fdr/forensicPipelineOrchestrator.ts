@@ -15,7 +15,7 @@
  * SIH 2026 | Problem Statement SIH26265
  */
 
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../../generated/prisma/client.ts";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
 import { recordFdrAuditLogTx } from "./auditLog.ts";
 import {

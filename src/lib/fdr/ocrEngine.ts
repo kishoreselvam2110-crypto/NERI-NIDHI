@@ -24,7 +24,7 @@ import fs from "node:fs";
 import jpeg from "jpeg-js";
 import { toInrDecimal } from "./money.ts";
 import { recordFdrAuditLogTx } from "./auditLog.ts";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "../../generated/prisma/client.ts";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable, markDatabaseReachable } from "../db.ts";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;

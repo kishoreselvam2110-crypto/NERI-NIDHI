@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma } from "../../generated/prisma/client.ts";
 
 export const SUPPORTED_CURRENCY = "INR" as const;
 

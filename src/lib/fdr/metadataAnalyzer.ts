@@ -1,6 +1,6 @@
 import exifr from "exifr";
 import { PDFDocument } from "pdf-lib";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../../generated/prisma/client.ts";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;

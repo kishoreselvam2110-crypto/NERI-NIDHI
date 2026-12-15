@@ -4,7 +4,7 @@ import type {
   FdrRenewalState,
   FdrVerificationState,
   Prisma,
-} from "@prisma/client";
+} from "../../generated/prisma/client.ts";
 import prisma from "../db.ts";
 import { recordFdrAuditLogTx } from "./auditLog.ts";
 import { CENTRAL_REGULATORY_ROLES, type AuthContext } from "./auth.ts";

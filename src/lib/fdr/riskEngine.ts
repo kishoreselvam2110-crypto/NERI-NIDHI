@@ -12,7 +12,7 @@
  * - "No indicators found" explicitly does NOT imply "authentic" (direct bank verification required).
  */
 
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../../generated/prisma/client.ts";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;

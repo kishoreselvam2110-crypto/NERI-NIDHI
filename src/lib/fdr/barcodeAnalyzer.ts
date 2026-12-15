@@ -17,7 +17,7 @@ import { createRequire } from "node:module";
 import jpeg from "jpeg-js";
 import { PDFDocument, PDFRawStream, PDFName } from "pdf-lib";
 import zlib from "zlib";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../../generated/prisma/client.ts";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
 import { compareInrAmounts } from "./money.ts";
 
