@@ -8,7 +8,7 @@ import type {
   EvidenceDiscrepancyField,
 } from "@/lib/fdr/types";
 import { OCR_CONFIDENCE_STATUTORY_DISCLAIMER } from "@/lib/fdr/types";
-import { compareEvidenceFields } from "@/lib/fdr/lifecycleService";
+import { compareEvidenceFields } from "@/lib/fdr/lifecycleCalculators";
 import {
   submitFieldCorrectionAction,
   getFdrForensicDetailsAction,

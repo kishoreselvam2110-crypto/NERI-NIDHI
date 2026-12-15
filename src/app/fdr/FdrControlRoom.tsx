@@ -26,7 +26,7 @@ import {
 } from "@/lib/fdr/service";
 import {
   calculateCompositeFdrRisk,
-} from "@/lib/fdr/riskEngine";
+} from "@/lib/fdr/riskCalculator";
 import { useFdrSync } from "@/lib/fdr/useFdrSync";
 import { FdrForensicWorkbench } from "./FdrForensicWorkbench";
 import { MaturityRadarView } from "@/components/fdr/MaturityRadarView";

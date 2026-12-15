@@ -15,7 +15,7 @@ import {
   getFdrForensicDetailsAction,
   requestBankVerificationAction,
 } from "@/lib/fdr/service";
-import { calculateCompositeFdrRisk } from "@/lib/fdr/riskEngine";
+import { calculateCompositeFdrRisk } from "@/lib/fdr/riskCalculator";
 import { ForensicDocumentViewer } from "@/components/fdr/ForensicDocumentViewer";
 import {
   MetadataFieldRow,

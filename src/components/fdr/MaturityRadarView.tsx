@@ -6,7 +6,7 @@ import type {
   MaturityHorizonFilter,
   MaturityFollowUpTask,
 } from "@/lib/fdr/types";
-import { evaluateMaturityFollowUpTasks } from "@/lib/fdr/lifecycleService";
+import { evaluateMaturityFollowUpTasks } from "@/lib/fdr/lifecycleCalculators";
 import {
   Card,
   Badge,
