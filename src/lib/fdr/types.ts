@@ -1707,6 +1707,12 @@ export interface BankVerificationProvider {
 
 export type FdrSyncState = "LIVE" | "SYNCING" | "UPDATED" | "STALE" | "OFFLINE";
 
+export type DatabaseConnectivityStatus =
+  | "CONNECTED"
+  | "UNAUTHENTICATED"
+  | "UNAVAILABLE"
+  | "STANDBY";
+
 export interface FdrSyncMetricsChanges {
   totalPledgedCapitalChanged: boolean;
   activeInstrumentCountChanged: boolean;
@@ -1723,6 +1729,7 @@ export interface FdrSyncResponseDto {
   serverTimestamp: string;
   intervalSeconds: number;
   syncMode: "CONTROLLED_POLLING";
+  databaseVerified?: boolean;
   metrics: CommandCenterMetricsDto;
   alerts: AlertDto[];
   activeAlertsCount: number;

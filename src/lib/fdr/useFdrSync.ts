@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { resolveDatabaseConnectivityStatus } from "./connectivityStatus.ts";
 import type {
   CommandCenterMetricsDto,
   AlertDto,
+  DatabaseConnectivityStatus,
   FdrSyncResponseDto,
   FdrSyncState,
 } from "./types.ts";
@@ -16,6 +18,9 @@ export interface UseFdrSyncOptions {
   enabled?: boolean;
   initialSyncState?: FdrSyncState;
   initialError?: string | null;
+  isAuthenticated?: boolean;
+  initialStatus?: "ONLINE" | "DATABASE_UNAVAILABLE" | "UNAUTHENTICATED" | "ACCESS_DENIED";
+  initialVerifiedDatabaseCheck?: boolean;
 }
 
 export interface UseFdrSyncReturn {
@@ -23,6 +28,7 @@ export interface UseFdrSyncReturn {
   setData: React.Dispatch<React.SetStateAction<CommandCenterMetricsDto>>;
   alerts: AlertDto[];
   syncState: FdrSyncState;
+  connectivityStatus: DatabaseConnectivityStatus;
   lastSyncTime: Date | null;
   lastSuccessfulSyncTime: Date | null;
   error: string | null;
@@ -46,15 +52,45 @@ export function useFdrSync({
   enabled = true,
   initialSyncState = "LIVE",
   initialError = null,
+  isAuthenticated = true,
+  initialStatus,
+  initialVerifiedDatabaseCheck,
 }: UseFdrSyncOptions): UseFdrSyncReturn {
+  const initialHasDbVerification = Boolean(
+    initialVerifiedDatabaseCheck ??
+      (enabled &&
+        isAuthenticated &&
+        initialStatus !== "UNAUTHENTICATED" &&
+        initialStatus !== "ACCESS_DENIED" &&
+        initialStatus !== "DATABASE_UNAVAILABLE" &&
+        initialSyncState !== "OFFLINE" &&
+        initialData.source === "database")
+  );
+  const hasVerifiedInitialTimestamp =
+    initialHasDbVerification && enabled && initialSyncState !== "OFFLINE";
+
   const [data, setData] = useState<CommandCenterMetricsDto>(initialData);
   const [alerts, setAlerts] = useState<AlertDto[]>(initialData.criticalAlerts || []);
   const [syncState, setSyncState] = useState<FdrSyncState>(initialSyncState);
+  const [hasVerifiedDatabaseCheck, setHasVerifiedDatabaseCheck] = useState<boolean>(
+    initialHasDbVerification
+  );
+  const [sessionAuthRequired, setSessionAuthRequired] = useState<boolean>(
+    initialStatus === "UNAUTHENTICATED" || !isAuthenticated
+  );
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(
-    initialSyncState === "OFFLINE" ? null : initialData.timestamp ? new Date(initialData.timestamp) : new Date()
+    hasVerifiedInitialTimestamp
+      ? initialData.timestamp
+        ? new Date(initialData.timestamp)
+        : new Date()
+      : null
   );
   const [lastSuccessfulSyncTime, setLastSuccessfulSyncTime] = useState<Date | null>(
-    initialSyncState === "OFFLINE" ? null : initialData.timestamp ? new Date(initialData.timestamp) : new Date()
+    hasVerifiedInitialTimestamp
+      ? initialData.timestamp
+        ? new Date(initialData.timestamp)
+        : new Date()
+      : null
   );
   const [error, setError] = useState<string | null>(initialError);
   const [isPaused, setIsPaused] = useState<boolean>(false);
@@ -123,6 +159,13 @@ export function useFdrSync({
 
         if (!res.ok) {
           const errBody = await res.json().catch(() => ({}));
+          if (res.status === 401) {
+            setSessionAuthRequired(true);
+            setHasVerifiedDatabaseCheck(false);
+            setError(errBody.message || "Authentication required.");
+            setSyncState(initialSyncState);
+            return;
+          }
           throw new Error(errBody.message || `Server returned status ${res.status}`);
         }
 
@@ -172,6 +215,10 @@ export function useFdrSync({
         setAlerts(payload.alerts);
         setLastSyncTime(serverTime);
         setLastSuccessfulSyncTime(serverTime);
+        setSessionAuthRequired(false);
+        setHasVerifiedDatabaseCheck(
+          next.source === "database" && payload.databaseVerified === true
+        );
         setSyncState("UPDATED");
 
         if (diffs.size > 0) {
@@ -207,6 +254,7 @@ export function useFdrSync({
         }
 
         // Failure behavior: Keep last successful data visible, mark stale & offline
+        setHasVerifiedDatabaseCheck(false);
         setSyncState("OFFLINE");
         setError(errorObj.message || "Failed to reach live banking gateway.");
       } finally {
@@ -216,7 +264,7 @@ export function useFdrSync({
         }
       }
     },
-    [institutionId]
+    [institutionId, initialSyncState]
   );
 
   /**
@@ -372,11 +420,21 @@ export function useFdrSync({
     };
   }, [enabled, pollingIntervalMs, staleThresholdMs, executeSync]);
 
+  const connectivityStatus = resolveDatabaseConnectivityStatus({
+    isAuthenticated: isAuthenticated && !sessionAuthRequired,
+    initialStatus: sessionAuthRequired ? "UNAUTHENTICATED" : initialStatus,
+    syncState,
+    dataSource: data.source,
+    hasVerifiedDatabaseCheck,
+    telemetryEnabled: enabled,
+  });
+
   return {
     data,
     setData,
     alerts,
     syncState,
+    connectivityStatus,
     lastSyncTime,
     lastSuccessfulSyncTime,
     error,

@@ -137,6 +137,7 @@ export async function GET(req: Request) {
       serverTimestamp,
       intervalSeconds: 30,
       syncMode: "CONTROLLED_POLLING",
+      databaseVerified: metrics.source === "database",
       metrics: {
         ...metrics,
         timestamp: serverTimestamp,

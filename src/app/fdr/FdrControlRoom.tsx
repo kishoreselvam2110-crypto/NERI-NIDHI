@@ -72,6 +72,7 @@ export function FdrControlRoom({
     setData,
     alerts: persistentAlerts,
     syncState,
+    connectivityStatus,
     lastSyncTime,
     lastSuccessfulSyncTime,
     error: syncError,
@@ -91,12 +92,13 @@ export function FdrControlRoom({
     enabled: !isAuthBlocked,
     initialSyncState: initialStatus === "DATABASE_UNAVAILABLE" ? "OFFLINE" : "LIVE",
     initialError: initialStatus === "DATABASE_UNAVAILABLE" ? initialError : null,
+    isAuthenticated: !isAuthBlocked && Boolean(currentUser),
+    initialStatus,
+    initialVerifiedDatabaseCheck: initialStatus === "ONLINE" && initialData.source === "database",
   });
 
   const isDatabaseOffline =
-    initialStatus === "DATABASE_UNAVAILABLE" && syncState === "OFFLINE"
-      ? true
-      : syncState === "OFFLINE";
+    connectivityStatus === "UNAVAILABLE" || syncState === "OFFLINE";
 
   const activeUserRole =
     currentUser?.userRole || data.scope.role || "Authenticated Operator";
@@ -913,6 +915,7 @@ export function FdrControlRoom({
       alerts={persistentAlerts}
       unreadAlertsCount={persistentAlerts.filter((a) => !a.isResolved).length}
       syncState={syncState}
+      connectivityStatus={connectivityStatus}
       syncError={syncError}
       isSyncing={isSyncing}
       dataSource={data.source}
@@ -1189,6 +1192,7 @@ export function FdrControlRoom({
           <RegulatoryCommandCenter
             data={data}
             databaseOffline={isDatabaseOffline}
+            connectivityStatus={connectivityStatus}
             onOpenWorkbench={(fdrId) => router.push(`/fdr?tab=workbench&fdrId=${fdrId}`)}
             onNavigateTab={(tab) => router.push(`/fdr?tab=${tab}`)}
             formatCurrency={formatCurrency}

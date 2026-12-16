@@ -3,10 +3,12 @@
 import React, { useState, useMemo } from "react";
 import type {
   CommandCenterMetricsDto,
+  DatabaseConnectivityStatus,
   FdrInstrumentDto,
   FdrVerificationState,
   AuditLogDto,
 } from "@/lib/fdr/types";
+import { getConnectivityDisplayInfo } from "@/lib/fdr/connectivityStatus";
 import {
   Card,
   CardHeader,
@@ -48,6 +50,7 @@ import {
 interface RegulatoryCommandCenterProps {
   data: CommandCenterMetricsDto;
   databaseOffline?: boolean;
+  connectivityStatus?: DatabaseConnectivityStatus;
   onOpenWorkbench: (fdrId: string) => void;
   onNavigateTab: (tab: string) => void;
   formatCurrency: (val: number) => string;
@@ -59,11 +62,19 @@ type ScrutinyQueueFilter = "ALL" | "CRITICAL" | "EXPIRING" | "DEFICIENT" | "UNVE
 export function RegulatoryCommandCenter({
   data,
   databaseOffline = false,
+  connectivityStatus,
   onOpenWorkbench,
   onNavigateTab,
   formatCurrency,
   formatDate,
 }: RegulatoryCommandCenterProps) {
+  const effectiveConnectivity: DatabaseConnectivityStatus =
+    connectivityStatus ??
+    (databaseOffline ? "UNAVAILABLE" : data.source === "database" ? "CONNECTED" : "STANDBY");
+  const vaultConnectivity = getConnectivityDisplayInfo({
+    status: effectiveConnectivity,
+    dataSource: data.source,
+  });
   // ---------------------------------------------------------------------------
   // 1. DATA RECONCILIATION & ELIGIBILITY ACCOUNTING
   // Exclude REPLACED_SUPERSEDED and RELEASED instruments to strictly avoid
@@ -1043,16 +1054,12 @@ export function RegulatoryCommandCenter({
                   PostgreSQL Vault
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                  {databaseOffline
-                    ? "Database Unreachable — Degraded Mode"
-                    : data.source === "database"
-                    ? "Encrypted Ledger Database"
-                    : "Explicit Demonstration Fixtures"}
+                  {vaultConnectivity.vaultSubtitle}
                 </span>
               </div>
               <StatusIndicator
-                state={databaseOffline ? "error" : data.source === "database" ? "live" : "warning"}
-                label={databaseOffline ? "OFFLINE" : data.source === "database" ? "CONNECTED" : "DEMO MODE"}
+                state={vaultConnectivity.vaultIndicatorState}
+                label={vaultConnectivity.vaultIndicatorLabel}
               />
             </div>
 

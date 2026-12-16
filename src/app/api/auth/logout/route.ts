@@ -8,28 +8,34 @@ import {
 import { extractClientIp, recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
 
 export async function POST(req: Request) {
-  const token = extractTokenFromRequest(req);
-  const clientIp = extractClientIp(req);
+  try {
+    const token = extractTokenFromRequest(req);
+    const clientIp = extractClientIp(req);
 
-  if (token) {
-    const session = await verifySessionTokenDurable(token);
-    if (session && session.sessionId) {
-      await revokeSessionDurable(session.sessionId, "USER_LOGOUT", {
-        userId: session.userId,
-        expiresAt: session.expiresAt,
-        ipAddress: clientIp,
-      });
+    if (token) {
+      const session = await verifySessionTokenDurable(token).catch(() => null);
+      if (session && session.sessionId) {
+        await revokeSessionDurable(session.sessionId, "USER_LOGOUT", {
+          userId: session.userId,
+          expiresAt: session.expiresAt,
+          ipAddress: clientIp,
+        }).catch((err) => {
+          console.warn("[Auth API] Non-fatal logout revocation warning:", err);
+        });
 
-      await recordSecurityAuditEvent({
-        eventType: "LOGOUT",
-        severity: "INFO",
-        userId: session.userId,
-        email: session.email,
-        actorRole: session.role,
-        ipAddress: clientIp,
-        targetResource: "/api/auth/logout",
-      });
+        await recordSecurityAuditEvent({
+          eventType: "LOGOUT",
+          severity: "INFO",
+          userId: session.userId,
+          email: session.email,
+          actorRole: session.role,
+          ipAddress: clientIp,
+          targetResource: "/api/auth/logout",
+        }).catch(() => undefined);
+      }
     }
+  } catch (err) {
+    console.warn("[Auth API] Non-fatal logout inspection warning:", err);
   }
 
   const isHttps = req.headers.get("x-forwarded-proto") === "https";

@@ -8,6 +8,10 @@ import {
   getActiveNavItem,
   type NavItem,
 } from "../../navigation.ts";
+import {
+  resolveDatabaseConnectivityStatus,
+  getConnectivityDisplayInfo,
+} from "../connectivityStatus.ts";
 
 describe("PHASE 2 — AppShell & Navigation Architecture Invariants", () => {
   describe("1. Centralized Navigation Configuration & Destinations", () => {
@@ -305,6 +309,65 @@ describe("PHASE 2 — AppShell & Navigation Architecture Invariants", () => {
       assert.ok(states.UPDATED.includes("Transient 2000ms"));
       assert.ok(states.STALE.includes("45s threshold"));
       assert.ok(states.OFFLINE.includes("Network partition"));
+    });
+
+    it("CRITICAL: Unauthenticated or unverified renders NEVER claim Database Connected", () => {
+      // 1. Unauthenticated SSR render even when syncState defaults to LIVE and dataSource is database
+      const unauthStatus = resolveDatabaseConnectivityStatus({
+        isAuthenticated: false,
+        initialStatus: "UNAUTHENTICATED",
+        syncState: "LIVE",
+        dataSource: "database",
+        hasVerifiedDatabaseCheck: false,
+        telemetryEnabled: false,
+      });
+      assert.strictEqual(unauthStatus, "UNAUTHENTICATED");
+      const unauthDisplay = getConnectivityDisplayInfo({ status: unauthStatus, syncState: "LIVE", dataSource: "database" });
+      assert.notStrictEqual(unauthDisplay.headerLabel, "Database Connected");
+      assert.strictEqual(unauthDisplay.vaultIndicatorLabel, "UNAUTHENTICATED");
+      assert.strictEqual(unauthDisplay.badgeLabel, "Unauthenticated");
+
+      // 2. Database unavailable -> UNAVAILABLE
+      const unavailableStatus = resolveDatabaseConnectivityStatus({
+        isAuthenticated: true,
+        initialStatus: "DATABASE_UNAVAILABLE",
+        syncState: "OFFLINE",
+        dataSource: "database",
+        hasVerifiedDatabaseCheck: false,
+        telemetryEnabled: true,
+      });
+      assert.strictEqual(unavailableStatus, "UNAVAILABLE");
+      const unavailableDisplay = getConnectivityDisplayInfo({ status: unavailableStatus, syncState: "OFFLINE" });
+      assert.strictEqual(unavailableDisplay.headerLabel, "Database Unavailable");
+      assert.strictEqual(unavailableDisplay.vaultIndicatorLabel, "UNAVAILABLE");
+
+      // 3. Authenticated render without active telemetry / health check -> STANDBY (never CONNECTED just from HTTP 200)
+      const standbyStatus = resolveDatabaseConnectivityStatus({
+        isAuthenticated: true,
+        initialStatus: "ACCESS_DENIED",
+        syncState: "LIVE",
+        dataSource: "database",
+        hasVerifiedDatabaseCheck: false,
+        telemetryEnabled: false,
+      });
+      assert.strictEqual(standbyStatus, "STANDBY");
+      const standbyDisplay = getConnectivityDisplayInfo({ status: standbyStatus, dataSource: "database" });
+      assert.strictEqual(standbyDisplay.headerLabel, "Telemetry Standby");
+      assert.strictEqual(standbyDisplay.vaultIndicatorLabel, "STANDBY");
+
+      // 4. Verified authenticated DB health check -> CONNECTED
+      const connectedStatus = resolveDatabaseConnectivityStatus({
+        isAuthenticated: true,
+        initialStatus: "ONLINE",
+        syncState: "LIVE",
+        dataSource: "database",
+        hasVerifiedDatabaseCheck: true,
+        telemetryEnabled: true,
+      });
+      assert.strictEqual(connectedStatus, "CONNECTED");
+      const connectedDisplay = getConnectivityDisplayInfo({ status: connectedStatus, syncState: "LIVE", dataSource: "database" });
+      assert.strictEqual(connectedDisplay.headerLabel, "Database Connected");
+      assert.strictEqual(connectedDisplay.vaultIndicatorLabel, "CONNECTED");
     });
   });
 });

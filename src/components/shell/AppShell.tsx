@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { Sidebar } from "./Sidebar";
 import { TopHeader } from "./TopHeader";
 import { ToastProvider } from "../ui/Toast";
-import type { AlertDto, FdrSyncState } from "@/lib/fdr/types";
+import type { AlertDto, DatabaseConnectivityStatus, FdrSyncState } from "@/lib/fdr/types";
 import { cn } from "@/lib/utils";
 
 interface PortfolioMetricsProp {
@@ -23,6 +23,7 @@ interface AppShellProps {
   alerts?: AlertDto[];
   unreadAlertsCount?: number;
   syncState?: FdrSyncState;
+  connectivityStatus?: DatabaseConnectivityStatus;
   syncError?: string | null;
   isSyncing?: boolean;
   onSelectAlertInstrument?: (fdrNumber: string) => void;
@@ -48,6 +49,7 @@ export function AppShell({
   alerts,
   unreadAlertsCount,
   syncState,
+  connectivityStatus,
   syncError,
   isSyncing,
   onSelectAlertInstrument,
@@ -125,6 +127,7 @@ export function AppShell({
             alerts={alerts}
             unreadAlertsCount={unreadAlertsCount}
             syncState={syncState}
+            connectivityStatus={connectivityStatus}
             syncError={syncError}
             isSyncing={isSyncing}
             onSelectAlertInstrument={onSelectAlertInstrument}

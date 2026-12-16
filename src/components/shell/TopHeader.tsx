@@ -21,7 +21,11 @@ import { Dialog, DialogFooter } from "@/components/ui/Dialog";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
-import type { AlertDto, FdrSyncState } from "@/lib/fdr/types";
+import {
+  getConnectivityDisplayInfo,
+  resolveDatabaseConnectivityStatus,
+} from "@/lib/fdr/connectivityStatus";
+import type { AlertDto, DatabaseConnectivityStatus, FdrSyncState } from "@/lib/fdr/types";
 
 interface TopHeaderProps {
   onToggleSidebar: () => void;
@@ -31,6 +35,7 @@ interface TopHeaderProps {
   unreadAlertsCount?: number;
   alerts?: AlertDto[];
   syncState?: FdrSyncState;
+  connectivityStatus?: DatabaseConnectivityStatus;
   syncError?: string | null;
   isSyncing?: boolean;
   onSelectAlertInstrument?: (fdrNumber: string) => void;
@@ -53,6 +58,7 @@ export function TopHeader({
   unreadAlertsCount = 0,
   alerts,
   syncState,
+  connectivityStatus,
   syncError,
   isSyncing = false,
   onSelectAlertInstrument,
@@ -129,25 +135,29 @@ export function TopHeader({
     }
   }
 
+  const effectiveConnectivity =
+    connectivityStatus ??
+    resolveDatabaseConnectivityStatus({
+      isAuthenticated,
+      syncState,
+      dataSource,
+      hasVerifiedDatabaseCheck: Boolean(
+        isAuthenticated && (syncState === "LIVE" || syncState === "UPDATED" || syncState === "SYNCING" || syncState === "STALE")
+      ),
+      telemetryEnabled: Boolean(syncState),
+    });
+
+  const connectivityDisplay = getConnectivityDisplayInfo({
+    status: effectiveConnectivity,
+    syncState,
+    dataSource,
+  });
+
   // Differentiated Connection Telemetry (Workstream A & C)
-  const getTelemetryStatus = (): { state: StatusIndicatorState; label: string } => {
-    if (syncState === "OFFLINE") {
-      return { state: "error", label: "Database Offline" };
-    }
-    if (syncState === "SYNCING") {
-      return { state: "syncing", label: "Syncing..." };
-    }
-    if (syncState === "STALE") {
-      return { state: "warning", label: "Data Stale" };
-    }
-    if (dataSource === "synthetic_seed") {
-      return { state: "warning", label: "Demo Snapshot" };
-    }
-    if (syncState === "LIVE" || syncState === "UPDATED") {
-      return { state: "live", label: "Database Connected" };
-    }
-    return { state: "offline", label: "Telemetry Standby" };
-  };
+  const getTelemetryStatus = (): { state: StatusIndicatorState; label: string } => ({
+    state: connectivityDisplay.headerState,
+    label: connectivityDisplay.headerLabel,
+  });
 
   const telemetry = getTelemetryStatus();
 
@@ -258,13 +268,15 @@ export function TopHeader({
               onClick={() => setNotifOpen(true)}
               className="relative p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border border-slate-200 dark:border-slate-800 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               aria-label={
-                syncState === "OFFLINE"
-                  ? "View notifications (Gateway offline)"
+                effectiveConnectivity === "UNAUTHENTICATED"
+                  ? "View notifications (Authentication required)"
+                  : syncState === "OFFLINE" || effectiveConnectivity === "UNAVAILABLE"
+                  ? "View notifications (Database unavailable)"
                   : `View notifications (${unreadAlertsCount} unread)`
               }
             >
               <Bell className="w-4.5 h-4.5" />
-              {syncState === "OFFLINE" ? (
+              {effectiveConnectivity === "UNAVAILABLE" || syncState === "OFFLINE" ? (
                 <span
                   className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900"
                   title="Alert telemetry offline"
@@ -349,38 +361,15 @@ export function TopHeader({
           <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    dataSource === "database" && syncState !== "OFFLINE"
-                      ? "bg-emerald-500"
-                      : "bg-amber-500"
-                  }`}
-                />
+                <span className={`h-2 w-2 rounded-full ${connectivityDisplay.dotClass}`} />
                 PostgreSQL Database Repository
               </span>
-              <Badge
-                variant={
-                  syncState === "OFFLINE"
-                    ? "rose"
-                    : dataSource === "database"
-                    ? "emerald"
-                    : "amber"
-                }
-                size="sm"
-              >
-                {syncState === "OFFLINE"
-                  ? "Database Offline"
-                  : dataSource === "database"
-                  ? "Connected"
-                  : "Demo Mode Active"}
+              <Badge variant={connectivityDisplay.badgeVariant} size="sm">
+                {connectivityDisplay.badgeLabel}
               </Badge>
             </div>
             <p className="text-slate-600 dark:text-slate-400 font-mono text-[11px]">
-              {syncState === "OFFLINE"
-                ? "PostgreSQL connection unavailable. Portfolio telemetry is in degraded mode until database connectivity recovers."
-                : dataSource === "database"
-                ? "Live PostgreSQL persistence connected via Prisma. Full transactional integrity active."
-                : "Explicit demonstration mode active (ENABLE_SYNTHETIC_DEMO_MODE=true). Synthetic fixtures isolated from live ledger."}
+              {connectivityDisplay.description}
             </p>
           </div>
 
@@ -411,17 +400,17 @@ export function TopHeader({
             <div className="flex items-center justify-between">
               <span className="text-slate-600 dark:text-slate-400">Last Verified Snapshot:</span>
               <span className="text-slate-900 dark:text-slate-200 font-bold">
-                {lastSuccessfulSyncTime ? lastSuccessfulSyncTime.toLocaleTimeString("en-IN") : "Awaiting Database Sync"}
+                {effectiveConnectivity === "UNAUTHENTICATED"
+                  ? "Authentication Required"
+                  : lastSuccessfulSyncTime
+                  ? lastSuccessfulSyncTime.toLocaleTimeString("en-IN")
+                  : "Awaiting Database Sync"}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-600 dark:text-slate-400">Data Environment:</span>
               <span className="text-slate-900 dark:text-slate-200 font-bold">
-                {syncState === "OFFLINE"
-                  ? "Degraded (PostgreSQL Unreachable)"
-                  : dataSource === "database"
-                  ? "PostgreSQL Live Schema"
-                  : "Explicit Demonstration Fixtures"}
+                {connectivityDisplay.environmentLabel}
               </span>
             </div>
           </div>

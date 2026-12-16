@@ -25,6 +25,7 @@ import {
   clearRateLimitStore,
 } from "../rateLimiter.ts";
 import { resolveAuthContext, verifyFdrAccess } from "../../fdr/auth.ts";
+import { isAuthDatabaseConnectivityError } from "../dbConnectivityError.ts";
 
 describe("FDR Guardian AI — Phase 2.7 Stage 1: Core IAM & Authentication Security Suite", () => {
   beforeEach(() => {
@@ -354,5 +355,35 @@ describe("FDR Guardian AI — Phase 2.7 Stage 1: Core IAM & Authentication Secur
     const rivalCheck = verifyFdrAccess(applicant, "inst-col-999");
     assert.strictEqual(rivalCheck.allowed, false);
     assert.ok(rivalCheck.reason?.includes("Access Denied"));
+  });
+
+  // =========================================================================
+  // 6. AUTH DATABASE CONNECTIVITY CLASSIFICATION (JSON 503 vs HTTP 500)
+  // =========================================================================
+
+  it("6.1: Classifies Prisma/pg connectivity errors without swallowing non-DB errors", () => {
+    assert.strictEqual(isAuthDatabaseConnectivityError({ code: "P1001" }), true);
+    assert.strictEqual(
+      isAuthDatabaseConnectivityError({
+        name: "AggregateError",
+        errors: [{ code: "ECONNREFUSED", message: "connect ECONNREFUSED 127.0.0.1:59999" }],
+      }),
+      true
+    );
+    assert.strictEqual(
+      isAuthDatabaseConnectivityError({
+        cause: new Error("timeout exceeded when trying to connect"),
+      }),
+      true
+    );
+    assert.strictEqual(
+      isAuthDatabaseConnectivityError({
+        meta: { driverAdapterError: { name: "DatabaseNotReachable" } },
+      }),
+      true
+    );
+    assert.strictEqual(isAuthDatabaseConnectivityError({ code: "P2022", message: "The column does not exist" }), false);
+    assert.strictEqual(isAuthDatabaseConnectivityError({ code: "P2002", message: "Unique constraint failed" }), false);
+    assert.strictEqual(isAuthDatabaseConnectivityError(new Error("Missing configuration key")), false);
   });
 });
