@@ -315,24 +315,24 @@ export function RegulatoryCommandCenter({
       {/* ===================================================================== */}
       <aside
         aria-label="Statutory Verification Notice"
-        className="rounded-xl border border-amber-300 bg-amber-50/95 dark:border-amber-700/60 dark:bg-amber-950/40 p-4 text-xs text-amber-950 dark:text-amber-200 shadow-xs flex items-start gap-3 transition-colors"
+        className="rounded-xl border border-amber-300 bg-amber-50/95 dark:border-[#E8B45A]/35 dark:bg-[#151821] px-4 py-3 text-xs text-amber-950 dark:text-[#F0F5FF] flex items-start gap-3 transition-colors"
       >
-        <div className="p-1.5 rounded-lg bg-amber-200/80 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 shrink-0 mt-0.5">
-          <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+        <div className="p-1.5 rounded-lg bg-amber-200/80 dark:bg-[#E8B45A]/15 text-amber-800 dark:text-[#E8B45A] shrink-0 mt-0.5">
+          <ShieldCheck className="w-4 h-4" aria-hidden="true" />
         </div>
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="font-extrabold tracking-wide uppercase text-[11px] text-amber-800 dark:text-amber-300 font-mono">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-semibold tracking-wide uppercase text-[11px] text-amber-800 dark:text-[#E8B45A] font-sans">
               AICTE Statutory Scrutiny Decision Support System
             </span>
             <Badge variant="amber" size="sm">
               Regulatory Guidance
             </Badge>
           </div>
-          <p className="leading-relaxed text-slate-700 dark:text-slate-300 text-xs">
+          <p className="leading-relaxed text-slate-700 dark:text-[#A5B5CA] text-xs">
             Automated administrative risk scores, Error Level Analysis (ELA) compression indicators, and OCR extractions
             are preliminary screening metrics designed solely to assist regulatory scrutiny. Automated screening does{" "}
-            <strong className="font-bold text-amber-950 dark:text-amber-200">NOT</strong> constitute proof of bank authenticity
+            <strong className="font-semibold text-amber-950 dark:text-[#F0F5FF]">NOT</strong> constitute proof of bank authenticity
             or genuine lien status. Official statutory clearance strictly requires direct confirmation from the issuing scheduled commercial bank.
           </p>
         </div>
@@ -342,25 +342,19 @@ export function RegulatoryCommandCenter({
       {/* SECTION 2: TOTAL AICTE SECURITY DEPOSIT FUND TRACKING HERO           */}
       {/* ===================================================================== */}
       <Card
-        variant="elevated"
-        className="relative overflow-hidden bg-gradient-to-br from-white via-blue-50/20 to-indigo-50/30 dark:from-slate-900 dark:via-[#0F172A] dark:to-indigo-950/30 border-2 border-blue-200/80 dark:border-blue-900/50 p-6 sm:p-7 shadow-sm space-y-6"
+        variant="default"
+        className="relative overflow-hidden bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] p-6 sm:p-7 space-y-6"
       >
-        {/* Subtle decorative glow */}
-        <div
-          className="absolute -top-16 -right-16 w-80 h-80 bg-blue-500/10 dark:bg-blue-600/15 rounded-full blur-3xl pointer-events-none"
-          aria-hidden="true"
-        />
-
         {/* Header Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-blue-100/80 dark:border-slate-800/80 pb-5 relative z-10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-[#26364C] pb-5">
           <div>
             <div className="flex items-center gap-2.5">
-              <span className="w-3 h-3 rounded-full bg-blue-600 dark:bg-blue-400 shadow-xs shadow-blue-500/50 shrink-0" />
-              <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+              <span className="w-2.5 h-2.5 rounded-full bg-blue-600 dark:bg-[#538BFF] shrink-0" />
+              <h2 className="text-xl font-bold text-slate-900 dark:text-[#F0F5FF] tracking-tight">
                 Total AICTE Security Deposit Fund
               </h2>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
+            <p className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-1">
               Institutional security deposits under active regulatory custody, lien tracking, and forensic surveillance.
             </p>
           </div>
@@ -372,24 +366,24 @@ export function RegulatoryCommandCenter({
                 size="md"
                 title={`${historicalSupersededCount} historical superseded predecessor records isolated to maintain exact audit trail without duplicate capital`}
               >
-                <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                <Clock className="w-3.5 h-3.5 text-blue-600 dark:text-[#538BFF]" aria-hidden="true" />
                 <span>{historicalSupersededCount} Rollover Lineage Archived</span>
               </Badge>
             )}
-            <Badge variant="emerald" size="md" pulse>
+            <Badge variant="emerald" size="md">
               STATUTORY CUSTODY ACTIVE
             </Badge>
           </div>
         </div>
 
         {/* Hero Financial Metrics Row */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 relative z-10">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
-            <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">
+            <span className="text-[11px] font-sans font-semibold uppercase tracking-wider text-slate-500 dark:text-[#91A4BE] block mb-1">
               Active Eligible Principal Under Regulatory Lien
             </span>
             <div className="flex items-baseline gap-3 flex-wrap">
-              <span className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-slate-900 dark:text-white tabular-nums">
+              <span className="text-3xl sm:text-4xl font-bold font-sans tracking-tight text-slate-900 dark:text-[#F0F5FF] tabular-nums">
                 {formatCurrency(totalEligibleCapital)}
               </span>
               <Badge variant="cobalt" size="md">
@@ -398,21 +392,21 @@ export function RegulatoryCommandCenter({
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-xs font-mono">
+          <div className="flex items-center gap-5 text-xs font-sans">
             <div className="text-left lg:text-right">
-              <span className="block text-[11px] text-slate-400 dark:text-slate-500 font-semibold">
+              <span className="block text-[11px] text-slate-400 dark:text-[#91A4BE] font-medium">
                 Verification Coverage
               </span>
-              <strong className="text-base text-emerald-600 dark:text-emerald-400 font-black">
+              <strong className="text-base text-emerald-600 dark:text-[#36C995] font-bold tabular-nums">
                 {verifiedPct.toFixed(1)}% Endorsed
               </strong>
             </div>
-            <div className="h-8 w-px bg-slate-200 dark:bg-slate-700 hidden lg:block" aria-hidden="true" />
+            <div className="h-8 w-px bg-slate-200 dark:bg-[#26364C] hidden lg:block" aria-hidden="true" />
             <div className="text-left lg:text-right">
-              <span className="block text-[11px] text-slate-400 dark:text-slate-500 font-semibold">
+              <span className="block text-[11px] text-slate-400 dark:text-[#91A4BE] font-medium">
                 Reconciliation Balance
               </span>
-              <strong className="text-base text-slate-900 dark:text-white font-black">
+              <strong className="text-base text-slate-900 dark:text-[#F0F5FF] font-bold tabular-nums">
                 100% Balanced
               </strong>
             </div>
@@ -420,16 +414,16 @@ export function RegulatoryCommandCenter({
         </div>
 
         {/* Dynamic Segmented Progress Bar */}
-        <div className="space-y-2 relative z-10">
-          <div className="flex items-center justify-between text-xs font-mono font-semibold">
-            <span className="text-slate-600 dark:text-slate-300">Verification Distribution Breakdown</span>
-            <span className="text-blue-700 dark:text-blue-400 font-bold">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs font-sans font-medium">
+            <span className="text-slate-600 dark:text-[#A5B5CA]">Verification Distribution Breakdown</span>
+            <span className="text-blue-700 dark:text-[#8FB4FF] font-semibold tabular-nums">
               {verifiedInstruments.length} Verified • {pendingInstruments.length} In Scrutiny • {rejectedInstruments.length} Rejected
             </span>
           </div>
 
           <div
-            className="w-full h-3.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex p-0.5 gap-0.5 border border-slate-200/90 dark:border-slate-700 shadow-inner"
+            className="w-full h-3 bg-slate-100 dark:bg-[#0B1423] rounded-full overflow-hidden flex p-0.5 gap-0.5 border border-slate-200/90 dark:border-[#26364C]"
             role="progressbar"
             aria-valuenow={Math.round(verifiedPct)}
             aria-valuemin={0}
@@ -440,7 +434,7 @@ export function RegulatoryCommandCenter({
             {verifiedPct > 0 && (
               <div
                 style={{ width: `${verifiedPct}%` }}
-                className="bg-emerald-500 dark:bg-emerald-400 h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
+                className="bg-emerald-500 dark:bg-[#36C995] h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
                 title={`Verified: ${formatCurrency(verifiedCapital)} (${verifiedPct.toFixed(1)}%)`}
               />
             )}
@@ -448,7 +442,7 @@ export function RegulatoryCommandCenter({
             {pendingPct > 0 && (
               <div
                 style={{ width: `${pendingPct}%` }}
-                className="bg-amber-500 dark:bg-amber-400 h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
+                className="bg-amber-500 dark:bg-[#E8B45A] h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
                 title={`Pending / In Scrutiny: ${formatCurrency(pendingCapital)} (${pendingPct.toFixed(1)}%)`}
               />
             )}
@@ -456,40 +450,40 @@ export function RegulatoryCommandCenter({
             {rejectedPct > 0 && (
               <div
                 style={{ width: `${rejectedPct}%` }}
-                className="bg-rose-500 dark:bg-rose-400 h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
+                className="bg-rose-500 dark:bg-[#E87982] h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
                 title={`Rejected: ${formatCurrency(rejectedCapital)} (${rejectedPct.toFixed(1)}%)`}
               />
             )}
             {/* Empty fallback */}
             {totalEligibleCapital === 0 && (
-              <div className="w-full h-full bg-slate-200 dark:bg-slate-700 rounded-full" />
+              <div className="w-full h-full bg-slate-200 dark:bg-[#142136] rounded-full" />
             )}
           </div>
         </div>
 
         {/* Verification Distribution Legend Pillars */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1 relative z-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
           {/* Pillar 1: Verified */}
           <button
             type="button"
             onClick={() => onNavigateTab("register")}
-            className="p-4 rounded-xl bg-white dark:bg-slate-900/90 border-2 border-emerald-200/90 dark:border-emerald-800/60 hover:border-emerald-400 dark:hover:border-emerald-500 hover:shadow-md transition-all text-left cursor-pointer group shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-emerald-200/90 dark:border-[#26364C] hover:border-emerald-400 dark:hover:border-[#36C995]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36C995]"
           >
-            <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-              <span className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-                <span className="font-bold text-slate-900 dark:text-white">Verified FDR Capital</span>
+            <div className="flex items-center justify-between text-xs font-sans mb-1.5">
+              <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-[#36C995] shrink-0" />
+                <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Verified FDR Capital</span>
               </span>
               <Badge variant="emerald" size="sm">
                 {verifiedPct.toFixed(1)}%
               </Badge>
             </div>
-            <div className="text-lg font-black font-mono text-slate-900 dark:text-white tabular-nums group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+            <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-emerald-700 dark:group-hover:text-[#36C995] transition-colors">
               {formatCurrency(verifiedCapital)}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-1 flex items-center justify-between font-medium">
+            <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
               <span>{verifiedInstruments.length} Instruments</span>
-              <span className="text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+              <span className="text-emerald-700 dark:text-[#4ADBA6] font-semibold bg-emerald-50 dark:bg-[#36C995]/14 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-[#36C995]/30">
                 Bank Endorsed
               </span>
             </div>
@@ -499,23 +493,23 @@ export function RegulatoryCommandCenter({
           <button
             type="button"
             onClick={() => onNavigateTab("workbench")}
-            className="p-4 rounded-xl bg-white dark:bg-slate-900/90 border-2 border-amber-200/90 dark:border-amber-800/60 hover:border-amber-400 dark:hover:border-amber-500 hover:shadow-md transition-all text-left cursor-pointer group shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-amber-200/90 dark:border-[#26364C] hover:border-amber-400 dark:hover:border-[#E8B45A]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8B45A]"
           >
-            <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-              <span className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
-                <span className="font-bold text-slate-900 dark:text-white">Pending / In Scrutiny</span>
+            <div className="flex items-center justify-between text-xs font-sans mb-1.5">
+              <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
+                <span className="w-2 h-2 rounded-full bg-amber-500 dark:bg-[#E8B45A] shrink-0" />
+                <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Pending / In Scrutiny</span>
               </span>
               <Badge variant="amber" size="sm">
                 {pendingPct.toFixed(1)}%
               </Badge>
             </div>
-            <div className="text-lg font-black font-mono text-slate-900 dark:text-white tabular-nums group-hover:text-amber-700 dark:group-hover:text-amber-400 transition-colors">
+            <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-amber-700 dark:group-hover:text-[#E8B45A] transition-colors">
               {formatCurrency(pendingCapital)}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-1 flex items-center justify-between font-medium">
+            <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
               <span>{pendingInstruments.length} Instruments</span>
-              <span className="text-amber-700 dark:text-amber-300 font-bold bg-amber-50 dark:bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800">
+              <span className="text-amber-700 dark:text-[#F0C473] font-semibold bg-amber-50 dark:bg-[#E8B45A]/14 px-2 py-0.5 rounded-md border border-amber-200 dark:border-[#E8B45A]/30">
                 Under Review
               </span>
             </div>
@@ -525,23 +519,23 @@ export function RegulatoryCommandCenter({
           <button
             type="button"
             onClick={() => onNavigateTab("alerts")}
-            className="p-4 rounded-xl bg-white dark:bg-slate-900/90 border-2 border-rose-200/90 dark:border-rose-800/60 hover:border-rose-400 dark:hover:border-rose-500 hover:shadow-md transition-all text-left cursor-pointer group shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-rose-200/90 dark:border-[#26364C] hover:border-rose-400 dark:hover:border-[#E87982]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E87982]"
           >
-            <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-              <span className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-                <span className="font-bold text-slate-900 dark:text-white">Rejected Capital</span>
+            <div className="flex items-center justify-between text-xs font-sans mb-1.5">
+              <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
+                <span className="w-2 h-2 rounded-full bg-rose-500 dark:bg-[#E87982] shrink-0" />
+                <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Rejected Capital</span>
               </span>
               <Badge variant="rose" size="sm">
                 {rejectedPct.toFixed(1)}%
               </Badge>
             </div>
-            <div className="text-lg font-black font-mono text-slate-900 dark:text-white tabular-nums group-hover:text-rose-700 dark:group-hover:text-rose-400 transition-colors">
+            <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-rose-700 dark:group-hover:text-[#E87982] transition-colors">
               {formatCurrency(rejectedCapital)}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-1 flex items-center justify-between font-medium">
+            <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
               <span>{rejectedInstruments.length} Instruments</span>
-              <span className="text-rose-700 dark:text-rose-300 font-bold bg-rose-50 dark:bg-rose-950/60 px-1.5 py-0.5 rounded border border-rose-200 dark:border-rose-800">
+              <span className="text-rose-700 dark:text-[#F29199] font-semibold bg-rose-50 dark:bg-[#E87982]/14 px-2 py-0.5 rounded-md border border-rose-200 dark:border-[#E87982]/30">
                 Disallowed
               </span>
             </div>
@@ -551,23 +545,23 @@ export function RegulatoryCommandCenter({
           <button
             type="button"
             onClick={() => onNavigateTab("register")}
-            className="p-4 rounded-xl bg-white dark:bg-slate-900/90 border-2 border-blue-200/90 dark:border-blue-800/60 hover:border-blue-400 dark:hover:border-blue-500 hover:shadow-md transition-all text-left cursor-pointer group shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-blue-200/90 dark:border-[#26364C] hover:border-blue-400 dark:hover:border-[#538BFF]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#538BFF]"
           >
-            <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-              <span className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-600 shrink-0" />
-                <span className="font-bold text-slate-900 dark:text-white">Total Custody Fund</span>
+            <div className="flex items-center justify-between text-xs font-sans mb-1.5">
+              <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
+                <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-[#538BFF] shrink-0" />
+                <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Total Custody Fund</span>
               </span>
               <Badge variant="cobalt" size="sm">
                 100%
               </Badge>
             </div>
-            <div className="text-lg font-black font-mono text-slate-900 dark:text-white tabular-nums group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
+            <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-blue-700 dark:group-hover:text-[#538BFF] transition-colors">
               {formatCurrency(totalEligibleCapital)}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono mt-1 flex items-center justify-between font-medium">
+            <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
               <span>{eligibleInstruments.length} Total Registered</span>
-              <span className="text-blue-700 dark:text-blue-300 font-bold bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800">
+              <span className="text-blue-700 dark:text-[#8FB4FF] font-semibold bg-blue-50 dark:bg-[#538BFF]/14 px-2 py-0.5 rounded-md border border-blue-200 dark:border-[#538BFF]/30">
                 Reconciled
               </span>
             </div>
@@ -589,14 +583,14 @@ export function RegulatoryCommandCenter({
             value={formatCurrency(activeSum)}
             subtitle={`${activeInstruments.length} Pledged in Regulatory Custody`}
             tone="cobalt"
-            icon={<ShieldCheck className="w-6 h-6 text-blue-600 dark:text-blue-400" aria-hidden="true" />}
+            icon={<ShieldCheck className="w-6 h-6 text-blue-600 dark:text-[#538BFF]" aria-hidden="true" />}
             badge={
               <Badge variant="emerald" size="sm">
                 {data.overview.lienConfirmationRate}% Endorsed
               </Badge>
             }
             onClick={() => onNavigateTab("register")}
-            className="border-2 hover:border-blue-500/80 transition-all"
+            className="hover:border-blue-500/80 dark:hover:border-[#538BFF]/60 transition-all"
           />
 
           {/* Card 2: Expiring Soon */}
@@ -605,14 +599,14 @@ export function RegulatoryCommandCenter({
             value={formatCurrency(expiringSoonSum)}
             subtitle={`${expiringSoonInstruments.length} Due for Renewal / Rollover`}
             tone="amber"
-            icon={<Clock className="w-6 h-6 text-amber-600 dark:text-amber-400" aria-hidden="true" />}
+            icon={<Clock className="w-6 h-6 text-amber-600 dark:text-[#E8B45A]" aria-hidden="true" />}
             badge={
               <Badge variant="amber" size="sm">
                 {data.overview.upcomingMaturitiesCount30D} Urgent (≤30d)
               </Badge>
             }
             onClick={() => onNavigateTab("maturity")}
-            className="border-2 hover:border-amber-500/80 transition-all"
+            className="hover:border-amber-500/80 dark:hover:border-[#E8B45A]/60 transition-all"
           />
 
           {/* Card 3: Matured Elapsed */}
@@ -621,14 +615,14 @@ export function RegulatoryCommandCenter({
             value={formatCurrency(maturedSum)}
             subtitle={`${maturedInstruments.length} Elapsed Awaiting Action`}
             tone="rose"
-            icon={<AlertCircle className="w-6 h-6 text-rose-600 dark:text-rose-400" aria-hidden="true" />}
+            icon={<AlertCircle className="w-6 h-6 text-rose-600 dark:text-[#E87982]" aria-hidden="true" />}
             badge={
               <Badge variant={maturedInstruments.length > 0 ? "rose" : "emerald"} size="sm">
                 {maturedInstruments.length > 0 ? `${maturedInstruments.length} Action Due` : "Cleared"}
               </Badge>
             }
             onClick={() => onNavigateTab("maturity")}
-            className="border-2 hover:border-rose-500/80 transition-all"
+            className="hover:border-rose-500/80 dark:hover:border-[#E87982]/60 transition-all"
           />
 
           {/* Card 4: Discrepancy Flagged */}
@@ -637,7 +631,7 @@ export function RegulatoryCommandCenter({
             value={`${discrepancyMetrics.totalFindings} Open Finding${discrepancyMetrics.totalFindings === 1 ? "" : "s"}`}
             subtitle={`Across ${discrepancyMetrics.uniqueAffectedFdrCount} FDRs (${formatCurrency(discrepancyMetrics.affectedCapital)} capital)`}
             tone="violet"
-            icon={<FileDiff className="w-6 h-6 text-purple-600 dark:text-purple-400" aria-hidden="true" />}
+            icon={<FileDiff className="w-6 h-6 text-purple-600 dark:text-[#B59AFF]" aria-hidden="true" />}
             badge={
               <Badge variant={discrepancyMetrics.criticalFindingsCount > 0 ? "rose" : "amber"} size="sm">
                 {discrepancyMetrics.criticalFindingsCount > 0
@@ -648,7 +642,7 @@ export function RegulatoryCommandCenter({
               </Badge>
             }
             onClick={() => onNavigateTab("alerts")}
-            className="border-2 hover:border-purple-500/80 transition-all"
+            className="hover:border-purple-500/80 dark:hover:border-[#B59AFF]/60 transition-all"
           />
         </div>
       </section>
@@ -658,15 +652,15 @@ export function RegulatoryCommandCenter({
       {/* ===================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column (7 cols): Operational Scrutiny Queue */}
-        <Card variant="elevated" className="lg:col-span-7 border-2 border-slate-200/90 dark:border-slate-800 space-y-4">
-          <CardHeader className="border-b border-slate-100 dark:border-slate-800 pb-3">
+        <Card variant="default" className="lg:col-span-7 border border-slate-200 dark:border-[#26364C] space-y-4">
+          <CardHeader className="border-b border-slate-100 dark:border-[#26364C] pb-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
               <div>
-                <CardTitle className="text-base font-extrabold flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600 dark:bg-blue-400 shadow-xs shadow-blue-500" />
+                <CardTitle className="text-base font-bold flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-[#538BFF]" />
                   <span>Priority Scrutiny &amp; Action Queue</span>
                 </CardTitle>
-                <CardDescription className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <CardDescription className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                   Deposit instruments requiring immediate regulatory review, discrepancy adjudication, or renewal action
                 </CardDescription>
               </div>
@@ -687,19 +681,19 @@ export function RegulatoryCommandCenter({
             {/* Filter and Search Bar */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-slate-400 dark:text-[#91A4BE] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   placeholder="Filter by FDR number, institution, or bank..."
                   value={queueSearch}
                   onChange={(e) => setQueueSearch(e.target.value)}
-                  className="w-full pl-9 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                  className="w-full pl-9 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] text-slate-900 dark:text-[#F0F5FF] placeholder-slate-400 dark:placeholder-[#91A4BE]/70 focus:outline-none focus:ring-2 focus:ring-[#538BFF]/30 focus:border-[#538BFF] transition-all"
                 />
                 {queueSearch && (
                   <button
                     type="button"
                     onClick={() => setQueueSearch("")}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 dark:text-[#91A4BE] dark:hover:text-[#F0F5FF] cursor-pointer"
                   >
                     ✕
                   </button>
@@ -732,18 +726,18 @@ export function RegulatoryCommandCenter({
                       key={pill.key}
                       type="button"
                       onClick={() => setQueueFilter(pill.key as ScrutinyQueueFilter)}
-                      className={`px-2.5 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                      className={`px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                         isActive
-                          ? "bg-blue-600 text-white border-blue-600 dark:bg-blue-500 dark:border-blue-500 shadow-2xs"
-                          : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+                          ? "bg-blue-600 text-white border-blue-600 dark:bg-[#2F68E8] dark:border-[#538BFF]/40"
+                          : "bg-white dark:bg-[#0B1423] text-slate-600 dark:text-[#A5B5CA] border-slate-200 dark:border-[#26364C] hover:bg-slate-50 dark:hover:bg-[#142136] dark:hover:text-[#F0F5FF]"
                       }`}
                     >
                       <span>{pill.label}</span>
                       <span
-                        className={`text-[9px] px-1.5 py-0.2 rounded-full font-mono ${
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-sans tabular-nums ${
                           isActive
                             ? "bg-white/20 text-white"
-                            : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+                            : "bg-slate-100 dark:bg-[#142136] text-slate-600 dark:text-[#91A4BE]"
                         }`}
                       >
                         {pill.count}
@@ -761,17 +755,17 @@ export function RegulatoryCommandCenter({
                   return (
                     <div
                       key={inst.id}
-                      className="p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 hover:border-blue-400 dark:hover:border-blue-500 hover:shadow-xs transition-all space-y-2.5 group"
+                      className="p-3.5 sm:p-4 rounded-xl border border-slate-200 dark:border-[#26364C] bg-white dark:bg-[#0B1423] hover:border-blue-400 dark:hover:border-[#538BFF]/50 transition-all space-y-2.5 group"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded border border-blue-200 dark:border-blue-800">
+                          <span className="font-mono text-xs font-semibold text-blue-700 dark:text-[#8FB4FF] bg-blue-50 dark:bg-[#538BFF]/14 px-2 py-0.5 rounded-md border border-blue-200 dark:border-[#538BFF]/30">
                             {inst.fdrNumber}
                           </span>
-                          <span className="text-xs font-semibold text-slate-900 dark:text-white truncate max-w-[200px]" title={inst.institutionName}>
+                          <span className="text-xs font-semibold text-slate-900 dark:text-[#F0F5FF] truncate max-w-[200px]" title={inst.institutionName}>
                             {inst.institutionName}
                           </span>
-                          <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
+                          <span className="text-[11px] font-mono text-slate-400 dark:text-[#91A4BE]">
                             ({inst.institutionId})
                           </span>
                         </div>
@@ -785,18 +779,18 @@ export function RegulatoryCommandCenter({
                         </div>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs pt-2 border-t border-slate-100 dark:border-slate-800/80 font-mono">
-                        <div className="flex items-center gap-3 text-slate-500 dark:text-slate-400">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs pt-2 border-t border-slate-100 dark:border-[#26364C] font-sans">
+                        <div className="flex items-center gap-3 text-slate-500 dark:text-[#A5B5CA] flex-wrap">
                           <span className="flex items-center gap-1">
-                            <Landmark className="w-3.5 h-3.5 text-slate-400" />
+                            <Landmark className="w-3.5 h-3.5 text-slate-400 dark:text-[#91A4BE]" />
                             <span>{inst.bankName}</span>
                           </span>
                           <span>•</span>
-                          <span className="font-bold text-slate-900 dark:text-white">
+                          <span className="font-semibold text-slate-900 dark:text-[#F0F5FF] tabular-nums">
                             {formatCurrency(inst.amount)}
                           </span>
                           <span>•</span>
-                          <span>Maturity: {formatDate(inst.maturityDate)}</span>
+                          <span className="tabular-nums">Maturity: {formatDate(inst.maturityDate)}</span>
                         </div>
 
                         <Button
@@ -819,7 +813,7 @@ export function RegulatoryCommandCenter({
                       ? `No instruments match the search query "${queueSearch}".`
                       : "All tracked instruments have cleared scrutiny or do not require urgent officer intervention."
                   }
-                  icon={<CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />}
+                  icon={<CheckCircle2 className="w-6 h-6 text-emerald-600 dark:text-[#36C995]" />}
                   className="py-8"
                 />
               )}
@@ -831,7 +825,7 @@ export function RegulatoryCommandCenter({
                     size="sm"
                     rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
                     onClick={() => onNavigateTab("register")}
-                    className="text-blue-600 dark:text-blue-400 font-bold"
+                    className="text-blue-600 dark:text-[#538BFF] font-semibold"
                   >
                     View all {filteredQueueItems.length} actionable instruments in Register
                   </Button>
@@ -842,14 +836,14 @@ export function RegulatoryCommandCenter({
         </Card>
 
         {/* Right Column (5 cols): Multi-Stage Scrutiny Conveyor */}
-        <Card variant="elevated" className="lg:col-span-5 border-2 border-slate-200/90 dark:border-slate-800 space-y-4">
-          <CardHeader className="border-b border-slate-100 dark:border-slate-800 pb-3">
+        <Card variant="default" className="lg:col-span-5 border border-slate-200 dark:border-[#26364C] space-y-4">
+          <CardHeader className="border-b border-slate-100 dark:border-[#26364C] pb-3">
             <div>
-              <CardTitle className="text-base font-extrabold flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-xs shadow-emerald-500" />
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-[#36C995]" />
                 <span>Multi-Stage Scrutiny Conveyor</span>
               </CardTitle>
-              <CardDescription className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <CardDescription className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                 Automated progression from cryptographic ingestion through OCR parsing to human clearance
               </CardDescription>
             </div>
@@ -857,35 +851,35 @@ export function RegulatoryCommandCenter({
 
           <CardContent className="p-4 sm:p-5 pt-0 space-y-3">
             {/* Stage 1: Cryptographic Ingestion */}
-            <div className="p-3.5 rounded-xl border border-blue-200/90 dark:border-blue-900/50 bg-blue-50/40 dark:bg-blue-950/20 space-y-2">
+            <div className="p-3.5 rounded-xl border border-blue-200/90 dark:border-[#26364C] bg-blue-50/40 dark:bg-[#0B1423] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-extrabold text-blue-700 dark:text-blue-400 uppercase tracking-wider">
+                <span className="text-[11px] font-sans font-semibold text-blue-700 dark:text-[#538BFF] uppercase tracking-wider">
                   01 • Ingestion &amp; Integrity Hash
                 </span>
-                <Badge variant="emerald" size="sm" pulse>
+                <Badge variant="emerald" size="sm">
                   ACTIVE
                 </Badge>
               </div>
               <div>
-                <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                <h4 className="text-xs font-semibold text-slate-900 dark:text-[#F0F5FF]">
                   Cryptographic File Vaulting
                 </h4>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                   SHA-256 tamper verification &amp; MIME validation
                 </p>
               </div>
-              <div className="pt-2 border-t border-blue-200/60 dark:border-blue-900/60 flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-400">
+              <div className="pt-2 border-t border-blue-200/60 dark:border-[#26364C] flex items-center justify-between text-[11px] font-sans text-slate-600 dark:text-[#91A4BE]">
                 <span>Total Processed:</span>
-                <strong className="text-slate-900 dark:text-white font-extrabold">
+                <strong className="text-slate-900 dark:text-[#F0F5FF] font-semibold tabular-nums">
                   {pipelineMetrics.uploadedTotal} Scanned Files
                 </strong>
               </div>
             </div>
 
             {/* Stage 2: OCR Text Extraction (NO FABRICATED ACCURACY CLAIM) */}
-            <div className="p-3.5 rounded-xl border border-teal-200/90 dark:border-teal-900/50 bg-teal-50/40 dark:bg-teal-950/20 space-y-2">
+            <div className="p-3.5 rounded-xl border border-teal-200/90 dark:border-[#26364C] bg-teal-50/40 dark:bg-[#0B1423] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-extrabold text-teal-700 dark:text-teal-400 uppercase tracking-wider">
+                <span className="text-[11px] font-sans font-semibold text-teal-700 dark:text-[#23B8C8] uppercase tracking-wider">
                   02 • Neural OCR Extraction
                 </span>
                 <Badge variant="teal" size="sm">
@@ -893,25 +887,25 @@ export function RegulatoryCommandCenter({
                 </Badge>
               </div>
               <div>
-                <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                <h4 className="text-xs font-semibold text-slate-900 dark:text-[#F0F5FF]">
                   Multi-Zone Document Parsing
                 </h4>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                   Key field detection (FDR No, Principal, Lien text, Bank)
                 </p>
               </div>
-              <div className="pt-2 border-t border-teal-200/60 dark:border-teal-900/60 flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-400">
+              <div className="pt-2 border-t border-teal-200/60 dark:border-[#26364C] flex items-center justify-between text-[11px] font-sans text-slate-600 dark:text-[#91A4BE]">
                 <span>Extracted Documents:</span>
-                <strong className="text-teal-800 dark:text-teal-300 font-extrabold">
+                <strong className="text-teal-800 dark:text-[#4ED2E0] font-semibold tabular-nums">
                   {pipelineMetrics.ocrCompleted} Certificates Parsed
                 </strong>
               </div>
             </div>
 
             {/* Stage 3: Forensic Screening */}
-            <div className="p-3.5 rounded-xl border border-amber-200/90 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/20 space-y-2">
+            <div className="p-3.5 rounded-xl border border-amber-200/90 dark:border-[#26364C] bg-amber-50/40 dark:bg-[#0B1423] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-extrabold text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                <span className="text-[11px] font-sans font-semibold text-amber-700 dark:text-[#E8B45A] uppercase tracking-wider">
                   03 • Forensic Screening
                 </span>
                 <Badge variant={discrepancyMetrics.criticalFindingsCount > 0 ? "rose" : "amber"} size="sm">
@@ -919,25 +913,25 @@ export function RegulatoryCommandCenter({
                 </Badge>
               </div>
               <div>
-                <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                <h4 className="text-xs font-semibold text-slate-900 dark:text-[#F0F5FF]">
                   Tamper &amp; ELA Detection
                 </h4>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                   QR barcode reconciliation, ELA resaving, and stamp clustering
                 </p>
               </div>
-              <div className="pt-2 border-t border-amber-200/60 dark:border-amber-900/60 flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-400">
+              <div className="pt-2 border-t border-amber-200/60 dark:border-[#26364C] flex items-center justify-between text-[11px] font-sans text-slate-600 dark:text-[#91A4BE]">
                 <span>Unresolved Findings:</span>
-                <strong className="text-amber-800 dark:text-amber-300 font-extrabold">
+                <strong className="text-amber-800 dark:text-[#F0C473] font-semibold tabular-nums">
                   {pipelineMetrics.flaggedAnomalies} Open Flags
                 </strong>
               </div>
             </div>
 
             {/* Stage 4: Officer Adjudication */}
-            <div className="p-3.5 rounded-xl border border-purple-200/90 dark:border-purple-900/50 bg-purple-50/40 dark:bg-purple-950/20 space-y-2">
+            <div className="p-3.5 rounded-xl border border-purple-200/90 dark:border-[#26364C] bg-purple-50/40 dark:bg-[#0B1423] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-extrabold text-purple-700 dark:text-purple-400 uppercase tracking-wider">
+                <span className="text-[11px] font-sans font-semibold text-purple-700 dark:text-[#B59AFF] uppercase tracking-wider">
                   04 • Officer Adjudication
                 </span>
                 <Badge variant="cobalt" size="sm">
@@ -945,16 +939,16 @@ export function RegulatoryCommandCenter({
                 </Badge>
               </div>
               <div>
-                <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                <h4 className="text-xs font-semibold text-slate-900 dark:text-[#F0F5FF]">
                   Statutory Certification
                 </h4>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                   Human regulatory signoff, bank verification &amp; lien lock-in
                 </p>
               </div>
-              <div className="pt-2 border-t border-purple-200/60 dark:border-purple-900/60 flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-400">
+              <div className="pt-2 border-t border-purple-200/60 dark:border-[#26364C] flex items-center justify-between text-[11px] font-sans text-slate-600 dark:text-[#91A4BE]">
                 <span>Lien Cleared:</span>
-                <strong className="text-emerald-800 dark:text-emerald-300 font-extrabold">
+                <strong className="text-emerald-800 dark:text-[#36C995] font-semibold tabular-nums">
                   {pipelineMetrics.officerConfirmed} Endorsed
                 </strong>
               </div>
@@ -968,14 +962,14 @@ export function RegulatoryCommandCenter({
       {/* ===================================================================== */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Recent Audit Trail (7 cols) */}
-        <Card variant="elevated" className="lg:col-span-7 border-2 border-slate-200/90 dark:border-slate-800 space-y-4">
-          <CardHeader className="border-b border-slate-100 dark:border-slate-800 pb-3 flex items-center justify-between">
+        <Card variant="default" className="lg:col-span-7 border border-slate-200 dark:border-[#26364C] space-y-4">
+          <CardHeader className="border-b border-slate-100 dark:border-[#26364C] pb-3 flex items-center justify-between">
             <div>
-              <CardTitle className="text-base font-extrabold flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-600 dark:bg-blue-400" />
+              <CardTitle className="text-base font-bold flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-[#538BFF]" />
                 <span>Recent Operational Audit Trail</span>
               </CardTitle>
-              <CardDescription className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <CardDescription className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                 Immutable chronological log of regulatory decisions, status updates, and verification events
               </CardDescription>
             </div>
@@ -985,7 +979,7 @@ export function RegulatoryCommandCenter({
               size="xs"
               rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
               onClick={() => onNavigateTab("audit")}
-              className="text-blue-600 dark:text-blue-400 font-bold"
+              className="text-blue-600 dark:text-[#538BFF] font-semibold"
             >
               All Logs
             </Button>
@@ -996,27 +990,27 @@ export function RegulatoryCommandCenter({
               data.recentAuditEvents.slice(0, 4).map((event) => (
                 <div
                   key={event.id}
-                  className="p-3.5 rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 hover:border-blue-300 dark:hover:border-blue-600 transition-colors space-y-1.5"
+                  className="p-3.5 rounded-xl border border-slate-200/90 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] hover:border-blue-300 dark:hover:border-[#538BFF]/40 transition-colors space-y-1.5"
                 >
-                  <div className="flex items-center justify-between text-[11px] font-mono">
+                  <div className="flex items-center justify-between text-[11px] font-sans">
                     <Badge variant="cobalt" size="sm">
                       {event.action}
                     </Badge>
-                    <span className="text-slate-400 dark:text-slate-500 font-medium">
+                    <span className="text-slate-400 dark:text-[#91A4BE] font-mono">
                       {formatDate(event.createdAt)}
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-900 dark:text-white font-bold">
+                  <p className="text-xs text-slate-900 dark:text-[#F0F5FF] font-semibold">
                     {event.actorName}{" "}
-                    <span className="text-slate-500 dark:text-slate-400 font-normal">
+                    <span className="text-slate-500 dark:text-[#A5B5CA] font-normal">
                       ({event.actorRole})
                     </span>
                   </p>
 
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
+                  <p className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans truncate">
                     Ref Instrument:{" "}
-                    <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                    <span className="text-blue-600 dark:text-[#8FB4FF] font-mono font-semibold">
                       {event.fdrNumber || event.entityId}
                     </span>
                   </p>
@@ -1033,10 +1027,10 @@ export function RegulatoryCommandCenter({
         </Card>
 
         {/* System Readiness & Gateways (5 cols) */}
-        <Card variant="elevated" className="lg:col-span-5 border-2 border-slate-200/90 dark:border-slate-800 space-y-4">
-          <CardHeader className="border-b border-slate-100 dark:border-slate-800 pb-3">
+        <Card variant="default" className="lg:col-span-5 border border-slate-200 dark:border-[#26364C] space-y-4">
+          <CardHeader className="border-b border-slate-100 dark:border-[#26364C] pb-3">
             <div>
-              <CardTitle className="text-base font-extrabold flex items-center gap-2">
+              <CardTitle className="text-base font-bold flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                 <span>System Readiness &amp; Gateways</span>
               </CardTitle>
@@ -1046,14 +1040,14 @@ export function RegulatoryCommandCenter({
             </div>
           </CardHeader>
 
-          <CardContent className="p-4 sm:p-5 pt-0 space-y-2.5 text-xs font-mono">
+          <CardContent className="p-4 sm:p-5 pt-0 space-y-2.5 text-xs">
             {/* Tile 1: PostgreSQL Audit Vault */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between">
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] flex items-center justify-between">
               <div>
-                <span className="text-slate-900 dark:text-white font-bold block">
+                <span className="text-slate-900 dark:text-[#F0F5FF] font-semibold block">
                   PostgreSQL Vault
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                <span className="text-[11px] text-slate-500 dark:text-[#A5B5CA] font-medium">
                   {vaultConnectivity.vaultSubtitle}
                 </span>
               </div>
@@ -1064,12 +1058,12 @@ export function RegulatoryCommandCenter({
             </div>
 
             {/* Tile 2: Tesseract Neural OCR */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between">
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] flex items-center justify-between">
               <div>
-                <span className="text-slate-900 dark:text-white font-bold block">
+                <span className="text-slate-900 dark:text-[#F0F5FF] font-semibold block">
                   Tesseract WASM OCR
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                <span className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-medium">
                   v7.0.0 Neural Ingestion Pipeline
                 </span>
               </div>
@@ -1077,12 +1071,12 @@ export function RegulatoryCommandCenter({
             </div>
 
             {/* Tile 3: ELA Compression Analyzer */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between">
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] flex items-center justify-between">
               <div>
-                <span className="text-slate-900 dark:text-white font-bold block">
+                <span className="text-slate-900 dark:text-[#F0F5FF] font-semibold block">
                   ELA Compression Analyzer
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                <span className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-medium">
                   Quantization Matrix Heuristics
                 </span>
               </div>
@@ -1090,12 +1084,12 @@ export function RegulatoryCommandCenter({
             </div>
 
             {/* Tile 4: SFMS Banking Adapter */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between">
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] flex items-center justify-between">
               <div>
-                <span className="text-slate-900 dark:text-white font-bold block">
+                <span className="text-slate-900 dark:text-[#F0F5FF] font-semibold block">
                   SFMS Core Banking Gateway
                 </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                <span className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-medium">
                   Bank-to-Regulator Interface
                 </span>
               </div>

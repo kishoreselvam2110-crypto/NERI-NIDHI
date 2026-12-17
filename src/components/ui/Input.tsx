@@ -42,7 +42,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+            className="block text-xs font-medium text-slate-700 dark:text-[#A5B5CA]"
           >
             {label}
           </label>
@@ -50,7 +50,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
 
         <div className="relative flex items-center">
           {leftIcon && (
-            <span className="absolute left-2.5 text-slate-400 dark:text-slate-500 pointer-events-none flex items-center shrink-0">
+            <span className="absolute left-2.5 text-slate-400 dark:text-[#91A4BE] pointer-events-none flex items-center shrink-0">
               {leftIcon}
             </span>
           )}
@@ -60,12 +60,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             disabled={disabled}
             className={cn(
-              "w-full rounded-lg bg-white dark:bg-slate-900 border text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors duration-150",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:border-blue-600 dark:focus-visible:ring-blue-400",
-              "disabled:opacity-50 disabled:bg-slate-50 dark:disabled:bg-slate-800 disabled:cursor-not-allowed",
+              "w-full rounded-lg bg-white dark:bg-[#0B1423] border text-slate-900 dark:text-[#F0F5FF] placeholder:text-slate-400 dark:placeholder:text-[#91A4BE]/70 transition-colors duration-150",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:border-blue-600 dark:focus-visible:ring-[#538BFF]/40 dark:focus-visible:border-[#538BFF]",
+              "disabled:opacity-50 disabled:bg-slate-50 dark:disabled:bg-[#0D1728] disabled:cursor-not-allowed",
               hasError
-                ? "border-rose-500 focus-visible:ring-rose-500 focus-visible:border-rose-500"
-                : "border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600",
+                ? "border-rose-500 dark:border-[#E87982] focus-visible:ring-rose-500 focus-visible:border-rose-500"
+                : "border-slate-300 dark:border-[#26364C] hover:border-slate-400 dark:hover:border-[#3A5272]",
               leftIcon && "pl-8 sm:pl-9",
               rightIcon && "pr-8 sm:pr-9",
               sizeClasses,
@@ -83,7 +83,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           />
 
           {rightIcon && (
-            <span className="absolute right-2.5 text-slate-400 dark:text-slate-500 flex items-center shrink-0">
+            <span className="absolute right-2.5 text-slate-400 dark:text-[#91A4BE] flex items-center shrink-0">
               {rightIcon}
             </span>
           )}
@@ -92,7 +92,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {errorMessage && (
           <p
             id={`${inputId}-error`}
-            className="text-[11px] text-rose-600 dark:text-rose-400 font-medium"
+            className="text-[11px] text-rose-600 dark:text-[#E87982] font-medium"
           >
             {errorMessage}
           </p>

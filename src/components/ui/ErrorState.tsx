@@ -24,23 +24,23 @@ export function ErrorState({
   return (
     <div
       className={cn(
-        "w-full min-h-[300px] flex flex-col items-center justify-center p-8 text-center space-y-4 bg-white dark:bg-[#0F172A] border border-rose-100 dark:border-rose-950/60 rounded-xl",
+        "w-full min-h-[280px] flex flex-col items-center justify-center p-8 text-center space-y-4 bg-white dark:bg-[#101A2B] border border-rose-100 dark:border-[#E87982]/30 rounded-xl",
         className
       )}
     >
       <IconContainer tone="rose" size="xl" className="shadow-xs">
-        <AlertCircle className="w-6 h-6 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+        <AlertCircle className="w-6 h-6 text-rose-600 dark:text-[#E87982]" aria-hidden="true" />
       </IconContainer>
 
       <div className="max-w-md space-y-1">
-        <h4 className="text-base font-bold text-slate-900 dark:text-slate-100">
+        <h4 className="text-base font-bold text-slate-900 dark:text-[#F0F5FF]">
           {title}
         </h4>
-        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+        <p className="text-xs text-slate-600 dark:text-[#A5B5CA] leading-relaxed">
           {message}
         </p>
         {code && (
-          <code className="inline-block mt-2 font-mono text-[10px] bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-md text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+          <code className="inline-block mt-2 font-mono text-[10px] bg-slate-100 dark:bg-[#0B1423] px-2.5 py-0.5 rounded-md text-slate-600 dark:text-[#91A4BE] border border-slate-200 dark:border-[#26364C]">
             ERR_CODE: {code}
           </code>
         )}

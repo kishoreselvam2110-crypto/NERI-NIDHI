@@ -47,16 +47,18 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-7 shadow-2xl space-y-6">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-2 rounded-full bg-blue-950/70 border border-blue-800 px-3 py-1 text-[11px] font-mono font-bold text-blue-300">
-            FDR GUARDIAN AI · SIH26265
+    <main className="min-h-screen bg-[#F4F7FB] dark:bg-[#080E1B] text-[#0F172A] dark:text-[#F0F5FF] flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-[#26364C] bg-white dark:bg-[#101A2B] p-7 shadow-2xl space-y-6">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-2 rounded-md bg-blue-50 dark:bg-[#538BFF]/12 border border-blue-200 dark:border-[#538BFF]/30 px-2.5 py-1 text-[11px] font-sans font-semibold text-blue-700 dark:text-[#8FB4FF] tracking-wide">
+            <span>FDR Guardian AI</span>
+            <span className="text-[#23B8C8]">·</span>
+            <span className="font-mono">SIH26265</span>
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-white">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-[#F0F5FF]">
             Regulatory &amp; Institutional Sign In
           </h1>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-600 dark:text-[#A5B5CA] leading-relaxed">
             Authenticate with a verified server-issued account to access the FDR Command Center.
           </p>
         </div>
@@ -64,7 +66,7 @@ export default function LoginPage() {
         {errorMessage && (
           <div
             role="alert"
-            className="rounded-xl border border-rose-800 bg-rose-950/70 px-3.5 py-2.5 text-xs text-rose-200 font-medium"
+            className="rounded-xl border border-rose-200 dark:border-[#E87982]/40 bg-rose-50 dark:bg-[#E87982]/12 px-3.5 py-2.5 text-xs text-rose-800 dark:text-[#F29199] font-medium"
           >
             {errorMessage}
           </div>
@@ -74,7 +76,7 @@ export default function LoginPage() {
           <div className="space-y-1.5">
             <label
               htmlFor="login-email"
-              className="block text-xs font-mono font-semibold text-slate-300"
+              className="block text-xs font-medium text-slate-700 dark:text-[#A5B5CA]"
             >
               Institutional / Officer Email
             </label>
@@ -87,14 +89,14 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="officer@regulatory.local"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              className="w-full rounded-xl border border-slate-300 dark:border-[#26364C] bg-slate-50 dark:bg-[#0B1423] px-3.5 py-2.5 text-sm text-slate-900 dark:text-[#F0F5FF] placeholder:text-slate-400 dark:placeholder:text-[#91A4BE]/60 focus:border-[#538BFF] focus:outline-none focus:ring-2 focus:ring-[#538BFF]/30"
             />
           </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="login-password"
-              className="block text-xs font-mono font-semibold text-slate-300"
+              className="block text-xs font-medium text-slate-700 dark:text-[#A5B5CA]"
             >
               Password
             </label>
@@ -106,24 +108,24 @@ export default function LoginPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              className="w-full rounded-xl border border-slate-300 dark:border-[#26364C] bg-slate-50 dark:bg-[#0B1423] px-3.5 py-2.5 text-sm text-slate-900 dark:text-[#F0F5FF] placeholder:text-slate-400 dark:placeholder:text-[#91A4BE]/60 focus:border-[#538BFF] focus:outline-none focus:ring-2 focus:ring-[#538BFF]/30"
             />
           </div>
 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 px-4 py-2.5 text-sm font-bold text-white transition-colors cursor-pointer"
+            className="w-full rounded-xl bg-blue-700 dark:bg-[#2F68E8] hover:bg-blue-800 dark:hover:bg-[#4178F6] disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-white dark:text-[#F0F5FF] border border-transparent dark:border-[#538BFF]/40 transition-colors cursor-pointer"
           >
             {isSubmitting ? "Signing In..." : "Sign In"}
           </button>
         </form>
 
-        <div className="pt-3 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
-          <Link href="/fdr" className="hover:text-slate-200 underline underline-offset-2">
+        <div className="pt-3 border-t border-slate-200 dark:border-[#26364C] flex items-center justify-between text-[11px] text-slate-500 dark:text-[#91A4BE]">
+          <Link href="/fdr" className="hover:text-slate-900 dark:hover:text-[#F0F5FF] underline underline-offset-2">
             Return to /fdr status view
           </Link>
-          <span className="font-mono">HttpOnly Session Guard</span>
+          <span className="font-mono text-[10px]">HttpOnly Session Guard</span>
         </div>
       </div>
     </main>

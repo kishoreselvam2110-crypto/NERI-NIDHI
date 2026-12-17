@@ -449,9 +449,9 @@ export function FdrForensicWorkbench({
       {/* ===================================================================== */}
       {/* 1. WORKSPACE HEADER                                                  */}
       {/* ===================================================================== */}
-      <header className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 transition-colors">
+      <header className="bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-xl p-4 sm:p-5 space-y-4 transition-colors">
         {/* Top Control Bar: Instrument Switcher & Actions */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 dark:border-[#26364C] pb-4">
           <div className="flex items-center gap-3 flex-wrap">
             <Button
               variant="outline"
@@ -466,7 +466,7 @@ export function FdrForensicWorkbench({
             <div className="flex items-center gap-2">
               <label
                 htmlFor="fdr-selector"
-                className="text-xs font-mono text-slate-500 dark:text-slate-400 hidden sm:inline"
+                className="text-xs font-sans font-medium text-slate-500 dark:text-[#91A4BE] hidden sm:inline"
               >
                 Instrument:
               </label>
@@ -474,13 +474,13 @@ export function FdrForensicWorkbench({
                 id="fdr-selector"
                 value={selectedFdrId}
                 onChange={(e) => setSelectedFdrId(e.target.value)}
-                className="px-3 py-1.5 text-xs font-mono font-bold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer min-w-[220px]"
+                className="px-3 py-1.5 text-xs font-sans font-semibold rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:ring-2 focus:ring-[#538BFF] cursor-pointer min-w-[220px]"
               >
                 {instruments.map((inst) => (
                   <option
                     key={inst.id}
                     value={inst.id}
-                    className="dark:bg-slate-900 dark:text-slate-100"
+                    className="dark:bg-[#101A2B] dark:text-[#F0F5FF]"
                   >
                     {inst.fdrNumber} &bull; {inst.bankName} (
                     {formatCurrency(inst.amount)})
@@ -504,7 +504,7 @@ export function FdrForensicWorkbench({
             <Button
               variant="secondary"
               size="sm"
-              leftIcon={<Landmark className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />}
+              leftIcon={<Landmark className="w-3.5 h-3.5 text-purple-600 dark:text-[#B59AFF]" />}
               onClick={() =>
                 setBankSimModal({
                   isOpen: true,
@@ -530,7 +530,7 @@ export function FdrForensicWorkbench({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="font-mono text-base font-extrabold text-slate-900 dark:text-white">
+              <span className="font-mono text-base font-bold text-slate-900 dark:text-[#F0F5FF]">
                 {selectedInstrument?.fdrNumber}
               </span>
               <Badge variant="cobalt" size="sm">
@@ -557,35 +557,35 @@ export function FdrForensicWorkbench({
                 </Badge>
               )}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              <strong className="text-slate-900 dark:text-slate-200 font-semibold">
+            <p className="text-xs text-slate-500 dark:text-[#A5B5CA]">
+              <strong className="text-slate-900 dark:text-[#F0F5FF] font-semibold">
                 {selectedInstrument?.institutionName}
               </strong>{" "}
               &bull; {selectedInstrument?.bankName} (
               {selectedInstrument?.branchName}) &bull; IFSC:{" "}
-              <span className="font-mono text-blue-700 dark:text-blue-400 font-bold">
+              <span className="font-mono text-blue-700 dark:text-[#538BFF] font-semibold">
                 {selectedInstrument?.ifscCode}
               </span>
             </p>
           </div>
 
           {/* Document Vault Selector */}
-          <div className="flex items-center gap-2 self-start md:self-auto text-xs font-mono">
-            <span className="text-slate-500 dark:text-slate-400">Active Scan:</span>
+          <div className="flex items-center gap-2 self-start md:self-auto text-xs font-sans">
+            <span className="text-slate-500 dark:text-[#91A4BE]">Active Scan:</span>
             {documents.length > 0 ? (
               <select
                 value={activeDocument?.id || ""}
                 onChange={(e) => setSelectedDocId(e.target.value)}
-                className="px-2.5 py-1 text-xs font-mono rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer max-w-[220px]"
+                className="px-2.5 py-1 text-xs font-sans rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:ring-2 focus:ring-[#538BFF] cursor-pointer max-w-[220px]"
               >
                 {documents.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
+                  <option key={doc.id} value={doc.id} className="dark:bg-[#101A2B]">
                     {doc.fileName} ({doc.documentType.replace(/_/g, " ")})
                   </option>
                 ))}
               </select>
             ) : (
-              <span className="text-xs text-slate-400 italic">
+              <span className="text-xs text-slate-400 dark:text-[#91A4BE] italic">
                 0 scans in vault
               </span>
             )}
@@ -624,7 +624,7 @@ export function FdrForensicWorkbench({
         {/* =================================================================== */}
         <section
           aria-labelledby="extracted-intelligence-heading"
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl flex flex-col h-full min-h-[560px] overflow-hidden shadow-xs transition-colors"
+          className="bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-xl flex flex-col h-full min-h-[560px] overflow-hidden transition-colors"
         >
           <h3 id="extracted-intelligence-heading" className="sr-only">
             Extracted Intelligence and Forensics Ledger
@@ -636,7 +636,7 @@ export function FdrForensicWorkbench({
             className="flex flex-col h-full space-y-0"
           >
             {/* Sub-tab Navigation */}
-            <div className="p-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/90">
+            <div className="p-3 border-b border-slate-200 dark:border-[#26364C] bg-slate-50/70 dark:bg-[#0D1728]">
               <TabsList className="w-full flex">
                 <TabsTrigger
                   value="fields"
@@ -675,11 +675,11 @@ export function FdrForensicWorkbench({
               {/* SUB-TAB A: EXTRACTED METADATA LEDGER                        */}
               {/* ----------------------------------------------------------- */}
               <TabsContent value="fields" className="space-y-3 mt-0">
-                <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 pb-2">
-                  <span className="font-semibold uppercase text-[10px]">
+                <div className="flex items-center justify-between text-xs font-sans text-slate-500 dark:text-[#91A4BE] border-b border-slate-100 dark:border-[#26364C] pb-2">
+                  <span className="font-semibold uppercase text-[11px] tracking-wider">
                     Statutory Field Provenance
                   </span>
-                  <span className="font-semibold uppercase text-[10px]">
+                  <span className="font-semibold uppercase text-[11px] tracking-wider">
                     Verification Audit State
                   </span>
                 </div>
@@ -999,8 +999,8 @@ export function FdrForensicWorkbench({
               {/* SUB-TAB C: SCRUTINY TIMELINE & AUDIT HISTORY                */}
               {/* ----------------------------------------------------------- */}
               <TabsContent value="timeline" className="space-y-4 mt-0">
-                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                  <span className="text-xs font-mono font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#26364C] pb-2">
+                  <span className="text-xs font-sans font-semibold text-slate-900 dark:text-[#F0F5FF] uppercase tracking-wider">
                     Chronological Scrutiny History
                   </span>
                   <Badge variant="cobalt" size="sm">
@@ -1008,31 +1008,31 @@ export function FdrForensicWorkbench({
                   </Badge>
                 </div>
 
-                <div className="relative pl-6 space-y-5 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
+                <div className="relative pl-6 space-y-5 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-[#26364C]">
                   {/* Stage 1 */}
-                  <div className="relative space-y-1 text-xs font-mono">
-                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-emerald-500 ring-4 ring-white dark:ring-slate-900" />
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-semibold">
+                  <div className="relative space-y-1 text-xs font-sans">
+                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-emerald-500 dark:bg-[#36C995] ring-4 ring-white dark:ring-[#101A2B]" />
+                    <span className="text-[10px] text-slate-500 dark:text-[#91A4BE] block font-semibold uppercase tracking-wider">
                       STAGE 01 &bull; INGESTION &amp; HASH
                     </span>
-                    <strong className="text-slate-900 dark:text-slate-100 block text-xs">
+                    <strong className="text-slate-900 dark:text-[#F0F5FF] block text-xs">
                       Document Vault Upload &amp; Hashing
                     </strong>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    <p className="text-[11px] text-slate-600 dark:text-[#A5B5CA]">
                       SHA-256 cryptographic registration completed. MIME type verified.
                     </p>
                   </div>
 
                   {/* Stage 2 */}
-                  <div className="relative space-y-1 text-xs font-mono">
-                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-emerald-500 ring-4 ring-white dark:ring-slate-900" />
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-semibold">
+                  <div className="relative space-y-1 text-xs font-sans">
+                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-emerald-500 dark:bg-[#36C995] ring-4 ring-white dark:ring-[#101A2B]" />
+                    <span className="text-[10px] text-slate-500 dark:text-[#91A4BE] block font-semibold uppercase tracking-wider">
                       STAGE 02 &bull; OCR EXTRACTION
                     </span>
-                    <strong className="text-slate-900 dark:text-slate-100 block text-xs">
+                    <strong className="text-slate-900 dark:text-[#F0F5FF] block text-xs">
                       Tesseract Neural OCR Pipeline
                     </strong>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    <p className="text-[11px] text-slate-600 dark:text-[#A5B5CA]">
                       Multi-field OCR extraction{" "}
                       {ocrData?.status === "FAILED"
                         ? "failed without yielding text."
@@ -1045,29 +1045,29 @@ export function FdrForensicWorkbench({
                   </div>
 
                   {/* Stage 3 */}
-                  <div className="relative space-y-1 text-xs font-mono">
-                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-blue-600 ring-4 ring-white dark:ring-slate-900" />
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-semibold">
+                  <div className="relative space-y-1 text-xs font-sans">
+                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-blue-600 dark:bg-[#538BFF] ring-4 ring-white dark:ring-[#101A2B]" />
+                    <span className="text-[10px] text-slate-500 dark:text-[#91A4BE] block font-semibold uppercase tracking-wider">
                       STAGE 03 &bull; FORENSIC SCREENING
                     </span>
-                    <strong className="text-slate-900 dark:text-slate-100 block text-xs">
+                    <strong className="text-slate-900 dark:text-[#F0F5FF] block text-xs">
                       Multi-Check Anomaly Screening
                     </strong>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    <p className="text-[11px] text-slate-600 dark:text-[#A5B5CA]">
                       Error Level Analysis (ELA), QR barcode reconciliation, and stamp heuristics evaluated under Rule 14-B.
                     </p>
                   </div>
 
                   {/* Stage 4 */}
-                  <div className="relative space-y-1 text-xs font-mono">
-                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-amber-500 ring-4 ring-white dark:ring-slate-900" />
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-semibold">
+                  <div className="relative space-y-1 text-xs font-sans">
+                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-amber-500 dark:bg-[#E8B45A] ring-4 ring-white dark:ring-[#101A2B]" />
+                    <span className="text-[10px] text-slate-500 dark:text-[#91A4BE] block font-semibold uppercase tracking-wider">
                       STAGE 04 &bull; REGULATORY SCRUTINY
                     </span>
-                    <strong className="text-slate-900 dark:text-slate-100 block text-xs">
+                    <strong className="text-slate-900 dark:text-[#F0F5FF] block text-xs">
                       Officer Adjudication Desk
                     </strong>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    <p className="text-[11px] text-slate-600 dark:text-[#A5B5CA]">
                       Assigned to {currentRole}. Human-in-the-loop review active.
                     </p>
                   </div>
@@ -1090,9 +1090,9 @@ export function FdrForensicWorkbench({
         description="Record official regulatory determination with mandatory compliance justification."
         maxWidth="md"
       >
-        <div className="space-y-4 text-xs font-mono">
+        <div className="space-y-4 text-xs font-sans">
           <div>
-            <label className="text-slate-900 dark:text-slate-100 font-semibold block mb-1">
+            <label className="text-slate-900 dark:text-[#A5B5CA] font-medium block mb-1">
               Determination Decision:
             </label>
             <select
@@ -1107,26 +1107,26 @@ export function FdrForensicWorkbench({
                     | "REJECTED_INSTRUMENT",
                 }))
               }
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+              className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:ring-2 focus:ring-[#538BFF] cursor-pointer"
             >
-              <option value="BANK_CONFIRMED">
+              <option value="BANK_CONFIRMED" className="dark:bg-[#101A2B]">
                 BANK_CONFIRMED (Reconciled with official bank communication)
               </option>
-              <option value="ACCEPTED_RISK">
+              <option value="ACCEPTED_RISK" className="dark:bg-[#101A2B]">
                 ACCEPTED_RISK (Minor discrepancy formally accepted)
               </option>
-              <option value="FALSE_POSITIVE">
+              <option value="FALSE_POSITIVE" className="dark:bg-[#101A2B]">
                 FALSE_POSITIVE (Scan artifact or verified false alarm)
               </option>
-              <option value="REJECTED_INSTRUMENT">
+              <option value="REJECTED_INSTRUMENT" className="dark:bg-[#101A2B]">
                 REJECTED_INSTRUMENT (Deficient security deposit)
               </option>
             </select>
           </div>
 
           <div>
-            <label className="text-slate-900 dark:text-slate-100 font-semibold block mb-1">
-              Regulatory Justification <span className="text-rose-500">*</span>{" "}
+            <label className="text-slate-900 dark:text-[#A5B5CA] font-medium block mb-1">
+              Regulatory Justification <span className="text-rose-500 dark:text-[#E87982]">*</span>{" "}
               (Min 10 characters):
             </label>
             <textarea
@@ -1139,7 +1139,7 @@ export function FdrForensicWorkbench({
                 }))
               }
               placeholder="State the verifiable reason, letter reference, or bank communication details..."
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-slate-400"
+              className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:ring-2 focus:ring-[#538BFF] placeholder:text-slate-400 dark:placeholder:text-[#91A4BE]/70"
             />
           </div>
         </div>
@@ -1171,21 +1171,21 @@ export function FdrForensicWorkbench({
         description="Override automated OCR extraction with scrutinized manual entry. Audit trail will be preserved."
         maxWidth="md"
       >
-        <div className="space-y-3 text-xs font-mono">
+        <div className="space-y-3 text-xs font-sans">
           <div>
-            <label className="text-slate-500 dark:text-slate-400 block mb-1">
+            <label className="text-slate-500 dark:text-[#91A4BE] block mb-1">
               Original Extracted Value:
             </label>
             <input
               type="text"
               disabled
               value={correctionModal.currentValue}
-              className="w-full px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400"
+              className="w-full px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#0B1423]/70 border border-slate-200 dark:border-[#26364C] text-slate-500 dark:text-[#91A4BE] font-mono"
             />
           </div>
 
           <div>
-            <label className="text-slate-900 dark:text-slate-100 font-semibold block mb-1">
+            <label className="text-slate-900 dark:text-[#A5B5CA] font-medium block mb-1">
               Corrected Value:
             </label>
             <input
@@ -1197,13 +1197,13 @@ export function FdrForensicWorkbench({
                   correctedValue: e.target.value,
                 }))
               }
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:ring-2 focus:ring-[#538BFF]"
             />
           </div>
 
           <div>
-            <label className="text-slate-900 dark:text-slate-100 font-semibold block mb-1">
-              Correction Reason <span className="text-rose-500">*</span> (Min 5
+            <label className="text-slate-900 dark:text-[#A5B5CA] font-medium block mb-1">
+              Correction Reason <span className="text-rose-500 dark:text-[#E87982]">*</span> (Min 5
               characters):
             </label>
             <textarea
@@ -1216,7 +1216,7 @@ export function FdrForensicWorkbench({
                 }))
               }
               placeholder="e.g., OCR misread numeral '8' as 'B' due to official seal overlap..."
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-slate-400"
+              className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:ring-2 focus:ring-[#538BFF] placeholder:text-slate-400 dark:placeholder:text-[#91A4BE]/70"
             />
           </div>
         </div>
@@ -1250,9 +1250,9 @@ export function FdrForensicWorkbench({
         description="Query issuing bank's real-time API sandbox to verify lien and ledger balance."
         maxWidth="md"
       >
-        <div className="space-y-4 text-xs font-mono">
+        <div className="space-y-4 text-xs font-sans">
           <div>
-            <label className="text-slate-900 dark:text-slate-100 font-semibold block mb-1">
+            <label className="text-slate-900 dark:text-[#A5B5CA] font-medium block mb-1">
               Select Bank API Scenario:
             </label>
             <select
@@ -1269,45 +1269,45 @@ export function FdrForensicWorkbench({
                     | "UNAVAILABLE",
                 }))
               }
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+              className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:ring-2 focus:ring-[#538BFF] cursor-pointer"
             >
-              <option value="MATCH">
+              <option value="MATCH" className="dark:bg-[#101A2B]">
                 MATCH (Record exists, lien confirmed, balance matches)
               </option>
-              <option value="AMOUNT_MISMATCH">
+              <option value="AMOUNT_MISMATCH" className="dark:bg-[#101A2B]">
                 AMOUNT_MISMATCH (Discrepancy in core ledger balance)
               </option>
-              <option value="NOT_FOUND">
+              <option value="NOT_FOUND" className="dark:bg-[#101A2B]">
                 NOT_FOUND (Reference not found on bank register)
               </option>
-              <option value="INCONCLUSIVE">
+              <option value="INCONCLUSIVE" className="dark:bg-[#101A2B]">
                 INCONCLUSIVE (Requires manual branch confirmation)
               </option>
-              <option value="TIMEOUT">TIMEOUT (Gateway timeout simulation)</option>
-              <option value="UNAVAILABLE">
+              <option value="TIMEOUT" className="dark:bg-[#101A2B]">TIMEOUT (Gateway timeout simulation)</option>
+              <option value="UNAVAILABLE" className="dark:bg-[#101A2B]">
                 UNAVAILABLE (Bank core server downtime)
               </option>
             </select>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-1.5 text-xs">
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] space-y-1.5 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-slate-500 dark:text-[#91A4BE]">
                 Query Target:
               </span>
-              <strong className="text-slate-900 dark:text-slate-100">
+              <strong className="text-slate-900 dark:text-[#F0F5FF]">
                 {selectedInstrument?.bankName} Gateway
               </strong>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500 dark:text-slate-400">
+              <span className="text-slate-500 dark:text-[#91A4BE]">
                 Instrument Ref:
               </span>
-              <strong className="text-blue-700 dark:text-blue-400 font-mono">
+              <strong className="text-blue-700 dark:text-[#8FB4FF] font-mono">
                 {selectedInstrument?.fdrNumber}
               </strong>
             </div>
-            <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-slate-700 text-[11px] text-purple-700 dark:text-purple-300">
+            <div className="flex items-center gap-2 pt-2 border-t border-slate-200 dark:border-[#26364C] text-[11px] text-purple-700 dark:text-[#C8B4FF]">
               <Badge variant="violet" size="sm">
                 SANDBOX SIMULATION
               </Badge>

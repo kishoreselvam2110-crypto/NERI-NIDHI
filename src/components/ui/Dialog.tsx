@@ -130,18 +130,18 @@ export function Dialog({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "relative w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 focus:outline-none",
+          "relative w-full bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150 focus:outline-none",
           maxWidthClasses,
           className
         )}
       >
         {(title || description) && (
-          <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4">
+          <div className="p-5 border-b border-slate-100 dark:border-[#26364C] bg-slate-50/40 dark:bg-[#0B1423] flex items-start justify-between gap-4">
             <div>
               {title && (
                 <h3
                   id="dialog-title"
-                  className="text-base font-bold text-slate-900 dark:text-white"
+                  className="text-base font-bold text-slate-900 dark:text-[#F0F5FF]"
                 >
                   {title}
                 </h3>
@@ -149,7 +149,7 @@ export function Dialog({
               {description && (
                 <p
                   id="dialog-desc"
-                  className="text-xs text-slate-500 dark:text-slate-400 mt-0.5"
+                  className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5"
                 >
                   {description}
                 </p>
@@ -159,7 +159,7 @@ export function Dialog({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="p-1.5 text-slate-400 dark:text-[#91A4BE] hover:text-slate-600 dark:hover:text-[#F0F5FF] rounded-lg hover:bg-slate-100 dark:hover:bg-[#142136] transition-colors cursor-pointer"
               aria-label="Close dialog"
             >
               <X className="w-4 h-4" aria-hidden="true" />
@@ -181,7 +181,7 @@ export function DialogFooter({
   return (
     <div
       className={cn(
-        "mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-3",
+        "mt-5 pt-4 border-t border-slate-100 dark:border-[#26364C] flex items-center justify-end gap-3",
         className
       )}
       {...props}

@@ -25,7 +25,7 @@ export function Header({ title, subtitle, className }: HeaderProps) {
   return (
     <header
       className={cn(
-        "w-full sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md transition-all",
+        "w-full sticky top-0 z-40 border-b border-slate-200/80 dark:border-[#26364C] bg-white/90 dark:bg-[#0D1728]/95 backdrop-blur-md transition-colors",
         className
       )}
     >
@@ -33,36 +33,36 @@ export function Header({ title, subtitle, className }: HeaderProps) {
         {/* Brand / Title */}
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-teal-700 via-teal-600 to-cyan-500 flex items-center justify-center text-white shadow-sm shadow-teal-500/20 group-hover:scale-105 transition-transform">
-              <span className="text-base font-black">🛡️</span>
+            <div className="h-9 w-9 rounded-lg bg-[#2F68E8] flex items-center justify-center text-white shadow-xs">
+              <span className="text-base font-bold">🛡️</span>
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-base font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
+                <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-[#F0F5FF]">
                   FDR Guardian AI
                 </span>
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800/60">
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-teal-50 dark:bg-[#102633] text-teal-700 dark:text-[#23B8C8] border border-teal-200/60 dark:border-[#23B8C8]/30">
                   SIH26265
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden sm:block">
-                Institutional Security Deposit & Forensic Integrity System
+              <p className="text-[11px] text-slate-500 dark:text-[#A5B5CA] font-medium hidden sm:block">
+                Institutional Security Deposit &amp; Forensic Integrity System
               </p>
             </div>
           </Link>
         </div>
 
         {/* Center / Navigation Pills */}
-        <nav className="hidden md:flex items-center gap-1 bg-slate-100/70 dark:bg-slate-900/70 p-1 rounded-xl border border-slate-200/60 dark:border-slate-800/60 text-xs font-semibold">
+        <nav className="hidden md:flex items-center gap-1 bg-slate-100/70 dark:bg-[#0B1423] p-1 rounded-xl border border-slate-200/60 dark:border-[#26364C] text-xs font-medium">
           {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               className={cn(
-                "px-3 py-1.5 rounded-lg transition-all",
+                "px-3 py-1.5 rounded-lg transition-colors",
                 link.active
-                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 shadow-xs font-bold"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/50 dark:hover:bg-slate-800/50"
+                  ? "bg-white dark:bg-[#142136] text-slate-900 dark:text-[#F0F5FF] shadow-xs font-semibold"
+                  : "text-slate-600 dark:text-[#A5B5CA] hover:text-slate-900 dark:hover:text-[#F0F5FF] hover:bg-white/50 dark:hover:bg-[#101A2B]"
               )}
             >
               {link.label}
@@ -74,9 +74,9 @@ export function Header({ title, subtitle, className }: HeaderProps) {
         <div className="flex items-center gap-2.5">
           <Link
             href="/fdr"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-teal-600 to-teal-700 hover:from-teal-700 hover:to-teal-800 shadow-sm shadow-teal-600/20 hover:shadow-teal-600/30 transition-all hover:scale-[1.02] active:scale-[0.98]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold text-white bg-[#2F68E8] hover:bg-[#4178F6] shadow-xs transition-colors"
           >
-            <span className="h-2 w-2 rounded-full bg-teal-200 animate-pulse" />
+            <span className="h-2 w-2 rounded-full bg-blue-200" />
             <span>Launch Control Room →</span>
           </Link>
         </div>

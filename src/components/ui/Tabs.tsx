@@ -78,7 +78,7 @@ export function TabsList({ className, children, ...props }: TabsListProps) {
       role="tablist"
       onKeyDown={handleKeyDown}
       className={cn(
-        "inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-w-full",
+        "inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] rounded-xl overflow-x-auto max-w-full",
         className
       )}
       {...props}
@@ -119,12 +119,12 @@ export function TabsTrigger({
       disabled={disabled}
       onClick={() => ctx.setActiveTab(value)}
       className={cn(
-        "inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 select-none whitespace-nowrap",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900",
+        "inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 select-none whitespace-nowrap cursor-pointer",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#538BFF] focus-visible:ring-offset-2 dark:focus-visible:ring-offset-[#080E1B]",
         "disabled:opacity-50 disabled:pointer-events-none",
         isActive
-          ? "bg-white dark:bg-[#0F172A] text-blue-700 dark:text-blue-400 shadow-xs font-bold"
-          : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/50 dark:hover:bg-slate-800/50",
+          ? "bg-white dark:bg-[#142136] text-blue-700 dark:text-[#F0F5FF] border border-transparent dark:border-[#2F4361] shadow-xs"
+          : "text-slate-600 dark:text-[#A5B5CA] hover:text-slate-900 dark:hover:text-[#F0F5FF] hover:bg-slate-200/50 dark:hover:bg-[#101A2B]",
         className
       )}
       {...props}

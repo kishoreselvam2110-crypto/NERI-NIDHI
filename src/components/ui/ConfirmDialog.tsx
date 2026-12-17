@@ -53,27 +53,27 @@ export function ConfirmDialog({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150"
     >
       <div
-        className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl space-y-4"
+        className="relative w-full max-w-md bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-2xl p-6 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="space-y-1.5">
           <h3
             id="confirm-dialog-title"
-            className="text-base font-bold text-slate-900 dark:text-slate-100"
+            className="text-base font-bold text-slate-900 dark:text-[#F0F5FF]"
           >
             {title}
           </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-600 dark:text-[#A5B5CA] leading-relaxed">
             {description}
           </p>
         </div>
 
-        <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100 dark:border-[#26364C]">
           <button
             type="button"
             disabled={isLoading}
             onClick={onCancel}
-            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors"
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-[#26364C] text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-50 dark:hover:bg-[#142136] dark:hover:text-[#F0F5FF] disabled:opacity-50 transition-colors cursor-pointer"
           >
             {cancelLabel}
           </button>

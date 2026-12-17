@@ -23,34 +23,34 @@ export function StatusIndicator({
     { dot: string; ping: boolean; defaultLabel: string; text: string }
   > = {
     live: {
-      dot: "bg-emerald-600 dark:bg-emerald-400",
+      dot: "bg-emerald-600 dark:bg-[#36C995]",
       ping: false, // Steady state must NOT continuously pulse per regulatory test invariant
       defaultLabel: "Ledger Live",
-      text: "text-emerald-700 dark:text-emerald-400",
+      text: "text-emerald-700 dark:text-[#36C995]",
     },
     syncing: {
-      dot: "bg-blue-600 dark:bg-blue-400",
+      dot: "bg-blue-600 dark:bg-[#538BFF]",
       ping: true,
       defaultLabel: "Syncing Nodes",
-      text: "text-blue-700 dark:text-blue-400",
+      text: "text-blue-700 dark:text-[#8FB4FF]",
     },
     warning: {
-      dot: "bg-amber-500 dark:bg-amber-400",
+      dot: "bg-amber-500 dark:bg-[#E8B45A]",
       ping: true,
       defaultLabel: "Degraded Connection",
-      text: "text-amber-700 dark:text-amber-400",
+      text: "text-amber-700 dark:text-[#E8B45A]",
     },
     error: {
-      dot: "bg-rose-600 dark:bg-rose-400",
+      dot: "bg-rose-600 dark:bg-[#E87982]",
       ping: false,
       defaultLabel: "Connection Severed",
-      text: "text-rose-700 dark:text-rose-400",
+      text: "text-rose-700 dark:text-[#E87982]",
     },
     offline: {
-      dot: "bg-slate-400 dark:bg-slate-500",
+      dot: "bg-slate-400 dark:bg-[#91A4BE]",
       ping: false,
       defaultLabel: "Quarantine Mode",
-      text: "text-slate-500 dark:text-slate-400",
+      text: "text-slate-500 dark:text-[#A5B5CA]",
     },
   };
 
@@ -60,7 +60,7 @@ export function StatusIndicator({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 text-xs font-mono font-medium",
+        "inline-flex items-center gap-1.5 text-xs font-sans font-medium",
         current.text,
         className
       )}

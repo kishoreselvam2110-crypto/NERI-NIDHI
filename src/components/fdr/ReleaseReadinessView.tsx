@@ -167,37 +167,37 @@ export function ReleaseReadinessView({
     switch (state) {
       case "COMPLETE":
         return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-[#0F2421] text-emerald-800 dark:text-[#36C995] border border-emerald-300 dark:border-[#36C995]/30 inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#36C995]" />
             <span>✓ Ready</span>
           </span>
         );
       case "READY_FOR_DECISION":
         return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-blue-100 text-blue-800 border border-blue-300 shadow-2xs inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 dark:bg-[#142136] text-blue-800 dark:text-[#538BFF] border border-blue-300 dark:border-[#538BFF]/30 inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-[#538BFF]" />
             <span>⚖ Decision Ready</span>
           </span>
         );
       case "BLOCKED_DEPENDENCY":
         return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-600 animate-pulse" />
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 dark:bg-[#1E1418] text-rose-800 dark:text-[#E87982] border border-rose-300 dark:border-[#E87982]/30 inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-600 dark:bg-[#E87982]" />
             <span>⛔ Blocked</span>
           </span>
         );
       case "MISSING_EVIDENCE":
         return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 dark:bg-[#151821] text-amber-900 dark:text-[#E8B45A] border border-amber-300 dark:border-[#E8B45A]/30 inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-600 dark:bg-[#E8B45A]" />
             <span>⚠ Missing Docs</span>
           </span>
         );
       case "AWAITING_REVIEW":
       default:
         return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-slate-100 text-slate-800 border border-slate-300 shadow-2xs inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-[#142136] text-slate-800 dark:text-[#A5B5CA] border border-slate-300 dark:border-[#26364C] inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-slate-500 dark:bg-[#91A4BE]" />
             <span>⏱ In Scrutiny</span>
           </span>
         );
@@ -207,15 +207,15 @@ export function ReleaseReadinessView({
   return (
     <div className="space-y-6">
       {/* 1. MANDATED STATUTORY AI SAFEGUARD BANNER */}
-      <div className="p-4 sm:p-5 rounded-2xl border-2 border-blue-300/80 dark:border-blue-800 bg-gradient-to-r from-blue-500/15 via-indigo-500/10 to-blue-500/5 dark:from-blue-950/40 dark:via-indigo-950/30 dark:to-blue-950/20 text-xs text-blue-950 dark:text-blue-200 shadow-sm transition-colors">
+      <div className="p-4 sm:p-5 rounded-xl border border-blue-200 dark:border-[#538BFF]/30 bg-blue-50/70 dark:bg-[#101A2B] text-xs text-blue-950 dark:text-[#A5B5CA] shadow-xs transition-colors">
         <div className="flex items-start gap-3">
-          <span className="text-2xl text-blue-600 dark:text-blue-400 shrink-0">🛡️</span>
+          <span className="text-xl text-blue-600 dark:text-[#538BFF] shrink-0">🛡️</span>
           <div>
-            <h4 className="font-extrabold uppercase tracking-wider font-mono text-xs text-blue-900 dark:text-blue-300 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#3758F9] shadow-xs shadow-blue-500 animate-pulse" />
+            <h4 className="font-semibold uppercase tracking-wider text-xs text-blue-900 dark:text-[#F0F5FF] flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#3758F9] dark:bg-[#538BFF]" />
               <span>Statutory Decision Authority Safeguard</span>
             </h4>
-            <p className="mt-1 leading-relaxed text-blue-900/90 dark:text-blue-200/90 font-medium">
+            <p className="mt-1 leading-relaxed text-blue-900/90 dark:text-[#A5B5CA] font-medium">
               {AI_RELEASE_DECISION_SAFEGUARD}
             </p>
           </div>
@@ -223,13 +223,13 @@ export function ReleaseReadinessView({
       </div>
 
       {isLoading ? (
-        <div className="p-16 text-center text-[#6B7280] dark:text-slate-400 font-mono text-xs bg-white dark:bg-[#0B0F19] rounded-2xl border border-[#E5E7EB] dark:border-slate-800">
-          <span className="animate-spin text-2xl block mb-2 text-[#3758F9]">↻</span>
+        <div className="p-16 text-center text-[#6B7280] dark:text-[#A5B5CA] text-xs bg-white dark:bg-[#101A2B] rounded-xl border border-[#E5E7EB] dark:border-[#26364C]">
+          <span className="animate-spin text-2xl block mb-2 text-[#3758F9] dark:text-[#538BFF]">↻</span>
           Evaluating release readiness requirements and workflow state...
         </div>
       ) : loadError ? (
-        <div className="p-10 text-center font-mono text-xs bg-rose-50/70 dark:bg-rose-950/30 rounded-2xl border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 space-y-3">
-          <p className="font-bold text-sm">
+        <div className="p-10 text-center text-xs bg-rose-50/70 dark:bg-[#1E1418] rounded-xl border border-rose-200 dark:border-[#E87982]/30 text-rose-800 dark:text-[#E87982] space-y-3">
+          <p className="font-semibold text-sm text-rose-950 dark:text-[#F0F5FF]">
             {loadError.isPermissionDenied ? "Authorization Required / Access Denied" : "Unable to Load Release Petitions"}
           </p>
           <p>{loadError.message}</p>
@@ -237,14 +237,14 @@ export function ReleaseReadinessView({
             <button
               type="button"
               onClick={loadReleases}
-              className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+              className="px-4 py-1.5 rounded-lg bg-rose-600 dark:bg-[#E87982] hover:bg-rose-700 dark:hover:bg-[#ef8d95] text-white dark:text-[#080E1B] font-semibold cursor-pointer"
             >
               Retry Query
             </button>
           )}
         </div>
       ) : evaluations.length === 0 ? (
-        <div className="p-12 text-center text-[#6B7280] dark:text-slate-400 font-mono text-xs bg-white dark:bg-[#0B0F19] rounded-2xl border border-[#E5E7EB] dark:border-slate-800">
+        <div className="p-12 text-center text-[#6B7280] dark:text-[#A5B5CA] text-xs bg-white dark:bg-[#101A2B] rounded-xl border border-[#E5E7EB] dark:border-[#26364C]">
           <span className="text-3xl block mb-2">📄</span>
           No active security deposit release petitions currently on file.
         </div>
@@ -252,7 +252,7 @@ export function ReleaseReadinessView({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* 2. PETITION SELECTION COLUMN */}
           <div className="space-y-3">
-            <h3 className="text-xs font-bold font-mono uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280] dark:text-[#91A4BE]">
               Release Petitions Queue ({evaluations.length})
             </h3>
 
@@ -260,25 +260,25 @@ export function ReleaseReadinessView({
               <div
                 key={ev.requestId}
                 onClick={() => setSelectedRequestId(ev.requestId)}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer shadow-xs space-y-2 ${
+                className={`p-4 rounded-xl border transition-all cursor-pointer shadow-xs space-y-2 ${
                   selectedRequestId === ev.requestId
-                    ? "border-[#3758F9] bg-blue-50/60 dark:bg-blue-950/40 ring-2 ring-blue-200 dark:ring-blue-800"
-                    : "border-[#E5E7EB] dark:border-slate-800 bg-white dark:bg-[#0B0F19] hover:border-blue-200 dark:hover:border-blue-700 hover:bg-[#F8FAFC] dark:hover:bg-slate-800/60"
+                    ? "border-[#3758F9] dark:border-[#538BFF] bg-blue-50/60 dark:bg-[#142136] ring-2 ring-blue-200 dark:ring-[#538BFF]/25"
+                    : "border-[#E5E7EB] dark:border-[#26364C] bg-white dark:bg-[#101A2B] hover:border-blue-200 dark:hover:border-[#324763] hover:bg-[#F8FAFC] dark:hover:bg-[#142136]"
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-xs text-[#111827] dark:text-white">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-semibold text-xs text-[#111827] dark:text-[#538BFF]">
                     {ev.fdrNumber}
                   </span>
                   {renderReadinessBadge(ev.readinessState)}
                 </div>
 
-                <p className="text-xs font-semibold text-[#111827] dark:text-slate-200 truncate">
+                <p className="text-xs font-semibold text-[#111827] dark:text-[#F0F5FF] truncate">
                   {ev.institutionName}
                 </p>
 
-                <div className="flex items-center justify-between text-[11px] font-mono text-[#6B7280] dark:text-slate-400 pt-1 border-t border-[#F3F4F6] dark:border-slate-800">
-                  <span>Amount: {formatCurrency(ev.requestedAmount)}</span>
+                <div className="flex items-center justify-between text-[11px] text-[#6B7280] dark:text-[#A5B5CA] pt-1.5 border-t border-[#F3F4F6] dark:border-[#26364C]">
+                  <span className="tabular-nums font-medium">Amount: {formatCurrency(ev.requestedAmount)}</span>
                   <span>{ev.currentStatus.replace(/_/g, " ")}</span>
                 </div>
               </div>
@@ -288,40 +288,40 @@ export function ReleaseReadinessView({
           {/* 3. DETAILED READINESS DOSSIER */}
           {selectedEvaluation && (
             <div className="lg:col-span-2 space-y-5">
-              <div className="bg-white dark:bg-[#0B0F19] border border-[#E5E7EB] dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E7EB] dark:border-slate-800 pb-3">
+              <div className="bg-white dark:bg-[#101A2B] border border-[#E5E7EB] dark:border-[#26364C] rounded-xl p-5 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E7EB] dark:border-[#26364C] pb-3.5">
                   <div>
-                    <span className="text-[10px] font-mono font-bold text-[#6B7280] dark:text-slate-400 uppercase">
+                    <span className="text-[10px] font-semibold tracking-wider text-[#6B7280] dark:text-[#91A4BE] uppercase">
                       Statutory Release Dossier #{selectedEvaluation.requestId}
                     </span>
-                    <h2 className="text-base font-bold text-[#111827] dark:text-white font-mono mt-0.5">
-                      {selectedEvaluation.fdrNumber} — {selectedEvaluation.institutionName}
+                    <h2 className="text-base font-semibold text-[#111827] dark:text-[#F0F5FF] mt-0.5">
+                      <span className="font-mono text-[#3758F9] dark:text-[#538BFF]">{selectedEvaluation.fdrNumber}</span> — {selectedEvaluation.institutionName}
                     </h2>
                   </div>
 
                   <div className="text-right">
-                    <span className="text-xl font-black font-mono text-[#3758F9] dark:text-blue-400 block tabular-nums">
+                    <span className="text-xl font-semibold text-[#3758F9] dark:text-[#F0F5FF] block tabular-nums">
                       {formatCurrency(selectedEvaluation.requestedAmount)}
                     </span>
-                    <span className="text-[10px] text-[#6B7280] dark:text-slate-400 font-mono">
+                    <span className="text-[11px] text-[#6B7280] dark:text-[#91A4BE] tabular-nums">
                       Submitted: {formatDate(selectedEvaluation.submissionDate)}
                     </span>
                   </div>
                 </div>
 
                 {/* Status Bar */}
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-800 text-xs">
+                <div className="flex items-center justify-between p-3.5 rounded-xl bg-[#F8FAFC] dark:bg-[#0B1423] border border-[#E5E7EB] dark:border-[#26364C] text-xs">
                   <div>
-                    <span className="text-[#6B7280] dark:text-slate-400 text-[10px] uppercase font-mono font-bold block">
+                    <span className="text-[#6B7280] dark:text-[#91A4BE] text-[10px] uppercase font-semibold tracking-wider block">
                       Current Workflow State
                     </span>
-                    <span className="font-bold font-mono text-[#111827] dark:text-white">
+                    <span className="font-semibold text-[#111827] dark:text-[#F0F5FF]">
                       {selectedEvaluation.currentStatus.replace(/_/g, " ")}
                     </span>
                   </div>
 
                   <div className="text-right">
-                    <span className="text-[#6B7280] dark:text-slate-400 text-[10px] uppercase font-mono font-bold block">
+                    <span className="text-[#6B7280] dark:text-[#91A4BE] text-[10px] uppercase font-semibold tracking-wider block mb-0.5">
                       Readiness Status
                     </span>
                     {renderReadinessBadge(selectedEvaluation.readinessState)}
@@ -329,19 +329,19 @@ export function ReleaseReadinessView({
                 </div>
 
                 {/* AI Evidence Recommendation (Strictly Advisory) */}
-                <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-950/40 text-xs space-y-1">
-                  <div className="flex items-center gap-1.5 font-bold font-mono text-[#3758F9] dark:text-blue-400 text-[11px]">
+                <div className="p-3.5 rounded-xl border border-blue-200 dark:border-[#538BFF]/30 bg-blue-50/60 dark:bg-[#142136] text-xs space-y-1">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#3758F9] dark:text-[#538BFF] text-[11px]">
                     <span>💡</span>
                     <span>AI Advisory Analysis (Advisory Only):</span>
                   </div>
-                  <p className="text-[#1E3A8A] dark:text-blue-200 leading-relaxed">
+                  <p className="text-[#1E3A8A] dark:text-[#A5B5CA] leading-relaxed">
                     {selectedEvaluation.aiRecommendation}
                   </p>
                 </div>
 
                 {/* 5-State Requirements Checklist */}
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold font-mono uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-[#6B7280] dark:text-[#91A4BE]">
                     Statutory Release Requirements Checklist
                   </h4>
 
@@ -351,10 +351,10 @@ export function ReleaseReadinessView({
                         key={req.key}
                         className={`p-3 rounded-xl border flex items-start justify-between gap-3 text-xs ${
                           req.status === "MET"
-                            ? "border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/40"
+                            ? "border-emerald-200 dark:border-[#36C995]/30 bg-emerald-50/60 dark:bg-[#0F2421]"
                             : req.status === "BLOCKED"
-                            ? "border-rose-200 dark:border-rose-900/60 bg-rose-50/60 dark:bg-rose-950/40"
-                            : "border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/40"
+                            ? "border-rose-200 dark:border-[#E87982]/30 bg-rose-50/60 dark:bg-[#1E1418]"
+                            : "border-amber-200 dark:border-[#E8B45A]/30 bg-amber-50/60 dark:bg-[#151821]"
                         }`}
                       >
                         <div className="space-y-0.5">
@@ -362,30 +362,30 @@ export function ReleaseReadinessView({
                             <span
                               className={`font-bold ${
                                 req.status === "MET"
-                                  ? "text-emerald-700 dark:text-emerald-400"
+                                  ? "text-emerald-700 dark:text-[#36C995]"
                                   : req.status === "BLOCKED"
-                                  ? "text-rose-700 dark:text-rose-400"
-                                  : "text-amber-700 dark:text-amber-400"
+                                  ? "text-rose-700 dark:text-[#E87982]"
+                                  : "text-amber-700 dark:text-[#E8B45A]"
                               }`}
                             >
                               {req.status === "MET" ? "✓" : req.status === "BLOCKED" ? "⛔" : "⚠"}
                             </span>
-                            <span className="font-bold text-[#111827] dark:text-white">
+                            <span className="font-semibold text-[#111827] dark:text-[#F0F5FF]">
                               {req.title}
                             </span>
                           </div>
-                          <p className="text-[#4B5563] dark:text-slate-300 text-[11px]">
+                          <p className="text-[#4B5563] dark:text-[#A5B5CA] text-[11px]">
                             {req.explanation}
                           </p>
                         </div>
 
                         <span
-                          className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${
                             req.status === "MET"
-                              ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700"
+                              ? "bg-emerald-100 dark:bg-[#0B1423] text-emerald-800 dark:text-[#36C995] border border-emerald-300 dark:border-[#36C995]/40"
                               : req.status === "BLOCKED"
-                              ? "bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700"
-                              : "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                              ? "bg-rose-100 dark:bg-[#0B1423] text-rose-800 dark:text-[#E87982] border border-rose-300 dark:border-[#E87982]/40"
+                              : "bg-amber-100 dark:bg-[#0B1423] text-amber-800 dark:text-[#E8B45A] border border-amber-300 dark:border-[#E8B45A]/40"
                           }`}
                         >
                           {req.status}
@@ -397,11 +397,11 @@ export function ReleaseReadinessView({
 
                 {/* Blocked Dependencies Alert */}
                 {selectedEvaluation.blockedDependencies.length > 0 && (
-                  <div className="p-3.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/40 text-xs text-rose-950 dark:text-rose-200 space-y-1">
-                    <span className="font-bold font-mono text-[11px] text-rose-700 dark:text-rose-400 block">
+                  <div className="p-3.5 rounded-xl border border-rose-200 dark:border-[#E87982]/30 bg-rose-50/80 dark:bg-[#1E1418] text-xs text-rose-950 dark:text-[#E87982] space-y-1">
+                    <span className="font-semibold text-[11px] text-rose-700 dark:text-[#E87982] block">
                       ⛔ BLOCKING CONDITIONS DETECTED:
                     </span>
-                    <ul className="list-disc pl-4 space-y-0.5 text-rose-900 dark:text-rose-300">
+                    <ul className="list-disc pl-4 space-y-0.5 text-rose-900 dark:text-[#F0A0A8]">
                       {selectedEvaluation.blockedDependencies.map((b, idx) => (
                         <li key={idx}>{b}</li>
                       ))}
@@ -410,13 +410,13 @@ export function ReleaseReadinessView({
                 )}
 
                 {/* Workflow Actions Bar */}
-                <div className="pt-4 border-t border-[#E5E7EB] dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
+                <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#26364C] flex items-center justify-between flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => onOpenWorkbench(selectedEvaluation.fdrId)}
-                    className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-800 hover:bg-[#F3F4F6] dark:hover:bg-slate-700 text-[#111827] dark:text-white transition-colors cursor-pointer shadow-xs"
+                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#142136] hover:bg-[#F3F4F6] dark:hover:bg-[#192842] text-[#111827] dark:text-[#F0F5FF] transition-colors cursor-pointer"
                   >
-                    Open Forensic Workbench 🔬
+                    Open Forensic Workbench
                   </button>
 
                   <div className="flex items-center gap-2 flex-wrap">
@@ -426,14 +426,14 @@ export function ReleaseReadinessView({
                         key={target}
                         type="button"
                         onClick={() => handleOpenTransition(target)}
-                        className={`px-3.5 py-1.5 text-xs font-bold rounded-lg cursor-pointer transition-colors shadow-xs ${
+                        className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-colors shadow-xs ${
                           target === "APPROVED"
-                            ? "bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                            ? "bg-emerald-600 dark:bg-[#36C995] hover:bg-emerald-700 dark:hover:bg-[#49d9a6] text-white dark:text-[#080E1B]"
                             : target === "REJECTED"
-                            ? "bg-rose-600 hover:bg-rose-700 text-white"
+                            ? "bg-rose-600 dark:bg-[#E87982] hover:bg-rose-700 dark:hover:bg-[#ef8d95] text-white dark:text-[#080E1B]"
                             : target === "DISBURSED"
-                            ? "bg-[#3758F9] hover:bg-[#2B44C9] text-white"
-                            : "bg-white dark:bg-slate-800 hover:bg-[#F8FAFC] dark:hover:bg-slate-700 text-[#111827] dark:text-white border border-[#E5E7EB] dark:border-slate-700"
+                            ? "bg-[#2F68E8] hover:bg-[#4178F6] text-white"
+                            : "bg-white dark:bg-[#142136] hover:bg-[#F8FAFC] dark:hover:bg-[#192842] text-[#111827] dark:text-[#F0F5FF] border border-[#E5E7EB] dark:border-[#26364C]"
                         }`}
                       >
                         {target === "UNDER_SCRUTINY"
@@ -457,20 +457,20 @@ export function ReleaseReadinessView({
 
       {/* 4. WORKFLOW TRANSITION MODAL */}
       {transitionModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#0B0F19] border border-[#E5E7EB] dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="border-b border-[#E5E7EB] dark:border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-[#111827] dark:text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white dark:bg-[#101A2B] border border-[#E5E7EB] dark:border-[#26364C] rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="border-b border-[#E5E7EB] dark:border-[#26364C] pb-3">
+              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F0F5FF]">
                 Confirm Workflow Transition: {transitionModal.targetStatus.replace(/_/g, " ")}
               </h3>
-              <p className="text-xs text-[#6B7280] dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[#6B7280] dark:text-[#A5B5CA] mt-0.5">
                 Executing statutory state transition for FDR #{selectedEvaluation?.fdrNumber}.
               </p>
             </div>
 
             <form onSubmit={handleTransitionSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-[#374151] dark:text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[#374151] dark:text-[#A5B5CA] mb-1.5">
                   Official Decision Remarks / Justification:
                 </label>
                 <textarea
@@ -485,11 +485,11 @@ export function ReleaseReadinessView({
                       ? "Mandatory legal reason for rejecting refund petition (e.g. 'Premature release petition; 8-year lock-in tenure incomplete')."
                       : "Optional committee observations or scrutiny clearance reference."
                   }
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-[#E5E7EB] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-900 text-[#111827] dark:text-white focus:outline-none focus:border-[#3758F9] focus:bg-white dark:focus:bg-slate-900"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] focus:outline-none focus:border-[#3758F9] dark:focus:border-[#538BFF] focus:bg-white dark:focus:bg-[#0B1423]"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E7EB] dark:border-slate-800">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E7EB] dark:border-[#26364C]">
                 <button
                   type="button"
                   onClick={() =>
@@ -500,7 +500,7 @@ export function ReleaseReadinessView({
                       isSubmitting: false,
                     })
                   }
-                  className="px-3.5 py-1.5 text-xs font-bold rounded-lg border border-[#E5E7EB] dark:border-slate-700 text-[#6B7280] dark:text-slate-300 hover:text-[#111827] dark:hover:text-white hover:bg-[#F3F4F6] dark:hover:bg-slate-800 cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-[#E5E7EB] dark:border-[#26364C] text-[#6B7280] dark:text-[#A5B5CA] hover:text-[#111827] dark:hover:text-[#F0F5FF] hover:bg-[#F3F4F6] dark:hover:bg-[#142136] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -508,10 +508,10 @@ export function ReleaseReadinessView({
                 <button
                   type="submit"
                   disabled={transitionModal.isSubmitting}
-                  className={`px-4 py-1.5 text-xs font-bold rounded-lg text-white cursor-pointer disabled:opacity-50 shadow-xs ${
+                  className={`px-4 py-1.5 text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50 shadow-xs ${
                     transitionModal.targetStatus === "REJECTED"
-                      ? "bg-rose-600 hover:bg-rose-700"
-                      : "bg-[#3758F9] hover:bg-[#2B44C9]"
+                      ? "bg-rose-600 dark:bg-[#E87982] hover:bg-rose-700 dark:hover:bg-[#ef8d95] text-white dark:text-[#080E1B]"
+                      : "bg-[#2F68E8] hover:bg-[#4178F6] text-white"
                   }`}
                 >
                   {transitionModal.isSubmitting ? "Updating..." : "Confirm Transition"}

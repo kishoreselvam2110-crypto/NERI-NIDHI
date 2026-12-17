@@ -64,7 +64,7 @@ export function Dropdown({
           role="menu"
           aria-orientation="vertical"
           className={cn(
-            "absolute z-50 mt-1.5 w-48 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl py-1.5 focus:outline-none animate-in fade-in zoom-in-95 duration-100",
+            "absolute z-50 mt-1.5 w-48 rounded-xl bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] shadow-xl py-1.5 focus:outline-none animate-in fade-in zoom-in-95 duration-100",
             alignClasses,
             className
           )}
@@ -82,10 +82,10 @@ export function Dropdown({
                 }
               }}
               className={cn(
-                "w-full flex items-center justify-between px-3.5 py-2 text-xs font-medium text-left transition-colors duration-100",
+                "w-full flex items-center justify-between px-3.5 py-2 text-xs font-medium text-left transition-colors duration-100 cursor-pointer",
                 item.danger
-                  ? "text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                  : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800",
+                  ? "text-rose-600 dark:text-[#E87982] hover:bg-rose-50 dark:hover:bg-[#E87982]/10"
+                  : "text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-100 dark:hover:bg-[#142136] dark:hover:text-[#F0F5FF]",
                 item.disabled && "opacity-50 cursor-not-allowed"
               )}
             >

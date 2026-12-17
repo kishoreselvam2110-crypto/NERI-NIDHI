@@ -43,8 +43,8 @@ export function StatusBadge({
     case "active_verified":
     case "verified":
     case "success":
-      styleClasses = "bg-emerald-500/10 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 border-emerald-300/80 dark:border-emerald-500/50 font-bold shadow-2xs";
-      dotColor = "bg-emerald-500 shadow-xs shadow-emerald-500/50 dark:shadow-emerald-400";
+      styleClasses = "bg-emerald-500/10 text-emerald-800 dark:bg-[#36C995]/14 dark:text-[#4ADBA6] border-emerald-300/80 dark:border-[#36C995]/35 font-semibold";
+      dotColor = "bg-emerald-500 dark:bg-[#36C995]";
       defaultLabel = label || "Active & Verified";
       break;
 
@@ -52,23 +52,23 @@ export function StatusBadge({
     case "pending":
     case "under_scrutiny":
     case "submitted":
-      styleClasses = "bg-blue-500/10 text-blue-800 dark:bg-blue-500/20 dark:text-blue-300 border-blue-300/80 dark:border-blue-500/50 font-bold shadow-2xs";
-      dotColor = "bg-blue-600 shadow-xs shadow-blue-500/50 dark:bg-blue-400";
+      styleClasses = "bg-blue-500/10 text-blue-800 dark:bg-[#538BFF]/14 dark:text-[#8FB4FF] border-blue-300/80 dark:border-[#538BFF]/35 font-semibold";
+      dotColor = "bg-blue-600 dark:bg-[#538BFF]";
       defaultLabel = label || "In Scrutiny";
       break;
 
     case "maturing_soon":
     case "warning":
     case "renewal_requested":
-      styleClasses = "bg-amber-500/10 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300 border-amber-300/80 dark:border-amber-500/50 font-bold shadow-2xs";
-      dotColor = "bg-amber-500 shadow-xs shadow-amber-500/50 dark:shadow-amber-400";
+      styleClasses = "bg-amber-500/10 text-amber-900 dark:bg-[#E8B45A]/14 dark:text-[#F0C473] border-amber-300/80 dark:border-[#E8B45A]/35 font-semibold";
+      dotColor = "bg-amber-500 dark:bg-[#E8B45A]";
       defaultLabel = label || (normalized === "maturing_soon" ? "Maturing Soon" : "Renewal Requested");
       break;
 
     case "release_requested":
     case "released":
-      styleClasses = "bg-indigo-500/10 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300 border-indigo-300/80 dark:border-indigo-500/50 font-bold shadow-2xs";
-      dotColor = "bg-indigo-600 shadow-xs shadow-indigo-500/50 dark:bg-indigo-400";
+      styleClasses = "bg-indigo-500/10 text-indigo-800 dark:bg-[#B59AFF]/14 dark:text-[#C8B4FF] border-indigo-300/80 dark:border-[#B59AFF]/35 font-semibold";
+      dotColor = "bg-indigo-600 dark:bg-[#B59AFF]";
       defaultLabel = label || (normalized === "released" ? "Released" : "Release Requested");
       break;
 
@@ -76,26 +76,26 @@ export function StatusBadge({
     case "failed":
     case "forfeited":
     case "matured":
-      styleClasses = "bg-rose-500/10 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300 border-rose-300/80 dark:border-rose-500/50 font-bold shadow-2xs";
-      dotColor = "bg-rose-600 shadow-xs shadow-rose-500/50 dark:bg-rose-400";
+      styleClasses = "bg-rose-500/10 text-rose-800 dark:bg-[#E87982]/14 dark:text-[#F29199] border-rose-300/80 dark:border-[#E87982]/35 font-semibold";
+      dotColor = "bg-rose-600 dark:bg-[#E87982]";
       defaultLabel = label || (normalized === "deficient" ? "Deficient" : normalized.toUpperCase());
       break;
 
     default:
-      styleClasses = "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700 font-semibold shadow-2xs";
-      dotColor = "bg-slate-500 dark:bg-slate-400";
+      styleClasses = "bg-slate-100 text-slate-700 dark:bg-[#142136] dark:text-[#A5B5CA] border-slate-300 dark:border-[#26364C] font-semibold";
+      dotColor = "bg-slate-500 dark:bg-[#91A4BE]";
       defaultLabel = label || status.replace(/_/g, " ").toUpperCase();
       break;
   }
 
   const sizeClasses =
     size === "sm"
-      ? "text-[10px] px-2 py-0.5 rounded-full"
-      : "text-[11px] px-2.5 py-1 font-semibold rounded-full";
+      ? "text-[10px] px-2 py-0.5 rounded-md"
+      : "text-[11px] px-2.5 py-0.5 font-semibold rounded-md";
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 border tracking-wide uppercase font-mono ${sizeClasses} ${styleClasses} ${className}`}
+      className={`inline-flex items-center gap-1.5 border tracking-wide font-sans ${sizeClasses} ${styleClasses} ${className}`}
     >
       {showDot && (
         <span

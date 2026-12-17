@@ -146,50 +146,84 @@
 }
 
 :root {
-  --background: #F8FAFC;
+  --background: #F4F7FB;
   --foreground: #0F172A;
   --surface-1: #FFFFFF;
   --surface-2: #F8FAFC;
-  --surface-3: #F1F5F9;
+  --surface-3: #EFF3F9;
   --card-bg: #FFFFFF;
-  --card-border: #E2E8F0;
+  --card-border: #CBD5E1;
   --primary-accent: #1E40AF;
   --primary-hover: #1D4ED8;
   --secondary-accent: #059669;
   --amber-warning: #D97706;
   --rose-alert: #DC2626;
   --focus-ring: #2563EB;
+
+  --obsidian-canvas: #F4F7FB;
+  --obsidian-sidebar: #FFFFFF;
+  --obsidian-surface: #FFFFFF;
+  --obsidian-raised: #F8FAFC;
+  --obsidian-inset: #EFF3F9;
+  --obsidian-border: #E2E8F0;
+  --obsidian-border-strong: #CBD5E1;
+  --obsidian-text-primary: #0F172A;
+  --obsidian-text-secondary: #475569;
+  --obsidian-text-muted: #64748B;
+  --obsidian-accent: #2563EB;
+  --obsidian-intelligence: #0891B2;
+  --obsidian-success: #059669;
+  --obsidian-warning: #D97706;
+  --obsidian-danger: #DC2626;
+  --obsidian-analytical: #7C3AED;
 }
 
 .dark {
-  --background: #0A0F1D;
-  --foreground: #F8FAFC;
-  --surface-1: #0F172A;
-  --surface-2: #1E293B;
-  --surface-3: #334155;
-  --card-bg: #0F172A;
-  --card-border: #1E293B;
-  --primary-accent: #60A5FA;
-  --primary-hover: #3B82F6;
-  --secondary-accent: #34D399;
-  --amber-warning: #FBBF24;
-  --rose-alert: #F87171;
-  --focus-ring: #3B82F6;
+  --background: #080E1B;
+  --foreground: #F0F5FF;
+  --surface-1: #101A2B;
+  --surface-2: #142136;
+  --surface-3: #0B1423;
+  --card-bg: #101A2B;
+  --card-border: #26364C;
+  --primary-accent: #538BFF;
+  --primary-hover: #3B77F5;
+  --secondary-accent: #36C995;
+  --amber-warning: #E8B45A;
+  --rose-alert: #E87982;
+  --focus-ring: #538BFF;
 
-  --color-canvas-bg: #0A0F1D;
-  --color-sidebar-bg: #0F172A;
-  --color-surface-1: #0F172A;
-  --color-surface-2: #1E293B;
-  --color-surface-3: #334155;
-  --color-surface-hover: #1E293B;
+  --obsidian-canvas: #080E1B;
+  --obsidian-sidebar: #0D1728;
+  --obsidian-surface: #101A2B;
+  --obsidian-raised: #142136;
+  --obsidian-inset: #0B1423;
+  --obsidian-border: #26364C;
+  --obsidian-border-strong: #324763;
+  --obsidian-text-primary: #F0F5FF;
+  --obsidian-text-secondary: #A5B5CA;
+  --obsidian-text-muted: #91A4BE;
+  --obsidian-accent: #538BFF;
+  --obsidian-intelligence: #23B8C8;
+  --obsidian-success: #36C995;
+  --obsidian-warning: #E8B45A;
+  --obsidian-danger: #E87982;
+  --obsidian-analytical: #B59AFF;
 
-  --color-border-subtle: #1E293B;
-  --color-border-medium: #334155;
-  --color-border-strong: #475569;
+  --color-canvas-bg: #080E1B;
+  --color-sidebar-bg: #0D1728;
+  --color-surface-1: #101A2B;
+  --color-surface-2: #142136;
+  --color-surface-3: #0B1423;
+  --color-surface-hover: #142136;
 
-  --color-text-primary: #F8FAFC;
-  --color-text-secondary: #94A3B8;
-  --color-text-muted: #64748B;
+  --color-border-subtle: #26364C;
+  --color-border-medium: #324763;
+  --color-border-strong: #465E80;
+
+  --color-text-primary: #F0F5FF;
+  --color-text-secondary: #A5B5CA;
+  --color-text-muted: #91A4BE;
 }
 
 @theme inline {
@@ -218,7 +252,7 @@ body {
 }
 
 .dark ::-webkit-scrollbar-track {
-  background: #0A0F1D;
+  background: #080E1B;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -227,7 +261,7 @@ body {
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #1E293B;
+  background: #26364C;
   border-radius: 4px;
 }
 
@@ -236,7 +270,23 @@ body {
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #3B5273;
+}
+
+/* Obsidian Regulatory Intelligence Surfaces */
+.obsidian-surface {
+  background-color: var(--obsidian-surface);
+  border: 1px solid var(--obsidian-border);
+}
+
+.obsidian-raised {
+  background-color: var(--obsidian-raised);
+  border: 1px solid var(--obsidian-border);
+}
+
+.obsidian-inset {
+  background-color: var(--obsidian-inset);
+  border: 1px solid var(--obsidian-border);
 }
 
 /* Institutional Enterprise Cards & Subtle Borders */
@@ -248,9 +298,9 @@ body {
 }
 
 .dark .forensic-card {
-  background-color: #0F172A;
-  border: 1px solid #1E293B;
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
+  background-color: #101A2B;
+  border: 1px solid #26364C;
+  box-shadow: 0 2px 10px -2px rgba(3, 7, 18, 0.45);
 }
 
 .forensic-card-elevated {
@@ -261,9 +311,9 @@ body {
 }
 
 .dark .forensic-card-elevated {
-  background-color: #131D31;
-  border: 1px solid #2A3B53;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  background-color: #142136;
+  border: 1px solid #2D405B;
+  box-shadow: 0 8px 20px -4px rgba(3, 7, 18, 0.55);
 }
 
 .forensic-header {
@@ -272,8 +322,8 @@ body {
 }
 
 .dark .forensic-header {
-  border-bottom: 1px solid #1E293B;
-  background-color: #0B0F19;
+  border-bottom: 1px solid #26364C;
+  background-color: #0D1728;
 }
 
 /* Tabular Numbers for Currency and Reg Data */
@@ -296,37 +346,37 @@ body {
     linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
 }
 
-/* Subtle Institutional Shadows */
+/* Restrained Institutional Elevation (Legacy Class Aliases Preserved) */
 .glow-blue {
-  box-shadow: 0 0 15px -3px rgba(30, 64, 175, 0.25);
+  box-shadow: 0 1px 3px 0 rgba(30, 64, 175, 0.14);
 }
 
 .dark .glow-blue {
-  box-shadow: 0 0 20px -2px rgba(96, 165, 250, 0.35);
+  box-shadow: 0 0 0 1px rgba(83, 139, 255, 0.24), 0 4px 12px -4px rgba(8, 14, 27, 0.55);
 }
 
 .glow-emerald {
-  box-shadow: 0 0 15px -3px rgba(5, 150, 105, 0.25);
+  box-shadow: 0 1px 3px 0 rgba(5, 150, 105, 0.14);
 }
 
 .dark .glow-emerald {
-  box-shadow: 0 0 20px -2px rgba(52, 211, 153, 0.35);
+  box-shadow: 0 0 0 1px rgba(54, 201, 149, 0.22), 0 4px 12px -4px rgba(8, 14, 27, 0.55);
 }
 
 .glow-amber {
-  box-shadow: 0 0 15px -3px rgba(217, 119, 6, 0.25);
+  box-shadow: 0 1px 3px 0 rgba(217, 119, 6, 0.14);
 }
 
 .dark .glow-amber {
-  box-shadow: 0 0 20px -2px rgba(251, 191, 36, 0.35);
+  box-shadow: 0 0 0 1px rgba(232, 180, 90, 0.22), 0 4px 12px -4px rgba(8, 14, 27, 0.55);
 }
 
 .glow-rose {
-  box-shadow: 0 0 15px -3px rgba(220, 38, 38, 0.25);
+  box-shadow: 0 1px 3px 0 rgba(220, 38, 38, 0.14);
 }
 
 .dark .glow-rose {
-  box-shadow: 0 0 20px -2px rgba(248, 113, 113, 0.35);
+  box-shadow: 0 0 0 1px rgba(232, 121, 130, 0.24), 0 4px 12px -4px rgba(8, 14, 27, 0.55);
 }
 
 /* Standardized Accessible Focus Ring Utility */

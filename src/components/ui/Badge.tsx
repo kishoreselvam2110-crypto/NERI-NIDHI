@@ -37,59 +37,59 @@ export function Badge({
   const variantStyles: Record<BadgeVariant, { container: string; dot: string }> = {
     cobalt: {
       container:
-        "bg-blue-50 text-blue-800 border-blue-200/90 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/80",
-      dot: "bg-blue-600 dark:bg-blue-400",
+        "bg-blue-50 text-blue-800 border-blue-200/90 dark:bg-[#538BFF]/12 dark:text-[#8FB4FF] dark:border-[#538BFF]/30",
+      dot: "bg-blue-600 dark:bg-[#538BFF]",
     },
     emerald: {
       container:
-        "bg-emerald-50 text-emerald-800 border-emerald-200/90 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80",
-      dot: "bg-emerald-600 dark:bg-emerald-400",
+        "bg-emerald-50 text-emerald-800 border-emerald-200/90 dark:bg-[#36C995]/12 dark:text-[#4ADBA6] dark:border-[#36C995]/30",
+      dot: "bg-emerald-600 dark:bg-[#36C995]",
     },
     amber: {
       container:
-        "bg-amber-50 text-amber-900 border-amber-200/90 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80",
-      dot: "bg-amber-600 dark:bg-amber-400",
+        "bg-amber-50 text-amber-900 border-amber-200/90 dark:bg-[#E8B45A]/12 dark:text-[#F0C473] dark:border-[#E8B45A]/30",
+      dot: "bg-amber-600 dark:bg-[#E8B45A]",
     },
     rose: {
       container:
-        "bg-rose-50 text-rose-800 border-rose-200/90 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/80",
-      dot: "bg-rose-600 dark:bg-rose-400",
+        "bg-rose-50 text-rose-800 border-rose-200/90 dark:bg-[#E87982]/12 dark:text-[#F29199] dark:border-[#E87982]/30",
+      dot: "bg-rose-600 dark:bg-[#E87982]",
     },
     indigo: {
       container:
-        "bg-indigo-50 text-indigo-800 border-indigo-200/90 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/80",
-      dot: "bg-indigo-600 dark:bg-indigo-400",
+        "bg-indigo-50 text-indigo-800 border-indigo-200/90 dark:bg-[#B59AFF]/12 dark:text-[#C8B4FF] dark:border-[#B59AFF]/30",
+      dot: "bg-indigo-600 dark:bg-[#B59AFF]",
     },
     teal: {
       container:
-        "bg-teal-50 text-teal-800 border-teal-200/90 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800/80",
-      dot: "bg-teal-600 dark:bg-teal-400",
+        "bg-teal-50 text-teal-800 border-teal-200/90 dark:bg-[#23B8C8]/12 dark:text-[#4ED2E0] dark:border-[#23B8C8]/30",
+      dot: "bg-teal-600 dark:bg-[#23B8C8]",
     },
     cyan: {
       container:
-        "bg-cyan-50 text-cyan-800 border-cyan-200/90 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800/80",
-      dot: "bg-cyan-600 dark:bg-cyan-400",
+        "bg-cyan-50 text-cyan-800 border-cyan-200/90 dark:bg-[#23B8C8]/12 dark:text-[#4ED2E0] dark:border-[#23B8C8]/30",
+      dot: "bg-cyan-600 dark:bg-[#23B8C8]",
     },
     violet: {
       container:
-        "bg-purple-50 text-purple-800 border-purple-200/90 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800/80",
-      dot: "bg-purple-600 dark:bg-purple-400",
+        "bg-purple-50 text-purple-800 border-purple-200/90 dark:bg-[#B59AFF]/12 dark:text-[#C8B4FF] dark:border-[#B59AFF]/30",
+      dot: "bg-purple-600 dark:bg-[#B59AFF]",
     },
     slate: {
       container:
-        "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
-      dot: "bg-slate-500 dark:bg-slate-400",
+        "bg-slate-100 text-slate-700 border-slate-200 dark:bg-[#142136] dark:text-[#A5B5CA] dark:border-[#26364C]",
+      dot: "bg-slate-500 dark:bg-[#91A4BE]",
     },
     outline: {
       container:
-        "bg-transparent text-slate-700 border-slate-300 dark:text-slate-300 dark:border-slate-700",
-      dot: "bg-slate-500 dark:bg-slate-400",
+        "bg-transparent text-slate-700 border-slate-300 dark:text-[#A5B5CA] dark:border-[#26364C]",
+      dot: "bg-slate-500 dark:bg-[#91A4BE]",
     },
   };
 
   const sizeClasses: Record<BadgeSize, string> = {
-    sm: "text-[10px] px-2 py-0.5 rounded-full gap-1 font-mono tracking-wide",
-    md: "text-[11px] px-2.5 py-0.5 rounded-full gap-1.5 font-mono tracking-wide font-semibold",
+    sm: "text-[10px] px-2 py-0.5 rounded-md gap-1 font-sans tracking-wide",
+    md: "text-[11px] px-2.5 py-0.5 rounded-md gap-1.5 font-sans tracking-wide font-semibold",
   };
 
   const { container, dot: dotBg } = variantStyles[variant] || variantStyles.cobalt;

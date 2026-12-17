@@ -91,11 +91,11 @@ export function AppShell({
 
   return (
     <ToastProvider>
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0A0F1D] text-[#0F172A] dark:text-[#F8FAFC] flex flex-col antialiased transition-colors duration-200">
+      <div className="min-h-screen bg-[#F4F7FB] dark:bg-[#080E1B] text-[#0F172A] dark:text-[#F0F5FF] flex flex-col antialiased transition-colors duration-200">
         {/* Accessible keyboard skip link */}
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 px-4 py-2 bg-white dark:bg-slate-900 border border-blue-600 text-blue-600 dark:text-blue-400 rounded-lg text-xs font-bold font-mono shadow-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 px-4 py-2 bg-white dark:bg-[#101A2B] border border-blue-600 dark:border-[#538BFF] text-blue-600 dark:text-[#538BFF] rounded-lg text-xs font-semibold shadow-md focus:outline-none focus:ring-2 focus:ring-[#538BFF]"
         >
           Skip to main content
         </a>
@@ -143,17 +143,17 @@ export function AppShell({
 
           {/* Optional Page Title & Contextual Action Bar */}
           {(pageTitle || contextualActions) && (
-            <div className="bg-white dark:bg-[#0B0F19] border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8 py-3.5 shadow-2xs">
+            <div className="bg-white dark:bg-[#0D1728]/85 border-b border-slate-200 dark:border-[#26364C] px-4 sm:px-6 lg:px-8 py-3.5">
               <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
                   {pageTitle && (
-                    <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2 truncate">
-                      <span className="h-2 w-2 rounded-full bg-blue-600 shrink-0" />
+                    <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-[#F0F5FF] flex items-center gap-2 truncate">
+                      <span className="h-2 w-2 rounded-full bg-blue-600 dark:bg-[#538BFF] shrink-0" />
                       <span className="truncate">{pageTitle}</span>
                     </h1>
                   )}
                   {pageSubtitle && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    <p className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5 truncate">
                       {pageSubtitle}
                     </p>
                   )}

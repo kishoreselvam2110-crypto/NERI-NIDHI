@@ -24,17 +24,17 @@ export function Breadcrumb({
 }: BreadcrumbProps) {
   return (
     <nav aria-label="Breadcrumb" className={cn("flex items-center", className)}>
-      <ol className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+      <ol className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-[#91A4BE] flex-wrap">
         {showHome && (
           <li className="inline-flex items-center">
             <Link
               href="/fdr?tab=overview"
-              className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors p-0.5 rounded"
+              className="hover:text-blue-600 dark:hover:text-[#538BFF] transition-colors p-0.5 rounded"
               aria-label="Home"
             >
               <Home className="w-3.5 h-3.5 shrink-0" />
             </Link>
-            <ChevronRight className="w-3 h-3 text-slate-400 dark:text-slate-600 mx-1 shrink-0" aria-hidden="true" />
+            <ChevronRight className="w-3 h-3 text-slate-400 dark:text-[#3A5272] mx-1 shrink-0" aria-hidden="true" />
           </li>
         )}
 
@@ -46,7 +46,7 @@ export function Breadcrumb({
               {item.href && !isLast ? (
                 <Link
                   href={item.href}
-                  className="hover:text-blue-600 dark:hover:text-blue-400 font-medium transition-colors truncate max-w-[200px]"
+                  className="hover:text-blue-600 dark:hover:text-[#538BFF] font-medium transition-colors truncate max-w-[200px]"
                 >
                   {item.label}
                 </Link>
@@ -54,7 +54,7 @@ export function Breadcrumb({
                 <span
                   className={cn(
                     "truncate max-w-[240px]",
-                    isLast && "font-bold text-slate-900 dark:text-white"
+                    isLast && "font-semibold text-slate-900 dark:text-[#F0F5FF]"
                   )}
                   aria-current={isLast ? "page" : undefined}
                 >
@@ -63,7 +63,7 @@ export function Breadcrumb({
               )}
 
               {!isLast && (
-                <ChevronRight className="w-3 h-3 text-slate-400 dark:text-slate-600 mx-1 shrink-0" aria-hidden="true" />
+                <ChevronRight className="w-3 h-3 text-slate-400 dark:text-[#3A5272] mx-1 shrink-0" aria-hidden="true" />
               )}
             </li>
           );

@@ -184,44 +184,44 @@ export type IconContainerTone =
 
 const TONE_STYLES: Record<IconContainerTone, { container: string; icon: string }> = {
   cobalt: {
-    container: "bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800/80 text-blue-700 dark:text-blue-300",
-    icon: "text-blue-700 dark:text-blue-400",
+    container: "bg-blue-50 dark:bg-[#538BFF]/12 border-blue-200 dark:border-[#538BFF]/30 text-blue-700 dark:text-[#8FB4FF]",
+    icon: "text-blue-700 dark:text-[#538BFF]",
   },
   navy: {
-    container: "bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200",
-    icon: "text-slate-800 dark:text-slate-300",
+    container: "bg-slate-100 dark:bg-[#142136] border-slate-300 dark:border-[#26364C] text-slate-800 dark:text-[#F0F5FF]",
+    icon: "text-slate-800 dark:text-[#A5B5CA]",
   },
   indigo: {
-    container: "bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800/80 text-indigo-700 dark:text-indigo-300",
-    icon: "text-indigo-700 dark:text-indigo-400",
+    container: "bg-indigo-50 dark:bg-[#B59AFF]/12 border-indigo-200 dark:border-[#B59AFF]/30 text-indigo-700 dark:text-[#C8B4FF]",
+    icon: "text-indigo-700 dark:text-[#B59AFF]",
   },
   teal: {
-    container: "bg-teal-50 dark:bg-teal-950/60 border-teal-200 dark:border-teal-800/80 text-teal-700 dark:text-teal-300",
-    icon: "text-teal-700 dark:text-teal-400",
+    container: "bg-teal-50 dark:bg-[#23B8C8]/12 border-teal-200 dark:border-[#23B8C8]/30 text-teal-700 dark:text-[#4ED2E0]",
+    icon: "text-teal-700 dark:text-[#23B8C8]",
   },
   cyan: {
-    container: "bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200 dark:border-cyan-800/80 text-cyan-700 dark:text-cyan-300",
-    icon: "text-cyan-700 dark:text-cyan-400",
+    container: "bg-cyan-50 dark:bg-[#23B8C8]/12 border-cyan-200 dark:border-[#23B8C8]/30 text-cyan-700 dark:text-[#4ED2E0]",
+    icon: "text-cyan-700 dark:text-[#23B8C8]",
   },
   violet: {
-    container: "bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800/80 text-purple-700 dark:text-purple-300",
-    icon: "text-purple-700 dark:text-purple-400",
+    container: "bg-purple-50 dark:bg-[#B59AFF]/12 border-purple-200 dark:border-[#B59AFF]/30 text-purple-700 dark:text-[#C8B4FF]",
+    icon: "text-purple-700 dark:text-[#B59AFF]",
   },
   emerald: {
-    container: "bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300",
-    icon: "text-emerald-700 dark:text-emerald-400",
+    container: "bg-emerald-50 dark:bg-[#36C995]/12 border-emerald-200 dark:border-[#36C995]/30 text-emerald-700 dark:text-[#4ADBA6]",
+    icon: "text-emerald-700 dark:text-[#36C995]",
   },
   amber: {
-    container: "bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800/80 text-amber-700 dark:text-amber-300",
-    icon: "text-amber-700 dark:text-amber-400",
+    container: "bg-amber-50 dark:bg-[#E8B45A]/12 border-amber-200 dark:border-[#E8B45A]/30 text-amber-700 dark:text-[#F0C473]",
+    icon: "text-amber-700 dark:text-[#E8B45A]",
   },
   rose: {
-    container: "bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/80 text-rose-700 dark:text-rose-300",
-    icon: "text-rose-700 dark:text-rose-400",
+    container: "bg-rose-50 dark:bg-[#E87982]/12 border-rose-200 dark:border-[#E87982]/30 text-rose-700 dark:text-[#F29199]",
+    icon: "text-rose-700 dark:text-[#E87982]",
   },
   slate: {
-    container: "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300",
-    icon: "text-slate-600 dark:text-slate-400",
+    container: "bg-slate-100 dark:bg-[#142136] border-slate-200 dark:border-[#26364C] text-slate-700 dark:text-[#A5B5CA]",
+    icon: "text-slate-600 dark:text-[#91A4BE]",
   },
 };
 

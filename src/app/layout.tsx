@@ -38,17 +38,17 @@ export default async function RootLayout({
   const nonce = headerList.get("x-nonce") ?? undefined;
 
   return (
-    <html lang="en" className={`${dmSans.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`dark ${dmSans.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <head>
         <script
           suppressHydrationWarning
           nonce={nonce}
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('fdr-guardian-theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}else{document.documentElement.classList.remove('dark')}}catch(e){}})()`,
+            __html: `(function(){try{var t=localStorage.getItem('fdr-guardian-theme');if(t==='light'){document.documentElement.classList.remove('dark')}else{document.documentElement.classList.add('dark')}}catch(e){document.documentElement.classList.add('dark')}})()`,
           }}
         />
       </head>
-      <body className="antialiased bg-[#F8FAFC] text-[#0F172A] dark:bg-[#0A0F1D] dark:text-[#F8FAFC] min-h-screen font-sans">
+      <body className="antialiased bg-[#F4F7FB] text-[#0F172A] dark:bg-[#080E1B] dark:text-[#F0F5FF] min-h-screen font-sans">
         <ThemeProvider>
           <ToastProvider>{children}</ToastProvider>
         </ThemeProvider>

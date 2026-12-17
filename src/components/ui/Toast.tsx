@@ -46,26 +46,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"
       >
         {toasts.map((toast) => {
-          let borderClass = "border-slate-300 dark:border-slate-700";
-          let bgClass = "bg-white dark:bg-slate-900";
+          let borderClass = "border-slate-300 dark:border-[#26364C]";
+          let bgClass = "bg-white dark:bg-[#101A2B] dark:text-[#F0F5FF]";
           let icon = "ℹ";
-          let iconColor = "text-slate-600 dark:text-slate-400";
+          let iconColor = "text-slate-600 dark:text-[#538BFF]";
 
           if (toast.type === "success") {
-            borderClass = "border-teal-500/30";
-            bgClass = "bg-teal-50/95 dark:bg-teal-950/90 text-teal-950 dark:text-teal-100";
+            borderClass = "border-teal-500/30 dark:border-[#36C995]/35";
+            bgClass = "bg-teal-50/95 dark:bg-[#101A2B] text-teal-950 dark:text-[#F0F5FF]";
             icon = "✓";
-            iconColor = "text-teal-600 dark:text-teal-400";
+            iconColor = "text-teal-600 dark:text-[#36C995]";
           } else if (toast.type === "warning") {
-            borderClass = "border-amber-500/30";
-            bgClass = "bg-amber-50/95 dark:bg-amber-950/90 text-amber-950 dark:text-amber-100";
+            borderClass = "border-amber-500/30 dark:border-[#E8B45A]/35";
+            bgClass = "bg-amber-50/95 dark:bg-[#101A2B] text-amber-950 dark:text-[#F0F5FF]";
             icon = "!";
-            iconColor = "text-amber-600 dark:text-amber-400";
+            iconColor = "text-amber-600 dark:text-[#E8B45A]";
           } else if (toast.type === "error") {
-            borderClass = "border-rose-500/30";
-            bgClass = "bg-rose-50/95 dark:bg-rose-950/90 text-rose-950 dark:text-rose-100";
+            borderClass = "border-rose-500/30 dark:border-[#E87982]/35";
+            bgClass = "bg-rose-50/95 dark:bg-[#101A2B] text-rose-950 dark:text-[#F0F5FF]";
             icon = "✕";
-            iconColor = "text-rose-600 dark:text-rose-400";
+            iconColor = "text-rose-600 dark:text-[#E87982]";
           }
 
           return (

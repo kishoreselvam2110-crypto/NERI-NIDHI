@@ -24,13 +24,13 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
   ) => {
     const variantClasses: Record<CardVariant, string> = {
       default:
-        "bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 shadow-xs",
+        "bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] shadow-xs",
       elevated:
-        "bg-white dark:bg-[#0F172A] border border-slate-300 dark:border-slate-700/80 shadow-md",
+        "bg-white dark:bg-[#142136] border border-slate-300 dark:border-[#324763] shadow-md",
       subtle:
-        "bg-slate-50 dark:bg-[#131D31] border border-slate-200/80 dark:border-slate-800/80",
+        "bg-slate-50 dark:bg-[#0B1423] border border-slate-200/80 dark:border-[#26364C]",
       interactive:
-        "bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 shadow-xs hover:border-blue-500/60 dark:hover:border-blue-400/60 hover:shadow-md cursor-pointer transition-all duration-150",
+        "bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] shadow-xs hover:border-blue-500/60 dark:hover:border-[#538BFF]/60 hover:bg-slate-50/40 dark:hover:bg-[#142136] cursor-pointer transition-all duration-150",
     };
 
     const paddingClasses: Record<CardPadding, string> = {
@@ -44,7 +44,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
       <div
         ref={ref}
         className={cn(
-          "rounded-xl text-slate-900 dark:text-slate-100 transition-colors duration-150",
+          "rounded-xl text-slate-900 dark:text-[#F0F5FF] transition-colors duration-150",
           variantClasses[variant],
           paddingClasses[padding],
           className
@@ -66,7 +66,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-4",
+        "p-4 sm:p-5 border-b border-slate-100 dark:border-[#26364C] flex items-center justify-between gap-4",
         className
       )}
       {...props}
@@ -84,7 +84,7 @@ export function CardTitle({
   return (
     <h3
       className={cn(
-        "text-sm sm:text-base font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2",
+        "text-sm sm:text-base font-bold text-slate-900 dark:text-[#F0F5FF] tracking-tight flex items-center gap-2",
         className
       )}
       {...props}
@@ -102,7 +102,7 @@ export function CardDescription({
   return (
     <p
       className={cn(
-        "text-xs text-slate-500 dark:text-slate-400 mt-0.5",
+        "text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5",
         className
       )}
       {...props}
@@ -132,7 +132,7 @@ export function CardFooter({
   return (
     <div
       className={cn(
-        "p-3 sm:p-4 bg-slate-50/50 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs",
+        "p-3 sm:p-4 bg-slate-50/50 dark:bg-[#0B1423]/75 border-t border-slate-100 dark:border-[#26364C] flex items-center justify-between text-xs",
         className
       )}
       {...props}

@@ -11,32 +11,25 @@ interface ThemeContextType {
 }
 
 const ThemeContext = createContext<ThemeContextType>({
-  theme: "light",
+  theme: "dark",
   toggleTheme: () => {},
   setTheme: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("light");
+  const [theme, setThemeState] = useState<Theme>("dark");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
     try {
       const storedTheme = localStorage.getItem("fdr-guardian-theme") as Theme | null;
-      if (storedTheme === "dark" || storedTheme === "light") {
-        setThemeState(storedTheme);
-        if (storedTheme === "dark") {
-          document.documentElement.classList.add("dark");
-        } else {
-          document.documentElement.classList.remove("dark");
-        }
+      if (storedTheme === "light") {
+        setThemeState("light");
+        document.documentElement.classList.remove("dark");
       } else {
-        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        if (prefersDark) {
-          setThemeState("dark");
-          document.documentElement.classList.add("dark");
-        }
+        setThemeState("dark");
+        document.documentElement.classList.add("dark");
       }
     } catch {
       // Ignore storage errors in restricted contexts

@@ -39,49 +39,6 @@ export const REGULATORY_ROLES = [
   "Central Audit Inspector",
 ];
 
-function getIconBadgeStyle(iconName: string, active: boolean) {
-  if (active) {
-    return "bg-blue-700 text-white shadow-xs shadow-blue-500/40 ring-1 ring-blue-400/40";
-  }
-  switch (iconName) {
-    case "layout-dashboard":
-    case "dashboard":
-      return "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 group-hover:bg-blue-700 group-hover:text-white";
-    case "microscope":
-    case "workbench":
-      return "bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 group-hover:bg-purple-700 group-hover:text-white";
-    case "folder":
-    case "register":
-      return "bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 group-hover:bg-sky-700 group-hover:text-white";
-    case "file-diff":
-    case "discrepancies":
-      return "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 group-hover:bg-rose-700 group-hover:text-white";
-    case "scroll":
-    case "audit":
-      return "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 group-hover:bg-indigo-700 group-hover:text-white";
-    case "file-bar-chart":
-    case "reports":
-      return "bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 group-hover:bg-teal-700 group-hover:text-white";
-    case "crosshair":
-    case "maturity":
-      return "bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 group-hover:bg-amber-700 group-hover:text-white";
-    case "git-fork":
-    case "lifecycle":
-      return "bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 group-hover:bg-cyan-700 group-hover:text-white";
-    case "unlock":
-    case "releases":
-      return "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 group-hover:bg-emerald-700 group-hover:text-white";
-    case "shield-check":
-    case "trust-guard":
-      return "bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 group-hover:bg-purple-700 group-hover:text-white";
-    case "alert-triangle":
-    case "alerts":
-      return "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 group-hover:bg-rose-700 group-hover:text-white";
-    default:
-      return "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 group-hover:bg-slate-700 group-hover:text-white";
-  }
-}
-
 export function Sidebar({
   isOpen,
   onClose,
@@ -135,18 +92,18 @@ export function Sidebar({
   };
 
   const renderNavGroup = (title: string, items: NavItem[]) => {
-    let sectionDot = "bg-blue-600 shadow-blue-500/50";
+    let sectionDot = "bg-blue-600 dark:bg-[#538BFF]";
     if (title.includes("Compliance") || title.includes("Verification")) {
-      sectionDot = "bg-purple-600 shadow-purple-500/50";
+      sectionDot = "bg-purple-600 dark:bg-[#B59AFF]";
     } else if (title.includes("Maturity") || title.includes("Release")) {
-      sectionDot = "bg-emerald-600 shadow-emerald-500/50";
+      sectionDot = "bg-emerald-600 dark:bg-[#36C995]";
     }
 
     return (
       <div key={title} className="space-y-1">
         {!isCollapsed && (
-          <div className="px-3 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider font-mono">
-            <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+          <div className="px-3 pb-0.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider font-sans">
+            <span className="flex items-center gap-1.5 text-slate-500 dark:text-[#91A4BE]">
               <span className={cn("w-1.5 h-1.5 rounded-full", sectionDot)} />
               {title}
             </span>
@@ -162,70 +119,47 @@ export function Sidebar({
               onClick={onClose}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group flex items-center transition-all duration-150 select-none",
+                "group flex items-center transition-colors duration-150 select-none border-l-2",
                 isCollapsed
-                  ? "justify-center p-2 rounded-xl my-1"
-                  : "justify-between px-3 py-2 text-xs rounded-r-xl",
+                  ? "justify-center p-2 rounded-lg my-1 border-transparent"
+                  : "justify-between px-3 py-2 text-[13px] rounded-r-lg",
                 active
-                  ? "bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 font-bold border-l-4 border-blue-700 dark:border-blue-500 shadow-2xs"
-                  : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white font-medium"
+                  ? "bg-blue-50 dark:bg-[#142136] text-blue-800 dark:text-[#F0F5FF] font-semibold border-blue-700 dark:border-[#538BFF]"
+                  : "border-transparent text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-100 dark:hover:bg-[#101A2B] hover:text-slate-900 dark:hover:text-[#F0F5FF] font-medium"
               )}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div
+                <DynamicIcon
+                  name={item.iconName}
+                  size={16}
                   className={cn(
-                    "p-1 rounded-lg transition-all shrink-0",
-                    getIconBadgeStyle(item.iconName, active)
+                    "shrink-0 transition-colors",
+                    active
+                      ? "text-blue-700 dark:text-[#538BFF]"
+                      : "text-slate-500 dark:text-[#91A4BE] group-hover:text-slate-800 dark:group-hover:text-[#F0F5FF]"
                   )}
-                >
-                  <DynamicIcon name={item.iconName} size={16} />
-                </div>
+                />
                 {!isCollapsed && <span className="truncate">{item.name}</span>}
               </div>
 
-              {!isCollapsed && (
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {item.shortcut && (
-                    <kbd
-                      className={cn(
-                        "hidden sm:inline-block px-1.5 py-0.2 text-[9px] font-mono rounded border transition-colors",
-                        active
-                          ? "bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-400 border-blue-300 dark:border-blue-700 font-bold shadow-2xs"
-                          : "bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700"
-                      )}
-                    >
-                      {item.shortcut}
-                    </kbd>
+              {!isCollapsed && item.shortcut && (
+                <kbd
+                  className={cn(
+                    "hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded border transition-colors shrink-0",
+                    active
+                      ? "bg-white dark:bg-[#0B1423] text-blue-700 dark:text-[#8FB4FF] border-blue-200 dark:border-[#538BFF]/40"
+                      : "bg-slate-50 dark:bg-[#0B1423] text-slate-400 dark:text-[#91A4BE]/70 border-slate-200 dark:border-[#26364C]"
                   )}
-
-                  {item.badge && (
-                    <span
-                      className={cn(
-                        "text-[9px] font-mono px-1.5 py-0.5 rounded font-bold shadow-2xs",
-                        active
-                          ? "bg-blue-700 text-white"
-                          : item.badgeVariant === "brand"
-                          ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/80"
-                          : item.badgeVariant === "amber"
-                          ? "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80"
-                          : item.badgeVariant === "rose"
-                          ? "bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/80"
-                          : item.badgeVariant === "emerald"
-                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80"
-                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
-                      )}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </div>
+                >
+                  {item.shortcut}
+                </kbd>
               )}
             </Link>
           );
 
           if (isCollapsed) {
             return (
-              <Tooltip key={item.id} content={`${item.name} (${item.badge || "View"})`} position="right">
+              <Tooltip key={item.id} content={item.name} position="right">
                 {navButton}
               </Tooltip>
             );
@@ -240,24 +174,24 @@ export function Sidebar({
   const sidebarContent = (
     <div
       className={cn(
-        "flex flex-col h-full bg-white dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 border-r border-slate-200 dark:border-slate-800 transition-all duration-200",
+        "flex flex-col h-full bg-white dark:bg-[#0D1728] text-slate-900 dark:text-[#F0F5FF] border-r border-slate-200 dark:border-[#26364C] transition-all duration-200",
         isCollapsed ? "w-[72px]" : "w-[272px]"
       )}
     >
       {/* Brand Header */}
-      <div className="p-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
+      <div className="p-3.5 border-b border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423]">
         <div className="flex items-center justify-between">
           <Link href="/fdr" className="flex items-center gap-2.5 min-w-0" onClick={onClose}>
-            <div className="w-9 h-9 rounded-xl bg-blue-700 text-white flex items-center justify-center font-black text-xs shadow-md shadow-blue-500/20 shrink-0 ring-2 ring-blue-600/30">
+            <div className="w-9 h-9 rounded-xl bg-blue-700 dark:bg-[#142136] text-white dark:text-[#538BFF] flex items-center justify-center font-bold text-xs shrink-0 border border-blue-600/30 dark:border-[#538BFF]/35">
               FG
             </div>
             {!isCollapsed && (
               <div className="min-w-0">
-                <h1 className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5 truncate">
+                <h1 className="text-sm font-bold tracking-tight text-slate-900 dark:text-[#F0F5FF] flex items-center gap-1.5 truncate">
                   <span>FDR Guardian AI</span>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 shadow-xs shadow-emerald-500/50" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-[#36C995] shrink-0" />
                 </h1>
-                <p className="text-[10px] text-blue-700 dark:text-blue-400 font-mono truncate font-semibold">
+                <p className="text-[11px] text-blue-700 dark:text-[#23B8C8] font-sans truncate font-medium">
                   AICTE Scrutiny Console
                 </p>
               </div>
@@ -268,7 +202,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={onClose}
-              className="lg:hidden text-slate-500 hover:text-slate-900 dark:hover:text-white p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="lg:hidden text-slate-500 dark:text-[#91A4BE] hover:text-slate-900 dark:hover:text-[#F0F5FF] p-1 rounded-md hover:bg-slate-100 dark:hover:bg-[#142136]"
               aria-label="Close navigation"
             >
               <X className="w-5 h-5" />
@@ -278,13 +212,13 @@ export function Sidebar({
 
         {/* Regulatory Node Status Tag */}
         {!isCollapsed && (
-          <div className="mt-3 flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[10px] font-mono">
-            <span className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-bold">
-              <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400 shrink-0" />
-              <span>REGULATORY NODE</span>
+          <div className="mt-3 flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] text-[11px] font-sans">
+            <span className="flex items-center gap-1.5 text-slate-700 dark:text-[#A5B5CA] font-medium">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-[#36C995] shrink-0" />
+              <span>AICTE Regulatory Node</span>
             </span>
-            <span className="text-slate-600 dark:text-slate-400 font-semibold text-[9px] px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xs">
-              AICTE NODE
+            <span className="text-slate-500 dark:text-[#91A4BE] font-mono text-[10px]">
+              SIH26265
             </span>
           </div>
         )}
@@ -300,32 +234,32 @@ export function Sidebar({
       </nav>
 
       {/* Footer Area: Quota Widget, Officer Persona & Collapse Toggle */}
-      <div className="p-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 space-y-2">
+      <div className="p-2.5 border-t border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] space-y-2">
         {/* Storage / Portfolio Capacity Mini-Widget (Full View Only) */}
         {!isCollapsed && (
-          <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs space-y-1.5">
-            <div className="flex items-center justify-between text-[11px] font-mono">
-              <span className="text-slate-600 dark:text-slate-400 font-semibold flex items-center gap-1.5" title="Bank lien endorsement status recorded in central regulatory ledger">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          <div className="p-2.5 rounded-xl bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-sans">
+              <span className="text-slate-600 dark:text-[#A5B5CA] font-medium flex items-center gap-1.5" title="Bank lien endorsement status recorded in central regulatory ledger">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-[#36C995]" />
                 Ledger Lien Marked
               </span>
-              <span className="text-emerald-800 dark:text-emerald-300 font-bold text-[10px]">
+              <span className="text-emerald-800 dark:text-[#36C995] font-semibold text-[11px] tabular-nums">
                 {portfolioMetrics?.lienConfirmationRate ?? 0}% Marked
               </span>
             </div>
-            <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-slate-100 dark:bg-[#142136] rounded-full overflow-hidden">
               <div
-                className="bg-emerald-600 dark:bg-emerald-500 h-full rounded-full transition-all duration-300"
+                className="bg-emerald-600 dark:bg-[#36C995] h-full rounded-full transition-all duration-300"
                 style={{ width: `${portfolioMetrics?.lienConfirmationRate ?? 0}%` }}
               />
             </div>
-            <div className="flex items-center justify-between text-[10px] font-mono font-bold">
-              <span className="text-slate-800 dark:text-slate-200">
+            <div className="flex items-center justify-between text-[11px] font-sans font-semibold tabular-nums">
+              <span className="text-slate-800 dark:text-[#F0F5FF]">
                 {portfolioMetrics?.totalPledgedCapital !== undefined && portfolioMetrics?.totalPledgedCapital !== null
                   ? `₹${(portfolioMetrics.totalPledgedCapital / 10000000).toFixed(2)} Cr`
                   : "₹0.00 Cr"}
               </span>
-              <span className="text-blue-700 dark:text-blue-400">
+              <span className="text-blue-700 dark:text-[#538BFF]">
                 {portfolioMetrics?.activeInstrumentCount ?? 0} Active FDRs
               </span>
             </div>
@@ -334,19 +268,19 @@ export function Sidebar({
 
         {/* Current Officer Role Persona Switcher */}
         {!isCollapsed ? (
-          <div className="flex items-center justify-between px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs">
+          <div className="flex items-center justify-between px-2.5 py-2 rounded-xl bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C]">
             <div className="min-w-0 pr-2">
-              <span className="text-[10px] text-blue-700 dark:text-blue-400 block uppercase font-mono tracking-wider font-bold">
+              <span className="text-[10px] text-blue-700 dark:text-[#91A4BE] block uppercase font-sans tracking-wider font-semibold">
                 Active Officer
               </span>
-              <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+              <p className="text-xs font-semibold text-slate-900 dark:text-[#F0F5FF] truncate">
                 {currentRole}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setRoleModalOpen(true)}
-              className="px-2 py-0.5 text-[10px] font-mono font-bold rounded-md bg-blue-700 text-white hover:bg-blue-800 transition-colors shrink-0"
+              className="px-2.5 py-1 text-[11px] font-sans font-semibold rounded-md bg-blue-700 dark:bg-[#142136] text-white dark:text-[#8FB4FF] border border-transparent dark:border-[#26364C] hover:bg-blue-800 dark:hover:bg-[#1B2C47] transition-colors shrink-0 cursor-pointer"
             >
               Switch
             </button>
@@ -357,7 +291,7 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => setRoleModalOpen(true)}
-                className="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 hover:bg-blue-100"
+                className="p-2 rounded-lg bg-blue-50 dark:bg-[#142136] text-blue-700 dark:text-[#538BFF] border border-transparent dark:border-[#26364C] hover:bg-blue-100 dark:hover:bg-[#1B2C47] cursor-pointer"
                 aria-label="Switch Officer Role"
               >
                 <User className="w-4 h-4" />
@@ -375,7 +309,7 @@ export function Sidebar({
               aria-expanded={!isCollapsed}
               aria-controls="main-sidebar-nav"
               aria-label={isCollapsed ? "Expand sidebar (272px)" : "Collapse sidebar (72px)"}
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-mono text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-sans text-slate-500 hover:text-slate-800 dark:text-[#91A4BE] dark:hover:text-[#F0F5FF] hover:bg-slate-100 dark:hover:bg-[#142136] rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#538BFF]"
             >
               {isCollapsed ? (
                 <ChevronRight className="w-4 h-4" />
@@ -433,16 +367,16 @@ export function Sidebar({
       {/* Role Selection Modal */}
       {roleModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white font-mono flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-blue-600" />
+          <div className="bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#26364C] pb-3">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-[#F0F5FF] font-sans flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-[#538BFF]" />
                 <span>Select Scrutiny Officer Persona</span>
               </h3>
               <button
                 type="button"
                 onClick={() => setRoleModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-md"
+                className="text-slate-400 dark:text-[#91A4BE] hover:text-slate-600 dark:hover:text-[#F0F5FF] p-1 rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -457,10 +391,10 @@ export function Sidebar({
                     setRoleModalOpen(false);
                   }}
                   className={cn(
-                    "w-full text-left px-3 py-2.5 rounded-xl text-xs font-mono transition-colors",
+                    "w-full text-left px-3 py-2.5 rounded-xl text-xs font-sans font-medium transition-colors cursor-pointer",
                     currentRole === role
-                      ? "bg-blue-700 text-white font-bold"
-                      : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
+                      ? "bg-blue-700 dark:bg-[#2F68E8] text-white font-semibold"
+                      : "text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-100 dark:hover:bg-[#142136] hover:text-slate-900 dark:hover:text-[#F0F5FF]"
                   )}
                 >
                   {role}

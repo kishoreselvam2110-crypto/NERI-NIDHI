@@ -38,7 +38,7 @@ export function Tooltip({
         <div
           role="tooltip"
           className={cn(
-            "absolute z-50 px-2.5 py-1 text-[11px] font-medium text-white bg-slate-900 dark:bg-slate-800 dark:text-slate-100 border border-slate-700/60 rounded-md shadow-lg whitespace-nowrap pointer-events-none animate-in fade-in zoom-in-95 duration-100",
+            "absolute z-50 px-2.5 py-1 text-[11px] font-medium text-white bg-slate-900 dark:bg-[#142136] dark:text-[#F0F5FF] border border-slate-700/60 dark:border-[#26364C] rounded-md shadow-lg whitespace-nowrap pointer-events-none animate-in fade-in zoom-in-95 duration-100",
             positionClasses,
             className
           )}

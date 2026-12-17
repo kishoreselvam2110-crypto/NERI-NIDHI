@@ -79,16 +79,16 @@ export function MetadataFieldRow({
     <div
       className={`p-3.5 rounded-xl border transition-all duration-150 space-y-2.5 ${
         isHighlighted
-          ? "bg-blue-50/60 dark:bg-blue-950/40 border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/20"
+          ? "bg-blue-50/60 dark:bg-[#142136] border-blue-500 dark:border-[#538BFF] ring-2 ring-[#538BFF]/20"
           : verificationState === "DATA_MISMATCH"
-          ? "bg-rose-50/70 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800"
-          : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-2xs"
+          ? "bg-rose-50/70 dark:bg-[#1A1320] border-rose-300 dark:border-[#E87982]/40"
+          : "bg-white dark:bg-[#0B1423] border-slate-200 dark:border-[#26364C] hover:border-slate-300 dark:hover:border-[#3A5272]"
       }`}
     >
       {/* Top Row: Label, Status Badge & Action Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
-          <span className="text-[11px] font-mono font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider truncate">
+          <span className="text-[11px] font-sans font-semibold text-slate-600 dark:text-[#91A4BE] uppercase tracking-wider truncate">
             {label}
           </span>
 
@@ -177,26 +177,26 @@ export function MetadataFieldRow({
       <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-baseline gap-2">
-            <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+            <span className="text-[11px] font-sans text-slate-400 dark:text-[#91A4BE] font-medium">
               Scan Extracted:
             </span>
             {isAvailable ? (
-              <span className="font-mono font-bold text-sm text-slate-900 dark:text-white truncate">
+              <span className="font-mono font-semibold text-sm text-slate-900 dark:text-[#F0F5FF] truncate">
                 {String(extractedValue)}
               </span>
             ) : (
-              <span className="text-xs text-slate-400 dark:text-slate-500 italic font-mono">
+              <span className="text-xs text-slate-400 dark:text-[#91A4BE]/70 italic font-sans">
                 Not extracted from document
               </span>
             )}
           </div>
 
           {submittedValue != null && (
-            <div className="flex items-baseline gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            <div className="flex items-baseline gap-2 text-xs font-sans text-slate-500 dark:text-[#A5B5CA]">
+              <span className="text-[11px] text-slate-400 dark:text-[#91A4BE]">
                 Registered Principal:
               </span>
-              <strong className="text-slate-900 dark:text-slate-100 font-bold">
+              <strong className="text-slate-900 dark:text-[#F0F5FF] font-semibold font-mono">
                 {String(submittedValue)}
               </strong>
             </div>
@@ -233,22 +233,22 @@ export function MetadataFieldRow({
 
       {/* Mismatch Conflict Detail Container */}
       {verificationState === "DATA_MISMATCH" && mismatchExplanation && (
-        <div className="p-3 rounded-lg bg-rose-100/90 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 text-xs font-mono text-rose-950 dark:text-rose-200 space-y-1">
-          <div className="flex items-center gap-1.5 font-bold text-[11px] text-rose-800 dark:text-rose-300">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+        <div className="p-3 rounded-lg bg-rose-100/90 dark:bg-[#1E1524] border border-rose-300 dark:border-[#E87982]/40 text-xs font-sans text-rose-950 dark:text-[#F0F5FF] space-y-1">
+          <div className="flex items-center gap-1.5 font-semibold text-[11px] text-rose-800 dark:text-[#F29199]">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-[#E87982]" />
             <span>Conflicting Field Records Detected</span>
           </div>
-          <p className="text-[11px] leading-relaxed text-rose-900 dark:text-rose-200">
+          <p className="text-[11px] leading-relaxed text-rose-900 dark:text-[#A5B5CA]">
             {mismatchExplanation}
           </p>
         </div>
       )}
 
       {/* Footer Provenance Info */}
-      <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 dark:text-slate-500 pt-1 border-t border-slate-100 dark:border-slate-800">
+      <div className="flex items-center justify-between text-[11px] font-sans text-slate-400 dark:text-[#91A4BE] pt-1.5 border-t border-slate-100 dark:border-[#26364C]">
         <span>Source: {source}</span>
         {isAvailable && (
-          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+          <span className="text-emerald-600 dark:text-[#36C995] font-semibold">
             Extraction Active
           </span>
         )}

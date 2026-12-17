@@ -68,37 +68,37 @@ export function NotificationDrawer({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col animate-in slide-in-from-right duration-200"
+        className="w-full max-w-md h-full bg-white dark:bg-[#101A2B] border-l border-slate-200 dark:border-[#26364C] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/40 shrink-0">
+        <div className="p-4 border-b border-slate-200 dark:border-[#26364C] flex items-center justify-between bg-slate-50/50 dark:bg-[#0D1728] shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400">
+            <div className="p-1.5 rounded-lg bg-blue-50 dark:bg-[#538BFF]/15 text-blue-700 dark:text-[#538BFF]">
               <Bell className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-[#F0F5FF] flex items-center gap-1.5">
                 <span>Regulatory Alerts & Notices</span>
                 {error ? (
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300">
+                  <span className="text-[10px] font-sans font-semibold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 dark:bg-[#E8B45A]/14 dark:text-[#F0C473]">
                     Unavailable
                   </span>
                 ) : isLoading ? (
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300">
+                  <span className="text-[10px] font-sans font-semibold px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 dark:bg-[#538BFF]/14 dark:text-[#8FB4FF]">
                     Syncing
                   </span>
                 ) : displayAlerts.length > 0 ? (
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300">
+                  <span className="text-[10px] font-sans font-semibold px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 dark:bg-[#E87982]/14 dark:text-[#F29199]">
                     {displayAlerts.filter((a) => !a.isResolved).length} Active
                   </span>
                 ) : (
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300">
+                  <span className="text-[10px] font-sans font-semibold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 dark:bg-[#36C995]/14 dark:text-[#4ADBA6]">
                     0 Active
                   </span>
                 )}
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] text-slate-500 dark:text-[#91A4BE]">
                 Authoritative compliance notifications & maturity warnings
               </p>
             </div>
@@ -106,7 +106,7 @@ export function NotificationDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="text-slate-400 dark:text-[#91A4BE] hover:text-slate-700 dark:hover:text-[#F0F5FF] p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#142136] transition-colors cursor-pointer"
             aria-label="Close notifications"
           >
             <X className="w-4 h-4" />
@@ -114,46 +114,46 @@ export function NotificationDrawer({
         </div>
 
         {/* Content List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 p-2 space-y-1">
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-[#26364C]/70 p-2 space-y-1">
           {error ? (
             <div className="py-16 px-6 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-center justify-center text-amber-600 dark:text-amber-400 mx-auto">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-[#E8B45A]/12 border border-amber-200 dark:border-[#E8B45A]/30 flex items-center justify-center text-amber-600 dark:text-[#E8B45A] mx-auto">
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                <p className="text-sm font-bold text-slate-800 dark:text-[#F0F5FF]">
                   Notification Source Unavailable
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
+                <p className="text-xs text-slate-500 dark:text-[#A5B5CA] leading-relaxed max-w-xs mx-auto">
                   {error}
                 </p>
-                <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium pt-1">
+                <p className="text-[11px] text-amber-600 dark:text-[#E8B45A] font-medium pt-1">
                   Alert state cannot be confirmed while telemetry source is unavailable.
                 </p>
               </div>
             </div>
           ) : isLoading ? (
             <div className="py-16 px-6 text-center space-y-3">
-              <div className="w-8 h-8 rounded-full border-2 border-blue-600 border-t-transparent animate-spin mx-auto" />
+              <div className="w-8 h-8 rounded-full border-2 border-blue-600 dark:border-[#538BFF] border-t-transparent animate-spin mx-auto" />
               <div className="space-y-1">
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                <p className="text-sm font-bold text-slate-800 dark:text-[#F0F5FF]">
                   Loading Regulatory Notices...
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
+                <p className="text-xs text-slate-500 dark:text-[#A5B5CA] leading-relaxed max-w-xs mx-auto">
                   Verifying current alerts with authoritative banking and compliance telemetry.
                 </p>
               </div>
             </div>
           ) : displayAlerts.length === 0 ? (
             <div className="py-16 px-6 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mx-auto">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-[#36C995]/12 border border-emerald-200 dark:border-[#36C995]/30 flex items-center justify-center text-emerald-600 dark:text-[#36C995] mx-auto">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
+                <p className="text-sm font-bold text-slate-800 dark:text-[#F0F5FF]">
                   All Notices Resolved
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
+                <p className="text-xs text-slate-500 dark:text-[#A5B5CA] leading-relaxed max-w-xs mx-auto">
                   There are no open regulatory alerts, broken lien warnings, or overdue maturity escalations.
                 </p>
               </div>
@@ -161,15 +161,15 @@ export function NotificationDrawer({
           ) : (
             displayAlerts.map((item) => {
               const isResolved = item.isResolved;
-              let badgeClass = "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border-blue-200 dark:border-blue-800/80";
-              let indicatorColor = "bg-blue-600";
+              let badgeClass = "bg-blue-50 text-blue-700 dark:bg-[#538BFF]/14 dark:text-[#8FB4FF] border-blue-200 dark:border-[#538BFF]/35";
+              let indicatorColor = "bg-blue-600 dark:bg-[#538BFF]";
 
               if (item.severity === "CRITICAL") {
-                badgeClass = "bg-rose-50 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800/80";
-                indicatorColor = "bg-rose-600";
+                badgeClass = "bg-rose-50 text-rose-800 dark:bg-[#E87982]/14 dark:text-[#F29199] border-rose-200 dark:border-[#E87982]/35";
+                indicatorColor = "bg-rose-600 dark:bg-[#E87982]";
               } else if (item.severity === "WARNING") {
-                badgeClass = "bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800/80";
-                indicatorColor = "bg-amber-500";
+                badgeClass = "bg-amber-50 text-amber-800 dark:bg-[#E8B45A]/14 dark:text-[#F0C473] border-amber-200 dark:border-[#E8B45A]/35";
+                indicatorColor = "bg-amber-500 dark:bg-[#E8B45A]";
               }
 
               return (
@@ -178,25 +178,25 @@ export function NotificationDrawer({
                   className={cn(
                     "p-3.5 flex items-start gap-3 rounded-xl transition-colors select-none",
                     isResolved
-                      ? "opacity-60 bg-slate-50/60 dark:bg-slate-800/40"
-                      : "hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      ? "opacity-60 bg-slate-50/60 dark:bg-[#0B1423]/70"
+                      : "hover:bg-slate-50 dark:hover:bg-[#142136]"
                   )}
                 >
                   <span className={cn("h-2.5 w-2.5 rounded-full mt-1 shrink-0", indicatorColor)} />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className={cn("text-[9px] font-bold px-2 py-0.5 rounded border uppercase tracking-wider font-mono", badgeClass)}>
+                      <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-md border uppercase tracking-wider font-sans", badgeClass)}>
                         {item.severity}
                       </span>
-                      <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                      <span className="text-[10px] font-mono text-slate-400 dark:text-[#91A4BE]">
                         {formatTimestamp(item.createdAt)}
                       </span>
                     </div>
 
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-[#F0F5FF] leading-snug">
                       {item.title}
                     </h4>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 leading-relaxed">
+                    <p className="text-[11px] text-slate-600 dark:text-[#A5B5CA] mt-1 leading-relaxed">
                       {item.description}
                     </p>
 
@@ -208,7 +208,7 @@ export function NotificationDrawer({
                             onSelectInstrument(item.fdrNumber!);
                             onClose();
                           }}
-                          className="text-[11px] font-mono font-bold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer flex items-center gap-1"
+                          className="text-[11px] font-mono font-semibold text-blue-700 dark:text-[#538BFF] hover:underline cursor-pointer flex items-center gap-1"
                         >
                           <span>Inspect {item.fdrNumber}</span>
                           <ArrowRight className="w-3 h-3" />
@@ -223,11 +223,11 @@ export function NotificationDrawer({
         </div>
 
         {/* Footer */}
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 text-center shrink-0">
+        <div className="p-3 border-t border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] text-center shrink-0">
           <Link
             href="/fdr?tab=alerts"
             onClick={onClose}
-            className="text-xs font-bold text-blue-700 dark:text-blue-400 hover:text-blue-800 hover:underline inline-flex items-center gap-1"
+            className="text-xs font-semibold text-blue-700 dark:text-[#538BFF] hover:underline inline-flex items-center gap-1"
           >
             <span>Open All Escalations & Alerts</span>
             <ArrowRight className="w-3.5 h-3.5" />

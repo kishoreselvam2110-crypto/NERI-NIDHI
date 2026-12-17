@@ -198,32 +198,32 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "verified":
-        return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800";
+        return "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-[#0F2421] dark:text-[#36C995] dark:border-[#36C995]/30";
       case "deficient":
-        return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800";
+        return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-[#1E1418] dark:text-[#E87982] dark:border-[#E87982]/30";
       case "under_scrutiny":
-        return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800";
+        return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-[#151821] dark:text-[#E8B45A] dark:border-[#E8B45A]/30";
       default:
-        return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700";
+        return "bg-slate-100 text-slate-700 border-slate-200 dark:bg-[#142136] dark:text-[#A5B5CA] dark:border-[#26364C]";
     }
   };
 
   if (!selectedApp || applications.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-16 text-center border-2 border-dashed rounded-2xl bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 space-y-4">
-        <div className="h-12 w-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-xl">
+      <div className="flex flex-col items-center justify-center p-16 text-center border border-dashed rounded-xl bg-white dark:bg-[#101A2B] border-zinc-200 dark:border-[#26364C] space-y-4">
+        <div className="h-12 w-12 rounded-xl bg-zinc-100 dark:bg-[#0B1423] border border-transparent dark:border-[#26364C] flex items-center justify-center text-xl">
           🏛
         </div>
         <div className="space-y-1">
-          <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+          <h2 className="text-base font-semibold text-zinc-900 dark:text-[#F0F5FF]">
             Institution not configured
           </h2>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 max-w-sm">
+          <p className="text-xs text-zinc-500 dark:text-[#A5B5CA] max-w-sm">
             No verified institution profile or active regulatory applications are currently registered. Real institutional data from an authenticated session or PostgreSQL database is required.
           </p>
         </div>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-mono bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 font-medium">
-          <span>●</span> Zero verified applications loaded
+        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] bg-zinc-100 dark:bg-[#0B1423] border border-transparent dark:border-[#26364C] text-zinc-600 dark:text-[#91A4BE] font-medium">
+          <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 dark:bg-[#91A4BE]" /> Zero verified applications loaded
         </div>
       </div>
     );
@@ -259,14 +259,14 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
           onClick={() => setStatusFilter("all")}
           className={`cursor-pointer p-4 rounded-xl border transition-all ${
             statusFilter === "all"
-              ? "bg-teal-50/50 border-teal-300 dark:bg-teal-950/30 dark:border-teal-800 ring-2 ring-teal-600/20"
-              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300"
+              ? "bg-teal-50/50 border-teal-300 dark:bg-[#142136] dark:border-[#538BFF] ring-2 ring-teal-600/20 dark:ring-[#538BFF]/25"
+              : "bg-white dark:bg-[#101A2B] border-slate-200 dark:border-[#26364C] hover:border-slate-300 dark:hover:border-[#324763]"
           }`}
         >
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-[#91A4BE] uppercase tracking-wider block">
             All Applications
           </span>
-          <span className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-1 block">
+          <span className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-[#F0F5FF] mt-1 block">
             {stats.total}
           </span>
         </div>
@@ -275,14 +275,14 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
           onClick={() => setStatusFilter("submitted")}
           className={`cursor-pointer p-4 rounded-xl border transition-all ${
             statusFilter === "submitted"
-              ? "bg-slate-100 border-slate-400 dark:bg-slate-800 dark:border-slate-600 ring-2 ring-slate-500/20"
-              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300"
+              ? "bg-slate-100 border-slate-400 dark:bg-[#142136] dark:border-[#538BFF] ring-2 ring-slate-500/20 dark:ring-[#538BFF]/25"
+              : "bg-white dark:bg-[#101A2B] border-slate-200 dark:border-[#26364C] hover:border-slate-300 dark:hover:border-[#324763]"
           }`}
         >
-          <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-[#91A4BE] uppercase tracking-wider block">
             New Submissions
           </span>
-          <span className="text-2xl font-black text-slate-700 dark:text-slate-300 mt-1 block">
+          <span className="text-2xl font-semibold tabular-nums text-slate-700 dark:text-[#F0F5FF] mt-1 block">
             {stats.submitted}
           </span>
         </div>
@@ -291,14 +291,14 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
           onClick={() => setStatusFilter("under_scrutiny")}
           className={`cursor-pointer p-4 rounded-xl border transition-all ${
             statusFilter === "under_scrutiny"
-              ? "bg-amber-50 border-amber-400 dark:bg-amber-950/40 dark:border-amber-600 ring-2 ring-amber-500/20"
-              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300"
+              ? "bg-amber-50 border-amber-400 dark:bg-[#142136] dark:border-[#E8B45A] ring-2 ring-amber-500/20 dark:ring-[#E8B45A]/25"
+              : "bg-white dark:bg-[#101A2B] border-slate-200 dark:border-[#26364C] hover:border-slate-300 dark:hover:border-[#324763]"
           }`}
         >
-          <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">
+          <span className="text-[11px] font-semibold text-amber-600 dark:text-[#E8B45A] uppercase tracking-wider block">
             Under Scrutiny
           </span>
-          <span className="text-2xl font-black text-amber-700 dark:text-amber-300 mt-1 block">
+          <span className="text-2xl font-semibold tabular-nums text-amber-700 dark:text-[#F0F5FF] mt-1 block">
             {stats.scrutiny}
           </span>
         </div>
@@ -307,14 +307,14 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
           onClick={() => setStatusFilter("verified")}
           className={`cursor-pointer p-4 rounded-xl border transition-all ${
             statusFilter === "verified"
-              ? "bg-emerald-50 border-emerald-400 dark:bg-emerald-950/40 dark:border-emerald-600 ring-2 ring-emerald-500/20"
-              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300"
+              ? "bg-emerald-50 border-emerald-400 dark:bg-[#142136] dark:border-[#36C995] ring-2 ring-emerald-500/20 dark:ring-[#36C995]/25"
+              : "bg-white dark:bg-[#101A2B] border-slate-200 dark:border-[#26364C] hover:border-slate-300 dark:hover:border-[#324763]"
           }`}
         >
-          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">
+          <span className="text-[11px] font-semibold text-emerald-600 dark:text-[#36C995] uppercase tracking-wider block">
             Verified
           </span>
-          <span className="text-2xl font-black text-emerald-700 dark:text-emerald-300 mt-1 block">
+          <span className="text-2xl font-semibold tabular-nums text-emerald-700 dark:text-[#F0F5FF] mt-1 block">
             {stats.verified}
           </span>
         </div>
@@ -323,26 +323,26 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
           onClick={() => setStatusFilter("deficient")}
           className={`cursor-pointer p-4 rounded-xl border transition-all ${
             statusFilter === "deficient"
-              ? "bg-rose-50 border-rose-400 dark:bg-rose-950/40 dark:border-rose-600 ring-2 ring-rose-500/20"
-              : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300"
+              ? "bg-rose-50 border-rose-400 dark:bg-[#142136] dark:border-[#E87982] ring-2 ring-rose-500/20 dark:ring-[#E87982]/25"
+              : "bg-white dark:bg-[#101A2B] border-slate-200 dark:border-[#26364C] hover:border-slate-300 dark:hover:border-[#324763]"
           }`}
         >
-          <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">
+          <span className="text-[11px] font-semibold text-rose-600 dark:text-[#E87982] uppercase tracking-wider block">
             Deficient
           </span>
-          <span className="text-2xl font-black text-rose-700 dark:text-rose-300 mt-1 block">
+          <span className="text-2xl font-semibold tabular-nums text-rose-700 dark:text-[#F0F5FF] mt-1 block">
             {stats.deficient}
           </span>
         </div>
       </div>
 
       {/* Applications Quick-Select List */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+      <div className="bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-xl p-4 shadow-xs">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-[#91A4BE]">
             Incoming Applications Queue ({filteredApps.length})
           </h3>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] text-slate-400 dark:text-[#91A4BE]">
             Select an application to open split-screen inspection
           </span>
         </div>
@@ -356,26 +356,26 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                 onClick={() => handleSelectApp(app)}
                 className={`cursor-pointer p-3.5 rounded-xl border text-left transition-all ${
                   isSelected
-                    ? "border-teal-700 bg-teal-50/40 dark:bg-teal-950/30 ring-2 ring-teal-600/20"
-                    : "border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-900"
+                    ? "border-teal-700 dark:border-[#538BFF] bg-teal-50/40 dark:bg-[#142136] ring-2 ring-teal-600/20 dark:ring-[#538BFF]/25"
+                    : "border-slate-200 dark:border-[#26364C] hover:border-slate-300 dark:hover:border-[#324763] bg-white dark:bg-[#0B1423]"
                 }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">
+                  <span className="font-mono text-xs font-semibold text-slate-700 dark:text-[#538BFF]">
                     {app.id}
                   </span>
                   <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase border ${getStatusBadge(
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase border ${getStatusBadge(
                       app.currentStatus
                     )}`}
                   >
                     {app.currentStatus.replace("_", " ")}
                   </span>
                 </div>
-                <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                <h4 className="text-xs font-semibold text-slate-900 dark:text-[#F0F5FF] truncate">
                   {app.institution.name}
                 </h4>
-                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-[#A5B5CA] mt-2 tabular-nums">
                   <span>Intake: {app.institution.totalIntake}</span>
                   <span>{new Date(app.submissionDate).toLocaleDateString()}</span>
                 </div>
@@ -388,33 +388,33 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
       {/* SPLIT-SCREEN INSPECTION INTERFACE */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT PANEL: Submitted Data Grid (7 Cols) */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-6">
+        <div className="lg:col-span-7 bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-xl p-6 shadow-xs space-y-6">
           {/* Header & Meta */}
-          <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
+          <div className="border-b border-slate-200 dark:border-[#26364C] pb-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <span className="text-[10px] font-mono uppercase bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-slate-600 dark:text-slate-400">
+                <span className="text-[10px] font-mono uppercase bg-slate-100 dark:bg-[#0B1423] border border-transparent dark:border-[#26364C] px-2 py-0.5 rounded text-slate-600 dark:text-[#A5B5CA]">
                   Application Dossier: {selectedApp.id}
                 </span>
-                <h2 className="text-xl font-black text-slate-900 dark:text-slate-50 mt-1">
+                <h2 className="text-xl font-semibold text-slate-900 dark:text-[#F0F5FF] mt-1">
                   {selectedApp.institution.name}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                   Trust: {selectedApp.institution.trustName} • Land: {selectedApp.institution.landAreaAcres} Acres
                 </p>
               </div>
 
               <div className="flex flex-col items-end gap-1">
                 <span
-                  className={`text-[11px] font-bold px-3 py-1 rounded-full uppercase border ${getStatusBadge(
+                  className={`text-[11px] font-semibold px-3 py-1 rounded-full uppercase border ${getStatusBadge(
                     selectedApp?.currentStatus || "submitted"
                   )}`}
                 >
                   {selectedApp.currentStatus.replace("_", " ")}
                 </span>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-[11px] text-slate-400 dark:text-[#91A4BE]">
                   TER Charges:{" "}
-                  <strong className={selectedApp.terChargesPaid ? "text-emerald-600" : "text-rose-600"}>
+                  <strong className={selectedApp.terChargesPaid ? "text-emerald-600 dark:text-[#36C995]" : "text-rose-600 dark:text-[#E87982]"}>
                     {selectedApp.terChargesPaid ? "Paid ✓" : "Pending ✗"}
                   </strong>
                 </span>
@@ -423,33 +423,33 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
           </div>
 
           {/* Sub-Tabs: Facilities vs Faculty vs Calculated Norms */}
-          <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
+          <div className="flex items-center gap-2 border-b border-slate-200 dark:border-[#26364C] pb-2">
             <button
               onClick={() => setDataGridTab("facilities")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 dataGridTab === "facilities"
-                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  ? "bg-slate-900 text-white dark:bg-[#2F68E8] dark:text-white"
+                  : "text-slate-600 dark:text-[#A5B5CA] hover:bg-slate-100 dark:hover:bg-[#142136]"
               }`}
             >
               Infrastructure Grid ({selectedApp.institution.facilities.length})
             </button>
             <button
               onClick={() => setDataGridTab("faculty")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 dataGridTab === "faculty"
-                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  ? "bg-slate-900 text-white dark:bg-[#2F68E8] dark:text-white"
+                  : "text-slate-600 dark:text-[#A5B5CA] hover:bg-slate-100 dark:hover:bg-[#142136]"
               }`}
             >
               Faculty Roster ({selectedApp.institution.faculties.length})
             </button>
             <button
               onClick={() => setDataGridTab("norms")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                 dataGridTab === "norms"
-                  ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                  : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  ? "bg-slate-900 text-white dark:bg-[#2F68E8] dark:text-white"
+                  : "text-slate-600 dark:text-[#A5B5CA] hover:bg-slate-100 dark:hover:bg-[#142136]"
               }`}
             >
               Engine Norms Evaluation
@@ -461,7 +461,7 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                  <tr className="border-b border-slate-200 dark:border-[#26364C] text-slate-500 dark:text-[#91A4BE]">
                     <th className="pb-2 font-semibold">#</th>
                     <th className="pb-2 font-semibold">Room Type</th>
                     <th className="pb-2 font-semibold text-right">Area (sq.m)</th>
@@ -469,25 +469,25 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                     <th className="pb-2 font-semibold text-center">Barrier-Free</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                <tbody className="divide-y divide-slate-100 dark:divide-[#26364C]">
                   {selectedApp.institution.facilities.map((fac, idx) => (
-                    <tr key={fac.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                      <td className="py-2.5 font-mono text-slate-400">{idx + 1}</td>
-                      <td className="py-2.5 font-semibold text-slate-800 dark:text-slate-200">
+                    <tr key={fac.id} className="hover:bg-slate-50/50 dark:hover:bg-[#142136]">
+                      <td className="py-2.5 tabular-nums text-slate-400 dark:text-[#91A4BE]">{idx + 1}</td>
+                      <td className="py-2.5 font-semibold text-slate-800 dark:text-[#F0F5FF]">
                         {fac.roomType}
                       </td>
-                      <td className="py-2.5 font-mono text-right text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 tabular-nums text-right text-slate-700 dark:text-[#A5B5CA]">
                         {fac.areaSqM}
                       </td>
-                      <td className="py-2.5 font-mono text-right text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 tabular-nums text-right text-slate-700 dark:text-[#A5B5CA]">
                         {fac.seatingCapacity ?? "-"}
                       </td>
                       <td className="py-2.5 text-center">
                         <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
                             fac.isBarrierFree
-                              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                              : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
+                              ? "bg-emerald-100 text-emerald-700 dark:bg-[#0F2421] dark:text-[#36C995]"
+                              : "bg-slate-100 text-slate-500 dark:bg-[#142136] dark:text-[#91A4BE]"
                           }`}
                         >
                           {fac.isBarrierFree ? "Yes" : "No"}
@@ -498,13 +498,13 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                 </tbody>
               </table>
 
-              <div className="mt-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs flex justify-between items-center">
-                <span className="text-slate-500">Total Valid Built-Up Area:</span>
-                <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
+              <div className="mt-4 p-3 rounded-xl bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-xs flex justify-between items-center">
+                <span className="text-slate-500 dark:text-[#A5B5CA]">Total Valid Built-Up Area:</span>
+                <span className="font-semibold text-sm tabular-nums text-slate-900 dark:text-[#F0F5FF]">
                   {areaNorm.totalValidArea} sq.m{" "}
                   <span
                     className={`text-xs ml-1 font-semibold ${
-                      areaNorm.isCompliant ? "text-emerald-600" : "text-rose-600"
+                      areaNorm.isCompliant ? "text-emerald-600 dark:text-[#36C995]" : "text-rose-600 dark:text-[#E87982]"
                     }`}
                   >
                     ({areaNorm.isCompliant ? "Compliant" : "Deficient"})
@@ -519,28 +519,28 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                  <tr className="border-b border-slate-200 dark:border-[#26364C] text-slate-500 dark:text-[#91A4BE]">
                     <th className="pb-2 font-semibold">#</th>
                     <th className="pb-2 font-semibold">Faculty Name</th>
-                    <th className="pb-2 font-semibold font-mono">PAN Number</th>
+                    <th className="pb-2 font-semibold">PAN Number</th>
                     <th className="pb-2 font-semibold">Cadre</th>
                     <th className="pb-2 font-semibold">Qualification</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                <tbody className="divide-y divide-slate-100 dark:divide-[#26364C]">
                   {selectedApp.institution.faculties.map((f, idx) => (
-                    <tr key={f.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                      <td className="py-2.5 font-mono text-slate-400">{idx + 1}</td>
-                      <td className="py-2.5 font-semibold text-slate-800 dark:text-slate-200">
+                    <tr key={f.id} className="hover:bg-slate-50/50 dark:hover:bg-[#142136]">
+                      <td className="py-2.5 tabular-nums text-slate-400 dark:text-[#91A4BE]">{idx + 1}</td>
+                      <td className="py-2.5 font-semibold text-slate-800 dark:text-[#F0F5FF]">
                         {f.fullName}
                       </td>
-                      <td className="py-2.5 font-mono text-slate-600 dark:text-slate-400">
+                      <td className="py-2.5 font-mono text-slate-600 dark:text-[#A5B5CA]">
                         {f.panNumber}
                       </td>
-                      <td className="py-2.5 text-slate-700 dark:text-slate-300">
+                      <td className="py-2.5 text-slate-700 dark:text-[#A5B5CA]">
                         {f.cadre}
                       </td>
-                      <td className="py-2.5 text-slate-600 dark:text-slate-400">
+                      <td className="py-2.5 text-slate-600 dark:text-[#91A4BE]">
                         {f.qualification}
                       </td>
                     </tr>
@@ -548,15 +548,15 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                 </tbody>
               </table>
 
-              <div className="mt-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-xs flex justify-between items-center">
-                <span className="text-slate-500">
+              <div className="mt-4 p-3 rounded-xl bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-xs flex justify-between items-center">
+                <span className="text-slate-500 dark:text-[#A5B5CA]">
                   FSR Ratio (Intake: {selectedApp.institution.totalIntake} / Faculty: {selectedApp.institution.faculties.length}):
                 </span>
-                <span className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                <span className="font-semibold text-sm tabular-nums text-slate-900 dark:text-[#F0F5FF]">
                   1 : {fsrNorm.studentToFacultyRatio ?? "-"}{" "}
                   <span
                     className={`text-xs ml-1 font-semibold ${
-                      fsrNorm.isCompliant ? "text-emerald-600" : "text-rose-600"
+                      fsrNorm.isCompliant ? "text-emerald-600 dark:text-[#36C995]" : "text-rose-600 dark:text-[#E87982]"
                     }`}
                   >
                     ({fsrNorm.isCompliant ? "Compliant" : "Deficient"})
@@ -569,68 +569,68 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
           {/* TAB 3: Calculated Norms Evaluation */}
           {dataGridTab === "norms" && (
             <div className="space-y-4 text-xs">
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-2">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] space-y-2">
                 <div className="flex justify-between items-center">
-                  <h4 className="font-bold text-slate-900 dark:text-slate-100">
+                  <h4 className="font-semibold text-slate-900 dark:text-[#F0F5FF]">
                     Faculty-Student Ratio Assessment
                   </h4>
                   <span
-                    className={`font-bold px-2 py-0.5 rounded text-[10px] uppercase ${
-                      fsrNorm.isCompliant ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
+                    className={`font-semibold px-2 py-0.5 rounded text-[10px] uppercase ${
+                      fsrNorm.isCompliant ? "bg-emerald-100 text-emerald-700 dark:bg-[#0F2421] dark:text-[#36C995]" : "bg-rose-100 text-rose-700 dark:bg-[#1E1418] dark:text-[#E87982]"
                     }`}
                   >
                     {fsrNorm.isCompliant ? "Norm Satisfied" : "Deficient FSR"}
                   </span>
                 </div>
-                <p className="text-slate-500">
+                <p className="text-slate-500 dark:text-[#A5B5CA]">
                   Mandatory threshold: 1:20 (0.05). Current institution ratio: {fsrNorm.ratio} (1:{fsrNorm.studentToFacultyRatio}).
                 </p>
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 dark:border-[#26364C] tabular-nums">
                   <div>
-                    <span className="text-slate-400 block">Total Intake:</span>
-                    <strong className="text-slate-800 dark:text-slate-200">{selectedApp.institution.totalIntake}</strong>
+                    <span className="text-slate-400 dark:text-[#91A4BE] block">Total Intake:</span>
+                    <strong className="text-slate-800 dark:text-[#F0F5FF]">{selectedApp.institution.totalIntake}</strong>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Current Faculty:</span>
-                    <strong className="text-slate-800 dark:text-slate-200">{selectedApp.institution.faculties.length}</strong>
+                    <span className="text-slate-400 dark:text-[#91A4BE] block">Current Faculty:</span>
+                    <strong className="text-slate-800 dark:text-[#F0F5FF]">{selectedApp.institution.faculties.length}</strong>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Min. Required:</span>
-                    <strong className="text-teal-700 dark:text-teal-400">
+                    <span className="text-slate-400 dark:text-[#91A4BE] block">Min. Required:</span>
+                    <strong className="text-teal-700 dark:text-[#23B8C8]">
                       {Math.ceil(selectedApp.institution.totalIntake * 0.05)} members
                     </strong>
                   </div>
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-2">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] space-y-2">
                 <div className="flex justify-between items-center">
-                  <h4 className="font-bold text-slate-900 dark:text-slate-100">
+                  <h4 className="font-semibold text-slate-900 dark:text-[#F0F5FF]">
                     Built-Up Area Assessment
                   </h4>
                   <span
-                    className={`font-bold px-2 py-0.5 rounded text-[10px] uppercase ${
-                      areaNorm.isCompliant ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
+                    className={`font-semibold px-2 py-0.5 rounded text-[10px] uppercase ${
+                      areaNorm.isCompliant ? "bg-emerald-100 text-emerald-700 dark:bg-[#0F2421] dark:text-[#36C995]" : "bg-rose-100 text-rose-700 dark:bg-[#1E1418] dark:text-[#E87982]"
                     }`}
                   >
                     {areaNorm.isCompliant ? "Norm Satisfied" : "Deficient Area"}
                   </span>
                 </div>
-                <p className="text-slate-500">
+                <p className="text-slate-500 dark:text-[#A5B5CA]">
                   Threshold: 1,000 sq.m. Total instructional & administrative area: {areaNorm.totalValidArea} sq.m.
                 </p>
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200 dark:border-[#26364C] tabular-nums">
                   <div>
-                    <span className="text-slate-400 block">Instructional:</span>
-                    <strong className="text-slate-800 dark:text-slate-200">{areaNorm.totalInstructionalArea} sq.m</strong>
+                    <span className="text-slate-400 dark:text-[#91A4BE] block">Instructional:</span>
+                    <strong className="text-slate-800 dark:text-[#F0F5FF]">{areaNorm.totalInstructionalArea} sq.m</strong>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Administrative:</span>
-                    <strong className="text-slate-800 dark:text-slate-200">{areaNorm.totalAdministrativeArea} sq.m</strong>
+                    <span className="text-slate-400 dark:text-[#91A4BE] block">Administrative:</span>
+                    <strong className="text-slate-800 dark:text-[#F0F5FF]">{areaNorm.totalAdministrativeArea} sq.m</strong>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Margin:</span>
-                    <strong className={areaNorm.deficitOrSurplus >= 0 ? "text-emerald-600" : "text-rose-600"}>
+                    <span className="text-slate-400 dark:text-[#91A4BE] block">Margin:</span>
+                    <strong className={areaNorm.deficitOrSurplus >= 0 ? "text-emerald-600 dark:text-[#36C995]" : "text-rose-600 dark:text-[#E87982]"}>
                       {areaNorm.deficitOrSurplus >= 0 ? `+${areaNorm.deficitOrSurplus}` : areaNorm.deficitOrSurplus} sq.m
                     </strong>
                   </div>
@@ -641,36 +641,36 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
         </div>
 
         {/* RIGHT PANEL: Officer Scrutiny & Assessment Station (5 Cols) */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-5 lg:sticky lg:top-6">
-          <div className="border-b border-slate-200 dark:border-slate-800 pb-3">
+        <div className="lg:col-span-5 bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-xl p-6 shadow-xs space-y-5 lg:sticky lg:top-6">
+          <div className="border-b border-slate-200 dark:border-[#26364C] pb-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+              <h3 className="text-base font-semibold text-slate-900 dark:text-[#F0F5FF]">
                 Scrutiny Officer Inspection Station
               </h3>
-              <span className="text-[10px] font-mono uppercase bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-300 px-2 py-0.5 rounded font-bold">
+              <span className="text-[10px] uppercase bg-teal-50 dark:bg-[#102633] text-teal-800 dark:text-[#23B8C8] border border-transparent dark:border-[#23B8C8]/30 px-2 py-0.5 rounded font-semibold">
                 DB Connected
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-1">
               Mark checklist criteria as &apos;Verified&apos; or &apos;Deficient&apos; and record remarks for institutional compliance.
             </p>
           </div>
 
           <div className="space-y-4">
             {/* Checklist Item 1: Profile & Land */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-2">
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                <span className="text-xs font-semibold text-slate-800 dark:text-[#F0F5FF]">
                   1. Institutional Profile & Land Norms
                 </span>
                 <div className="flex gap-1">
                   <button
                     type="button"
                     onClick={() => setProfileStatus("verified")}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer ${
                       profileStatus === "verified"
-                        ? "bg-emerald-600 text-white shadow-sm"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+                        ? "bg-emerald-600 dark:bg-[#36C995] text-white dark:text-[#080E1B]"
+                        : "bg-slate-200 dark:bg-[#142136] text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-300 dark:hover:bg-[#192842]"
                     }`}
                   >
                     Verified
@@ -678,10 +678,10 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                   <button
                     type="button"
                     onClick={() => setProfileStatus("deficient")}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer ${
                       profileStatus === "deficient"
-                        ? "bg-rose-600 text-white shadow-sm"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+                        ? "bg-rose-600 dark:bg-[#E87982] text-white dark:text-[#080E1B]"
+                        : "bg-slate-200 dark:bg-[#142136] text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-300 dark:hover:bg-[#192842]"
                     }`}
                   >
                     Deficient
@@ -693,24 +693,24 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                 placeholder="Officer remarks on land documents / society deed..."
                 value={profileRemarks}
                 onChange={(e) => setProfileRemarks(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-1 focus:ring-teal-600"
+                className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-[#26364C] bg-white dark:bg-[#101A2B] text-slate-800 dark:text-[#F0F5FF] outline-none focus:border-[#538BFF]"
               />
             </div>
 
             {/* Checklist Item 2: Infrastructure & Built-Up Area */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-2">
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                <span className="text-xs font-semibold text-slate-800 dark:text-[#F0F5FF]">
                   2. Built-Up Area & Infrastructure
                 </span>
                 <div className="flex gap-1">
                   <button
                     type="button"
                     onClick={() => setInfraStatus("verified")}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer ${
                       infraStatus === "verified"
-                        ? "bg-emerald-600 text-white shadow-sm"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+                        ? "bg-emerald-600 dark:bg-[#36C995] text-white dark:text-[#080E1B]"
+                        : "bg-slate-200 dark:bg-[#142136] text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-300 dark:hover:bg-[#192842]"
                     }`}
                   >
                     Verified
@@ -718,10 +718,10 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                   <button
                     type="button"
                     onClick={() => setInfraStatus("deficient")}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer ${
                       infraStatus === "deficient"
-                        ? "bg-rose-600 text-white shadow-sm"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+                        ? "bg-rose-600 dark:bg-[#E87982] text-white dark:text-[#080E1B]"
+                        : "bg-slate-200 dark:bg-[#142136] text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-300 dark:hover:bg-[#192842]"
                     }`}
                   >
                     Deficient
@@ -733,24 +733,24 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                 placeholder="Officer remarks on laboratories, barrier-free access..."
                 value={infraRemarks}
                 onChange={(e) => setInfraRemarks(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-1 focus:ring-teal-600"
+                className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-[#26364C] bg-white dark:bg-[#101A2B] text-slate-800 dark:text-[#F0F5FF] outline-none focus:border-[#538BFF]"
               />
             </div>
 
             {/* Checklist Item 3: Faculty Roster & FSR Ratio */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-2">
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                <span className="text-xs font-semibold text-slate-800 dark:text-[#F0F5FF]">
                   3. Faculty Cadre & 1:20 FSR Norm
                 </span>
                 <div className="flex gap-1">
                   <button
                     type="button"
                     onClick={() => setFacultyStatus("verified")}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer ${
                       facultyStatus === "verified"
-                        ? "bg-emerald-600 text-white shadow-sm"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+                        ? "bg-emerald-600 dark:bg-[#36C995] text-white dark:text-[#080E1B]"
+                        : "bg-slate-200 dark:bg-[#142136] text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-300 dark:hover:bg-[#192842]"
                     }`}
                   >
                     Verified
@@ -758,10 +758,10 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                   <button
                     type="button"
                     onClick={() => setFacultyStatus("deficient")}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer ${
                       facultyStatus === "deficient"
-                        ? "bg-rose-600 text-white shadow-sm"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+                        ? "bg-rose-600 dark:bg-[#E87982] text-white dark:text-[#080E1B]"
+                        : "bg-slate-200 dark:bg-[#142136] text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-300 dark:hover:bg-[#192842]"
                     }`}
                   >
                     Deficient
@@ -773,24 +773,24 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                 placeholder="Officer remarks on faculty credentials & cadre..."
                 value={facultyRemarks}
                 onChange={(e) => setFacultyRemarks(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-1 focus:ring-teal-600"
+                className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-[#26364C] bg-white dark:bg-[#101A2B] text-slate-800 dark:text-[#F0F5FF] outline-none focus:border-[#538BFF]"
               />
             </div>
 
             {/* Checklist Item 4: Statutory Affiliation Fees */}
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 space-y-2">
+            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                <span className="text-xs font-semibold text-slate-800 dark:text-[#F0F5FF]">
                   4. Statutory TER Charges & Fees
                 </span>
                 <div className="flex gap-1">
                   <button
                     type="button"
                     onClick={() => setTerStatus("verified")}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer ${
                       terStatus === "verified"
-                        ? "bg-emerald-600 text-white shadow-sm"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+                        ? "bg-emerald-600 dark:bg-[#36C995] text-white dark:text-[#080E1B]"
+                        : "bg-slate-200 dark:bg-[#142136] text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-300 dark:hover:bg-[#192842]"
                     }`}
                   >
                     Verified
@@ -798,10 +798,10 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                   <button
                     type="button"
                     onClick={() => setTerStatus("deficient")}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded cursor-pointer ${
                       terStatus === "deficient"
-                        ? "bg-rose-600 text-white shadow-sm"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-300"
+                        ? "bg-rose-600 dark:bg-[#E87982] text-white dark:text-[#080E1B]"
+                        : "bg-slate-200 dark:bg-[#142136] text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-300 dark:hover:bg-[#192842]"
                     }`}
                   >
                     Deficient
@@ -813,14 +813,14 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                 placeholder="Payment clearance remarks..."
                 value={terRemarks}
                 onChange={(e) => setTerRemarks(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 outline-none focus:ring-1 focus:ring-teal-600"
+                className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-[#26364C] bg-white dark:bg-[#101A2B] text-slate-800 dark:text-[#F0F5FF] outline-none focus:border-[#538BFF]"
               />
             </div>
 
             {/* Final Overall Assessment */}
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
+            <div className="pt-2 border-t border-slate-200 dark:border-[#26364C] space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-semibold text-slate-800 dark:text-[#F0F5FF] mb-1">
                   Target Application State (Prisma Model Update)
                 </label>
                 <select
@@ -828,7 +828,7 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                   onChange={(e) =>
                     setOverallStatus(e.target.value as "submitted" | "under_scrutiny" | "verified" | "deficient")
                   }
-                  className="w-full px-3 py-2 text-xs font-bold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                  className="w-full px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-[#26364C] bg-white dark:bg-[#0B1423] text-slate-900 dark:text-[#F0F5FF]"
                 >
                   <option value="under_scrutiny">UNDER_SCRUTINY (Inspection In Progress)</option>
                   <option value="verified">VERIFIED (All Norms Approved)</option>
@@ -838,7 +838,7 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
+                <label className="block text-xs font-semibold text-slate-800 dark:text-[#F0F5FF] mb-1">
                   Overall Scrutiny Summary & Deficiency Memo
                 </label>
                 <textarea
@@ -846,7 +846,7 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                   placeholder="Summarize the inspection findings, citations, or approval recommendations..."
                   value={overallRemarks}
                   onChange={(e) => setOverallRemarks(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-teal-600"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#26364C] bg-white dark:bg-[#0B1423] text-slate-900 dark:text-[#F0F5FF] outline-none focus:border-[#538BFF]"
                 />
               </div>
 
@@ -854,7 +854,7 @@ export function DashboardClient({ initialApplications = [] }: DashboardClientPro
                 type="button"
                 disabled={isPending}
                 onClick={handleSaveScrutiny}
-                className="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-60 shadow-sm transition-colors flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold text-white bg-[#2F68E8] hover:bg-[#4178F6] disabled:opacity-60 shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isPending ? (
                   <>

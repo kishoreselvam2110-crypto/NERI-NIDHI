@@ -306,10 +306,10 @@ export function MaturityRadarView({
   return (
     <div className="space-y-6">
       {/* 1. TOP EXECUTIVE TELEMETRY & CONTEXT HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200 dark:border-[#26364C]">
         <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-lg font-semibold text-slate-900 dark:text-[#F0F5FF] tracking-tight">
               Maturity Radar &amp; Early-Warning Register
             </h1>
             <Badge variant="cobalt" size="sm">
@@ -321,17 +321,17 @@ export function MaturityRadarView({
               </Badge>
             )}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          <p className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-1">
             Surveillance of deposit tenures, approaching maturities, renewal petitions, and post-lock-in actions
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono text-slate-600 dark:text-slate-400">
-          <span className="font-semibold text-slate-900 dark:text-slate-200">
+        <div className="flex items-center gap-2 text-xs tabular-nums text-slate-600 dark:text-[#A5B5CA]">
+          <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">
             {activeEligibleInstruments.length} Active Instruments
           </span>
-          <span>•</span>
-          <span className="text-blue-700 dark:text-blue-400 font-bold">
+          <span className="text-slate-400 dark:text-[#324763]">•</span>
+          <span className="text-blue-700 dark:text-[#538BFF] font-semibold">
             {formatShortCurrency(horizonStats.totalEligibleCapital)} Capital
           </span>
         </div>
@@ -339,9 +339,9 @@ export function MaturityRadarView({
 
       {/* SYNTHETIC DATA ISOLATION ADVISORY BANNER (Workstream C) */}
       {hasSyntheticRecords && (
-        <div className="p-3.5 rounded-xl border border-amber-200/90 dark:border-amber-900/60 bg-amber-50/50 dark:bg-amber-950/20 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="p-3.5 rounded-xl border border-amber-200/90 dark:border-[#E8B45A]/30 bg-amber-50/50 dark:bg-[#151821] text-xs text-amber-900 dark:text-[#F0C473] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-start sm:items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-amber-500 mt-1 sm:mt-0 shrink-0" />
+            <span className="h-2 w-2 rounded-full bg-amber-500 dark:bg-[#E8B45A] mt-1 sm:mt-0 shrink-0" />
             <span>
               <strong>Demo Environment Isolation:</strong> Pledged balances include synthetic demonstration fixtures (`[Synthetic]`). These records are isolated from authentic regulatory accounts and live bank ledgers.
             </span>
@@ -377,26 +377,26 @@ export function MaturityRadarView({
             }}
             className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md ${
               horizonFilter === "EXPIRED"
-                ? "border-rose-500 ring-2 ring-rose-500/30 bg-rose-50/90 dark:bg-rose-950/40"
-                : "border-rose-200/90 dark:border-rose-900/40 bg-rose-50/30 dark:bg-rose-950/20 hover:border-rose-400 dark:hover:border-rose-700"
+                ? "border-rose-500 dark:border-[#E87982] ring-2 ring-rose-500/30 dark:ring-[#E87982]/25 bg-rose-50/90 dark:bg-[#142136]"
+                : "border-rose-200/90 dark:border-[#26364C] bg-rose-50/30 dark:bg-[#101A2B] hover:border-rose-400 dark:hover:border-[#E87982]/50"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono font-bold text-rose-800 dark:text-rose-300 block uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-rose-800 dark:text-[#E87982] block uppercase tracking-wider">
                 Expired (≤ 0d)
               </span>
               <span
-                className="h-2 w-2 rounded-full bg-rose-600 dark:bg-rose-500 animate-pulse motion-reduce:animate-none"
+                className="h-2 w-2 rounded-full bg-rose-600 dark:bg-[#E87982]"
                 aria-hidden="true"
               />
             </div>
-            <span className="text-2xl font-black text-rose-950 dark:text-white font-mono tabular-nums mt-1.5 block">
+            <span className="text-2xl font-semibold text-rose-950 dark:text-[#F0F5FF] tabular-nums mt-1.5 block tracking-tight">
               {horizonStats.expired.count}
             </span>
-            <span className="text-xs font-mono font-bold text-rose-800 dark:text-rose-300 block mt-0.5">
+            <span className="text-xs font-semibold text-rose-800 dark:text-[#E87982] tabular-nums block mt-0.5">
               {formatShortCurrency(horizonStats.expired.amount)}
             </span>
-            <span className="text-[10px] text-rose-700 dark:text-rose-400 font-medium block mt-1">
+            <span className="text-[11px] text-rose-700 dark:text-[#91A4BE] font-medium block mt-1">
               Lock-in elapsed
             </span>
           </button>
@@ -414,26 +414,26 @@ export function MaturityRadarView({
             }}
             className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md ${
               horizonFilter === "CRITICAL_30D"
-                ? "border-amber-500 ring-2 ring-amber-500/30 bg-amber-50/90 dark:bg-amber-950/40"
-                : "border-amber-200/90 dark:border-amber-900/40 bg-amber-50/30 dark:bg-amber-950/20 hover:border-amber-400 dark:hover:border-amber-700"
+                ? "border-amber-500 dark:border-[#E8B45A] ring-2 ring-amber-500/30 dark:ring-[#E8B45A]/25 bg-amber-50/90 dark:bg-[#142136]"
+                : "border-amber-200/90 dark:border-[#26364C] bg-amber-50/30 dark:bg-[#101A2B] hover:border-amber-400 dark:hover:border-[#E8B45A]/50"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono font-bold text-amber-800 dark:text-amber-300 block uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-amber-800 dark:text-[#E8B45A] block uppercase tracking-wider">
                 Critical (1–30d)
               </span>
               <span
-                className="h-2 w-2 rounded-full bg-amber-500 animate-pulse motion-reduce:animate-none"
+                className="h-2 w-2 rounded-full bg-amber-500 dark:bg-[#E8B45A]"
                 aria-hidden="true"
               />
             </div>
-            <span className="text-2xl font-black text-amber-950 dark:text-white font-mono tabular-nums mt-1.5 block">
+            <span className="text-2xl font-semibold text-amber-950 dark:text-[#F0F5FF] tabular-nums mt-1.5 block tracking-tight">
               {horizonStats.critical30.count}
             </span>
-            <span className="text-xs font-mono font-bold text-amber-800 dark:text-amber-300 block mt-0.5">
+            <span className="text-xs font-semibold text-amber-800 dark:text-[#E8B45A] tabular-nums block mt-0.5">
               {formatShortCurrency(horizonStats.critical30.amount)}
             </span>
-            <span className="text-[10px] text-amber-700 dark:text-amber-400 font-medium block mt-1">
+            <span className="text-[11px] text-amber-700 dark:text-[#91A4BE] font-medium block mt-1">
               Renewal required
             </span>
           </button>
@@ -451,23 +451,23 @@ export function MaturityRadarView({
             }}
             className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md ${
               horizonFilter === "WARNING_60D"
-                ? "border-orange-500 ring-2 ring-orange-500/30 bg-orange-50/90 dark:bg-orange-950/40"
-                : "border-orange-200/90 dark:border-orange-900/40 bg-orange-50/30 dark:bg-orange-950/20 hover:border-orange-400 dark:hover:border-orange-700"
+                ? "border-orange-500 dark:border-[#F0A45A] ring-2 ring-orange-500/30 dark:ring-[#F0A45A]/25 bg-orange-50/90 dark:bg-[#142136]"
+                : "border-orange-200/90 dark:border-[#26364C] bg-orange-50/30 dark:bg-[#101A2B] hover:border-orange-400 dark:hover:border-[#F0A45A]/50"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono font-bold text-orange-800 dark:text-orange-300 block uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-orange-800 dark:text-[#F0A45A] block uppercase tracking-wider">
                 Warning (31–60d)
               </span>
-              <span className="h-2 w-2 rounded-full bg-orange-400" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-orange-400 dark:bg-[#F0A45A]" aria-hidden="true" />
             </div>
-            <span className="text-2xl font-black text-orange-950 dark:text-white font-mono tabular-nums mt-1.5 block">
+            <span className="text-2xl font-semibold text-orange-950 dark:text-[#F0F5FF] tabular-nums mt-1.5 block tracking-tight">
               {horizonStats.warning60.count}
             </span>
-            <span className="text-xs font-mono font-bold text-orange-800 dark:text-orange-300 block mt-0.5">
+            <span className="text-xs font-semibold text-orange-800 dark:text-[#F0A45A] tabular-nums block mt-0.5">
               {formatShortCurrency(horizonStats.warning60.amount)}
             </span>
-            <span className="text-[10px] text-orange-700 dark:text-orange-400 font-medium block mt-1">
+            <span className="text-[11px] text-orange-700 dark:text-[#91A4BE] font-medium block mt-1">
               Notice window
             </span>
           </button>
@@ -485,23 +485,23 @@ export function MaturityRadarView({
             }}
             className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md ${
               horizonFilter === "HORIZON_90D"
-                ? "border-sky-500 ring-2 ring-sky-500/30 bg-sky-50/90 dark:bg-sky-950/40"
-                : "border-sky-200/90 dark:border-sky-900/40 bg-sky-50/30 dark:bg-sky-950/20 hover:border-sky-400 dark:hover:border-sky-700"
+                ? "border-sky-500 dark:border-[#23B8C8] ring-2 ring-sky-500/30 dark:ring-[#23B8C8]/25 bg-sky-50/90 dark:bg-[#142136]"
+                : "border-sky-200/90 dark:border-[#26364C] bg-sky-50/30 dark:bg-[#101A2B] hover:border-sky-400 dark:hover:border-[#23B8C8]/50"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono font-bold text-sky-800 dark:text-sky-300 block uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-sky-800 dark:text-[#23B8C8] block uppercase tracking-wider">
                 Horizon (61–90d)
               </span>
-              <span className="h-2 w-2 rounded-full bg-sky-400" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-sky-400 dark:bg-[#23B8C8]" aria-hidden="true" />
             </div>
-            <span className="text-2xl font-black text-sky-950 dark:text-white font-mono tabular-nums mt-1.5 block">
+            <span className="text-2xl font-semibold text-sky-950 dark:text-[#F0F5FF] tabular-nums mt-1.5 block tracking-tight">
               {horizonStats.horizon90.count}
             </span>
-            <span className="text-xs font-mono font-bold text-sky-800 dark:text-sky-300 block mt-0.5">
+            <span className="text-xs font-semibold text-sky-800 dark:text-[#23B8C8] tabular-nums block mt-0.5">
               {formatShortCurrency(horizonStats.horizon90.amount)}
             </span>
-            <span className="text-[10px] text-sky-700 dark:text-sky-400 font-medium block mt-1">
+            <span className="text-[11px] text-sky-700 dark:text-[#91A4BE] font-medium block mt-1">
               Early surveillance
             </span>
           </button>
@@ -519,23 +519,23 @@ export function MaturityRadarView({
             }}
             className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md ${
               horizonFilter === "HORIZON_180D"
-                ? "border-blue-500 ring-2 ring-blue-500/30 bg-blue-50/90 dark:bg-blue-950/40"
-                : "border-blue-200/90 dark:border-blue-900/40 bg-blue-50/30 dark:bg-blue-950/20 hover:border-blue-400 dark:hover:border-blue-700"
+                ? "border-blue-500 dark:border-[#538BFF] ring-2 ring-blue-500/30 dark:ring-[#538BFF]/25 bg-blue-50/90 dark:bg-[#142136]"
+                : "border-blue-200/90 dark:border-[#26364C] bg-blue-50/30 dark:bg-[#101A2B] hover:border-blue-400 dark:hover:border-[#538BFF]/50"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono font-bold text-blue-800 dark:text-blue-300 block uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-blue-800 dark:text-[#538BFF] block uppercase tracking-wider">
                 Horizon (91–180d)
               </span>
-              <span className="h-2 w-2 rounded-full bg-blue-400" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-blue-400 dark:bg-[#538BFF]" aria-hidden="true" />
             </div>
-            <span className="text-2xl font-black text-blue-950 dark:text-white font-mono tabular-nums mt-1.5 block">
+            <span className="text-2xl font-semibold text-blue-950 dark:text-[#F0F5FF] tabular-nums mt-1.5 block tracking-tight">
               {horizonStats.horizon180.count}
             </span>
-            <span className="text-xs font-mono font-bold text-blue-800 dark:text-blue-300 block mt-0.5">
+            <span className="text-xs font-semibold text-blue-800 dark:text-[#538BFF] tabular-nums block mt-0.5">
               {formatShortCurrency(horizonStats.horizon180.amount)}
             </span>
-            <span className="text-[10px] text-blue-700 dark:text-blue-400 font-medium block mt-1">
+            <span className="text-[11px] text-blue-700 dark:text-[#91A4BE] font-medium block mt-1">
               Mid-term active
             </span>
           </button>
@@ -553,23 +553,23 @@ export function MaturityRadarView({
             }}
             className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md ${
               horizonFilter === "BEYOND_180D"
-                ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-50/90 dark:bg-emerald-950/40"
-                : "border-emerald-200/90 dark:border-emerald-900/40 bg-emerald-50/30 dark:bg-emerald-950/20 hover:border-emerald-400 dark:hover:border-emerald-700"
+                ? "border-emerald-500 dark:border-[#36C995] ring-2 ring-emerald-500/30 dark:ring-[#36C995]/25 bg-emerald-50/90 dark:bg-[#142136]"
+                : "border-emerald-200/90 dark:border-[#26364C] bg-emerald-50/30 dark:bg-[#101A2B] hover:border-emerald-400 dark:hover:border-[#36C995]/50"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono font-bold text-emerald-800 dark:text-emerald-300 block uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-emerald-800 dark:text-[#36C995] block uppercase tracking-wider">
                 Beyond 180d (&gt; 180d)
               </span>
-              <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-emerald-500 dark:bg-[#36C995]" aria-hidden="true" />
             </div>
-            <span className="text-2xl font-black text-emerald-950 dark:text-white font-mono tabular-nums mt-1.5 block">
+            <span className="text-2xl font-semibold text-emerald-950 dark:text-[#F0F5FF] tabular-nums mt-1.5 block tracking-tight">
               {horizonStats.beyond180.count}
             </span>
-            <span className="text-xs font-mono font-bold text-emerald-800 dark:text-emerald-300 block mt-0.5">
+            <span className="text-xs font-semibold text-emerald-800 dark:text-[#36C995] tabular-nums block mt-0.5">
               {formatShortCurrency(horizonStats.beyond180.amount)}
             </span>
-            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-medium block mt-1">
+            <span className="text-[11px] text-emerald-700 dark:text-[#91A4BE] font-medium block mt-1">
               Fully compliant
             </span>
           </button>
@@ -579,86 +579,86 @@ export function MaturityRadarView({
       {/* 3. VISUAL MATURITY DISTRIBUTION BAR (Workstream E.C) */}
       <section aria-label="Maturity Capital Distribution">
         <Card variant="default" padding="sm" className="space-y-2.5">
-          <div className="flex items-center justify-between text-xs font-mono">
-            <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-700 dark:text-[#F0F5FF] flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-[#538BFF]" />
               Pledged Capital Horizon Distribution
             </span>
-            <span className="text-slate-500 dark:text-slate-400 text-[11px]">
+            <span className="text-slate-500 dark:text-[#A5B5CA] text-[11px] tabular-nums">
               {formatShortCurrency(horizonStats.totalEligibleCapital)} total surveillance capital
             </span>
           </div>
 
           {/* Segmented Horizontal Distribution Bar */}
-          <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden flex shadow-2xs">
+          <div className="w-full h-3 bg-slate-100 dark:bg-[#0B1423] border border-transparent dark:border-[#26364C] rounded-full overflow-hidden flex">
             {horizonStats.expired.amount > 0 && (
               <div
                 style={{ width: `${Math.max(2, Number(expiredPct))}%` }}
-                className="bg-rose-500 h-full transition-all duration-300"
+                className="bg-rose-500 dark:bg-[#E87982] h-full transition-all duration-300"
                 title={`Expired: ${formatShortCurrency(horizonStats.expired.amount)} (${expiredPct}%)`}
               />
             )}
             {horizonStats.critical30.amount > 0 && (
               <div
                 style={{ width: `${Math.max(2, Number(criticalPct))}%` }}
-                className="bg-amber-500 h-full transition-all duration-300"
+                className="bg-amber-500 dark:bg-[#E8B45A] h-full transition-all duration-300"
                 title={`Critical (1-30d): ${formatShortCurrency(horizonStats.critical30.amount)} (${criticalPct}%)`}
               />
             )}
             {horizonStats.warning60.amount > 0 && (
               <div
                 style={{ width: `${Math.max(2, Number(warningPct))}%` }}
-                className="bg-orange-400 h-full transition-all duration-300"
+                className="bg-orange-400 dark:bg-[#F0A45A] h-full transition-all duration-300"
                 title={`Warning (31-60d): ${formatShortCurrency(horizonStats.warning60.amount)} (${warningPct}%)`}
               />
             )}
             {horizonStats.horizon90.amount > 0 && (
               <div
                 style={{ width: `${Math.max(2, Number(horizon90Pct))}%` }}
-                className="bg-sky-400 h-full transition-all duration-300"
+                className="bg-sky-400 dark:bg-[#23B8C8] h-full transition-all duration-300"
                 title={`Horizon (61-90d): ${formatShortCurrency(horizonStats.horizon90.amount)} (${horizon90Pct}%)`}
               />
             )}
             {horizonStats.horizon180.amount > 0 && (
               <div
                 style={{ width: `${Math.max(2, Number(horizon180Pct))}%` }}
-                className="bg-blue-500 h-full transition-all duration-300"
+                className="bg-blue-500 dark:bg-[#538BFF] h-full transition-all duration-300"
                 title={`Horizon (91-180d): ${formatShortCurrency(horizonStats.horizon180.amount)} (${horizon180Pct}%)`}
               />
             )}
             {horizonStats.beyond180.amount > 0 && (
               <div
                 style={{ width: `${Math.max(2, Number(beyond180Pct))}%` }}
-                className="bg-emerald-500 h-full transition-all duration-300"
+                className="bg-emerald-500 dark:bg-[#36C995] h-full transition-all duration-300"
                 title={`Beyond 180d: ${formatShortCurrency(horizonStats.beyond180.amount)} (${beyond180Pct}%)`}
               />
             )}
           </div>
 
           {/* Horizon Legend */}
-          <div className="flex items-center justify-between gap-2 flex-wrap text-[10px] font-mono text-slate-500 dark:text-slate-400 pt-0.5">
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-rose-500" />
+          <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] tabular-nums text-slate-500 dark:text-[#91A4BE] pt-0.5">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-500 dark:bg-[#E87982]" />
               Expired ({expiredPct}%)
             </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-500 dark:bg-[#E8B45A]" />
               Critical 30d ({criticalPct}%)
             </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-orange-400" />
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-orange-400 dark:bg-[#F0A45A]" />
               Warning 60d ({warningPct}%)
             </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-sky-400" />
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-sky-400 dark:bg-[#23B8C8]" />
               Horizon 90d ({horizon90Pct}%)
             </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-blue-500" />
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-blue-500 dark:bg-[#538BFF]" />
               Horizon 180d ({horizon180Pct}%)
             </span>
-            <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-[#36C995]" />
               Beyond 180d ({beyond180Pct}%)
             </span>
           </div>
@@ -670,15 +670,15 @@ export function MaturityRadarView({
         <Card
           variant="default"
           padding="md"
-          className="border-amber-200 dark:border-amber-900/50 bg-amber-50/20 dark:bg-amber-950/10 space-y-4"
+          className="border-amber-200 dark:border-[#E8B45A]/30 bg-amber-50/20 dark:bg-[#101A2B] space-y-4"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200/80 dark:border-amber-800/40 pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200/80 dark:border-[#26364C] pb-3">
             <div className="flex items-center gap-2">
               <span
-                className="h-2.5 w-2.5 rounded-full bg-amber-500 shadow-xs shadow-amber-500 animate-pulse motion-reduce:animate-none"
+                className="h-2.5 w-2.5 rounded-full bg-amber-500 dark:bg-[#E8B45A]"
                 aria-hidden="true"
               />
-              <h2 className="text-xs font-bold font-mono uppercase tracking-wider text-amber-950 dark:text-amber-200">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-amber-950 dark:text-[#F0C473]">
                 Operational Maturity Follow-Up Queue
               </h2>
               <Badge variant="amber" size="sm">
@@ -687,7 +687,7 @@ export function MaturityRadarView({
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono hidden md:inline">
+              <span className="text-[11px] text-slate-500 dark:text-[#91A4BE] hidden md:inline">
                 Ordered by priority &amp; countdown horizon
               </span>
               {followUpTasks.length > 3 && (
@@ -712,16 +712,16 @@ export function MaturityRadarView({
           </div>
 
           {followUpTasks.length === 0 ? (
-            <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400 font-mono">
-              <ShieldCheck className="w-6 h-6 mx-auto mb-1 text-emerald-600 dark:text-emerald-400" />
+            <div className="py-6 text-center text-xs text-slate-500 dark:text-[#A5B5CA]">
+              <ShieldCheck className="w-6 h-6 mx-auto mb-1.5 text-emerald-600 dark:text-[#36C995]" />
               All operational maturity follow-up tasks are currently resolved.
             </div>
           ) : followUpTasks.length === 1 ? (
             /* Single Task: Premium Full-Width Operational Row (Workstream E.D) */
-            <div className="p-4 sm:p-5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-600 transition-all shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="p-4 sm:p-5 rounded-xl bg-white dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] hover:border-amber-400 dark:hover:border-[#E8B45A]/60 transition-all shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1.5 min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-bold text-sm text-blue-700 dark:text-blue-400">
+                  <span className="font-mono font-semibold text-sm text-blue-700 dark:text-[#538BFF]">
                     {visibleFollowUpTasks[0].fdrNumber}
                   </span>
                   <Badge
@@ -737,26 +737,26 @@ export function MaturityRadarView({
                       : `${visibleFollowUpTasks[0].daysToMaturity}d remaining`}
                   </Badge>
                 </div>
-                <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                <p className="text-sm font-semibold text-slate-900 dark:text-[#F0F5FF] truncate">
                   {visibleFollowUpTasks[0].institutionName}
                 </p>
-                <p className="text-xs text-amber-950 dark:text-amber-300 font-mono font-medium bg-amber-50/80 dark:bg-amber-950/40 px-2.5 py-1.5 rounded-lg border border-amber-200/60 dark:border-amber-800/60 inline-block">
+                <p className="text-xs text-amber-950 dark:text-[#F0C473] font-medium bg-amber-50/80 dark:bg-[#151821] px-2.5 py-1.5 rounded-lg border border-amber-200/60 dark:border-[#E8B45A]/30 inline-block">
                   {visibleFollowUpTasks[0].recommendedAction}
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-slate-800 shrink-0">
-                <div className="text-xs font-mono text-slate-600 dark:text-slate-400">
-                  <span className="block text-[10px] uppercase text-slate-400 dark:text-slate-500 font-bold">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-3 lg:pt-0 border-t lg:border-t-0 border-slate-100 dark:border-[#26364C] shrink-0">
+                <div className="text-xs text-slate-600 dark:text-[#A5B5CA]">
+                  <span className="block text-[10px] uppercase tracking-wider text-slate-400 dark:text-[#91A4BE] font-semibold">
                     Reviewer Assignment
                   </span>
                   {visibleFollowUpTasks[0].assignedOfficer ? (
-                    <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1 mt-0.5">
-                      <span className="text-emerald-600 font-bold">●</span>
+                    <span className="font-semibold text-slate-900 dark:text-[#F0F5FF] flex items-center gap-1.5 mt-0.5">
+                      <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-[#36C995]" aria-hidden="true" />
                       {visibleFollowUpTasks[0].assignedOfficer}
                     </span>
                   ) : (
-                    <span className="italic text-slate-400 dark:text-slate-500">Unassigned</span>
+                    <span className="italic text-slate-400 dark:text-[#91A4BE]">Unassigned</span>
                   )}
                 </div>
 
@@ -795,10 +795,10 @@ export function MaturityRadarView({
                 return (
                   <div
                     key={task.id}
-                    className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-600 hover:shadow-md transition-all motion-reduce:transition-none space-y-3 shadow-xs"
+                    className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] hover:border-amber-400 dark:hover:border-[#E8B45A]/60 hover:shadow-md transition-all motion-reduce:transition-none space-y-3 shadow-xs"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-xs text-blue-700 dark:text-blue-400">
+                      <span className="font-mono font-semibold text-xs text-blue-700 dark:text-[#538BFF]">
                         {task.fdrNumber}
                       </span>
                       <Badge
@@ -816,10 +816,10 @@ export function MaturityRadarView({
                     </div>
 
                     <div>
-                      <p className="text-xs text-slate-900 dark:text-slate-100 font-bold truncate">
+                      <p className="text-xs text-slate-900 dark:text-[#F0F5FF] font-semibold truncate">
                         {task.institutionName}
                       </p>
-                      <p className="text-[11px] text-amber-950 dark:text-amber-300 mt-1 font-mono leading-relaxed font-medium bg-amber-50/80 dark:bg-amber-950/40 p-2 rounded-lg border border-amber-200/60 dark:border-amber-800/60">
+                      <p className="text-[11px] text-amber-950 dark:text-[#F0C473] mt-1 leading-relaxed font-medium bg-amber-50/80 dark:bg-[#151821] p-2 rounded-lg border border-amber-200/60 dark:border-[#E8B45A]/30">
                         {task.recommendedAction}
                       </p>
                     </div>
@@ -827,28 +827,28 @@ export function MaturityRadarView({
                     {/* Operational Flags */}
                     <div className="flex flex-wrap gap-1 text-[10px]">
                       {task.missingRenewalEvidence && (
-                        <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-mono font-semibold">
+                        <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-[#1E1418] text-rose-800 dark:text-[#E87982] border border-rose-200 dark:border-[#E87982]/30 font-semibold">
                           Renewal Evidence Needed
                         </span>
                       )}
                       {task.pendingReplacementReview && (
-                        <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800 font-mono font-semibold">
+                        <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-[#142136] text-blue-800 dark:text-[#538BFF] border border-blue-200 dark:border-[#538BFF]/30 font-semibold">
                           Replacement Under Review
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800 text-[10px]">
-                      <span className="text-slate-600 dark:text-slate-400 font-mono font-medium flex items-center gap-1">
+                    <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-[#26364C] text-[10px]">
+                      <span className="text-slate-600 dark:text-[#A5B5CA] font-medium flex items-center gap-1.5">
                         {task.assignedOfficer ? (
                           <>
-                            <span className="text-emerald-600 font-bold">●</span>
-                            <span className="text-slate-900 dark:text-white truncate max-w-[110px]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-[#36C995]" aria-hidden="true" />
+                            <span className="text-slate-900 dark:text-[#F0F5FF] truncate max-w-[110px]">
                               {task.assignedOfficer.split(" ")[0]}
                             </span>
                           </>
                         ) : (
-                          <span className="text-slate-400 dark:text-slate-500 italic">
+                          <span className="text-slate-400 dark:text-[#91A4BE] italic">
                             Unassigned
                           </span>
                         )}
@@ -1033,17 +1033,17 @@ export function MaturityRadarView({
 
       {/* 6. MASTER RADAR TABLE WITH ACCESSIBLE PAGINATION (Workstream E.F) */}
       <section id="maturity-table-anchor" aria-label="Master Maturity Radar Register">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs scroll-mt-6">
-          <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/50">
+        <div className="bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-xl overflow-hidden shadow-xs scroll-mt-6">
+          <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-[#26364C] flex items-center justify-between bg-slate-50/50 dark:bg-[#0D1728]">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 font-mono uppercase tracking-wider flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-[#F0F5FF] uppercase tracking-wider flex items-center gap-2">
                 <span
-                  className="w-2.5 h-2.5 rounded-full bg-blue-600 animate-pulse motion-reduce:animate-none"
+                  className="w-2 h-2 rounded-full bg-blue-600 dark:bg-[#538BFF]"
                   aria-hidden="true"
                 />
                 <span>Maturity Radar Register</span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5 tabular-nums">
                 Showing {filteredInstruments.length} matched security deposit instrument{filteredInstruments.length === 1 ? "" : "s"}
               </p>
             </div>
@@ -1098,8 +1098,8 @@ export function MaturityRadarView({
                         onClick={() => onSelectInstrument(inst.id)}
                         className="cursor-pointer"
                       >
-                        <TableCell className="font-mono font-bold text-slate-900 dark:text-white">
-                          <span className="text-blue-700 dark:text-blue-400 font-bold block">
+                        <TableCell className="font-mono font-semibold text-slate-900 dark:text-[#F0F5FF]">
+                          <span className="text-blue-700 dark:text-[#538BFF] font-semibold block">
                             {inst.fdrNumber}
                           </span>
                           {inst.predecessorId && (
@@ -1108,29 +1108,29 @@ export function MaturityRadarView({
                             </Badge>
                           )}
                           {isSynthetic && (
-                            <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-mono text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 mt-1">
+                            <span className="inline-block px-1.5 py-0.5 rounded text-[9px] font-medium text-amber-700 dark:text-[#E8B45A] bg-amber-50 dark:bg-[#151821] border border-amber-200 dark:border-[#E8B45A]/30 mt-1">
                               Demo Fixture
                             </span>
                           )}
                         </TableCell>
 
                         <TableCell>
-                          <div className="font-bold text-slate-900 dark:text-white max-w-xs truncate">
+                          <div className="font-semibold text-slate-900 dark:text-[#F0F5FF] max-w-xs truncate">
                             {inst.institutionName}
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono font-medium mt-0.5">
+                          <div className="text-[11px] text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                             {inst.bankName} •{" "}
-                            <span className="text-blue-600 dark:text-blue-400 font-bold">
+                            <span className="font-mono text-blue-600 dark:text-[#23B8C8] font-medium">
                               {inst.ifscCode}
                             </span>
                           </div>
                         </TableCell>
 
-                        <TableCell className="font-mono font-bold text-slate-900 dark:text-white text-xs tabular-nums text-right">
+                        <TableCell className="font-semibold text-slate-900 dark:text-[#F0F5FF] text-xs tabular-nums text-right">
                           {formatCurrency(inst.amount)}
                         </TableCell>
 
-                        <TableCell className="font-mono text-slate-600 dark:text-slate-400 text-xs">
+                        <TableCell className="text-slate-600 dark:text-[#A5B5CA] text-xs tabular-nums">
                           {formatDate(inst.maturityDate)}
                         </TableCell>
 
@@ -1165,7 +1165,7 @@ export function MaturityRadarView({
                           >
                             {inst.isLienMarked ? "✓ Lien Marked" : "⚠ Lien Missing"}
                           </Badge>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono font-medium block">
+                          <span className="text-[10px] text-slate-500 dark:text-[#91A4BE] font-medium block">
                             {inst.renewalState === "RENEWAL_REQUESTED"
                               ? "Renewal Petition In Review"
                               : inst.renewalState === "RENEWED_ACTIVE"
@@ -1176,14 +1176,14 @@ export function MaturityRadarView({
                           </span>
                         </TableCell>
 
-                        <TableCell className="text-xs text-slate-700 dark:text-slate-300">
+                        <TableCell className="text-xs text-slate-700 dark:text-[#A5B5CA]">
                           {task?.assignedOfficer ? (
-                            <span className="font-mono text-slate-900 dark:text-white font-bold flex items-center gap-1">
-                              <span className="text-emerald-600 font-bold">●</span>{" "}
+                            <span className="text-slate-900 dark:text-[#F0F5FF] font-semibold flex items-center gap-1.5">
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-[#36C995]" aria-hidden="true" />{" "}
                               {task.assignedOfficer}
                             </span>
                           ) : (
-                            <span className="text-slate-400 dark:text-slate-500 italic">
+                            <span className="text-slate-400 dark:text-[#91A4BE] italic">
                               Unassigned
                             </span>
                           )}
@@ -1236,7 +1236,7 @@ export function MaturityRadarView({
 
           {/* Accessible Pagination Footer */}
           {totalPages > 1 && (
-            <div className="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono">
+            <div className="p-3 border-t border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] flex items-center justify-between text-xs text-slate-500 dark:text-[#A5B5CA] tabular-nums">
               <span>
                 Page {currentPage} of {totalPages} ({filteredInstruments.length} total)
               </span>

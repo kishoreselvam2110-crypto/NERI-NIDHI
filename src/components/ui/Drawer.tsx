@@ -67,21 +67,21 @@ export function Drawer({
       <div
         onClick={(e) => e.stopPropagation()}
         className={cn(
-          "fixed w-full bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col h-full",
+          "fixed w-full bg-white dark:bg-[#101A2B] border-slate-200 dark:border-[#26364C] shadow-2xl flex flex-col h-full",
           sideClasses,
           sizeClasses,
           className
         )}
       >
-        <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4 shrink-0">
+        <div className="p-5 border-b border-slate-100 dark:border-[#26364C] dark:bg-[#0D1728] flex items-center justify-between gap-4 shrink-0">
           <div>
             {title && (
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              <h3 className="text-base font-bold text-slate-900 dark:text-[#F0F5FF]">
                 {title}
               </h3>
             )}
             {description && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5">
                 {description}
               </p>
             )}
@@ -90,7 +90,7 @@ export function Drawer({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 text-slate-400 dark:text-[#91A4BE] hover:text-slate-600 dark:hover:text-[#F0F5FF] rounded-lg hover:bg-slate-100 dark:hover:bg-[#142136] transition-colors cursor-pointer"
             aria-label="Close drawer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
@@ -100,7 +100,7 @@ export function Drawer({
         <div className="flex-1 overflow-y-auto p-5 space-y-4">{children}</div>
 
         {footer && (
-          <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 shrink-0">
+          <div className="p-4 border-t border-slate-100 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] shrink-0">
             {footer}
           </div>
         )}

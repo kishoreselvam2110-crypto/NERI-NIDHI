@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 export const Table = forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
   ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B0F19] shadow-xs">
+    <div className="relative w-full overflow-auto rounded-xl border border-slate-200 dark:border-[#26364C] bg-white dark:bg-[#101A2B]">
       <table
         ref={ref}
         className={cn("w-full caption-bottom text-xs text-left border-collapse min-w-[640px]", className)}
@@ -21,7 +21,7 @@ export const TableHeader = forwardRef<HTMLTableSectionElement, React.HTMLAttribu
     <thead
       ref={ref}
       className={cn(
-        "bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-semibold uppercase tracking-wider text-[11px] font-mono",
+        "bg-slate-50 dark:bg-[#0B1423] border-b border-slate-200 dark:border-[#26364C] text-slate-600 dark:text-[#91A4BE] font-semibold uppercase tracking-wider text-[11px] font-sans",
         className
       )}
       {...props}
@@ -34,7 +34,7 @@ export const TableBody = forwardRef<HTMLTableSectionElement, React.HTMLAttribute
   ({ className, ...props }, ref) => (
     <tbody
       ref={ref}
-      className={cn("divide-y divide-slate-100 dark:divide-slate-800/80 font-mono text-slate-900 dark:text-slate-100", className)}
+      className={cn("divide-y divide-slate-100 dark:divide-[#26364C]/70 font-sans text-slate-900 dark:text-[#F0F5FF]", className)}
       {...props}
     />
   )
@@ -45,7 +45,7 @@ export const TableFooter = forwardRef<HTMLTableSectionElement, React.HTMLAttribu
   ({ className, ...props }, ref) => (
     <tfoot
       ref={ref}
-      className={cn("border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 font-medium", className)}
+      className={cn("border-t border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423]/70 font-medium", className)}
       {...props}
     />
   )
@@ -57,7 +57,7 @@ export const TableRow = forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTM
     <tr
       ref={ref}
       className={cn(
-        "transition-colors duration-100 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 motion-reduce:transition-none data-[state=selected]:bg-blue-50/70 dark:data-[state=selected]:bg-blue-950/60",
+        "transition-colors duration-100 hover:bg-slate-50/80 dark:hover:bg-[#142136]/75 motion-reduce:transition-none data-[state=selected]:bg-blue-50/70 dark:data-[state=selected]:bg-[#538BFF]/12",
         className
       )}
       {...props}

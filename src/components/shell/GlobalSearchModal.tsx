@@ -215,12 +215,12 @@ export function GlobalSearchModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-100 motion-reduce:animate-none flex flex-col"
+        className="w-full max-w-2xl bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-100 motion-reduce:animate-none flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Command Search Input Box */}
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 shrink-0">
-          <Search className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] shrink-0">
+          <Search className="w-4 h-4 text-slate-400 dark:text-[#91A4BE] shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -233,9 +233,9 @@ export function GlobalSearchModal({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Type a route or command (e.g., 'Forensic', 'Maturity', 'Register', 'Filter')..."
-            className="w-full bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none font-sans"
+            className="w-full bg-transparent text-sm text-slate-900 dark:text-[#F0F5FF] placeholder-slate-400 dark:placeholder-[#91A4BE]/70 outline-none font-sans"
           />
-          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-700 rounded bg-white dark:bg-slate-800 shadow-2xs select-none">
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 dark:text-[#91A4BE] border border-slate-300 dark:border-[#26364C] rounded bg-white dark:bg-[#142136] select-none">
             ESC
           </kbd>
         </div>
@@ -247,9 +247,9 @@ export function GlobalSearchModal({
           className="max-h-[60vh] overflow-y-auto p-2 space-y-1 text-xs"
         >
           {filteredItems.length === 0 ? (
-            <div className="py-10 text-center text-slate-500 dark:text-slate-400 text-xs font-mono space-y-2">
+            <div className="py-10 text-center text-slate-500 dark:text-[#A5B5CA] text-xs font-sans space-y-2">
               <p>No navigation destination or command matches &ldquo;{query}&rdquo;.</p>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-slate-400 dark:text-[#91A4BE]">
                 Try searching for &ldquo;Command Center&rdquo;, &ldquo;Workbench&rdquo;, or &ldquo;Maturity&rdquo;.
               </p>
             </div>
@@ -267,8 +267,8 @@ export function GlobalSearchModal({
                   className={cn(
                     "w-full text-left px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 transition-colors cursor-pointer select-none",
                     isSelected
-                      ? "bg-blue-50 dark:bg-blue-950/60 ring-1 ring-inset ring-blue-500/40"
-                      : "hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      ? "bg-blue-50 dark:bg-[#538BFF]/14 ring-1 ring-inset ring-blue-500/40 dark:ring-[#538BFF]/45"
+                      : "hover:bg-slate-50 dark:hover:bg-[#142136]"
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -276,8 +276,8 @@ export function GlobalSearchModal({
                       className={cn(
                         "p-1.5 rounded-lg shrink-0",
                         isSelected
-                          ? "bg-blue-700 text-white"
-                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
+                          ? "bg-blue-700 dark:bg-[#538BFF] text-white dark:text-[#080E1B]"
+                          : "bg-slate-100 dark:bg-[#142136] text-slate-600 dark:text-[#A5B5CA]"
                       )}
                     >
                       {item.iconName ? (
@@ -291,20 +291,20 @@ export function GlobalSearchModal({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 dark:text-slate-100 truncate">
+                        <span className="font-semibold text-slate-900 dark:text-[#F0F5FF] truncate">
                           {item.title}
                         </span>
                         {item.badge && (
                           <span
                             className={cn(
-                              "text-[9px] font-mono font-bold px-1.5 py-0.2 rounded uppercase",
+                              "text-[10px] font-sans font-semibold px-1.5 py-0.5 rounded-md",
                               item.badgeVariant === "amber"
-                                ? "bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300"
+                                ? "bg-amber-100 text-amber-800 dark:bg-[#E8B45A]/14 dark:text-[#F0C473]"
                                 : item.badgeVariant === "rose"
-                                ? "bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300"
+                                ? "bg-rose-100 text-rose-800 dark:bg-[#E87982]/14 dark:text-[#F29199]"
                                 : item.badgeVariant === "emerald"
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300"
-                                : "bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-[#36C995]/14 dark:text-[#4ADBA6]"
+                                : "bg-blue-100 text-blue-800 dark:bg-[#538BFF]/14 dark:text-[#8FB4FF]"
                             )}
                           >
                             {item.badge}
@@ -312,7 +312,7 @@ export function GlobalSearchModal({
                         )}
                       </div>
                       {item.subtitle && (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        <p className="text-[11px] text-slate-500 dark:text-[#91A4BE] truncate mt-0.5">
                           {item.subtitle}
                         </p>
                       )}
@@ -321,13 +321,13 @@ export function GlobalSearchModal({
 
                   <div className="flex items-center gap-2 shrink-0">
                     {item.shortcut && (
-                      <kbd className="hidden sm:inline-block px-1.5 py-0.2 text-[9px] font-mono rounded border bg-slate-50 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border-slate-200 dark:border-slate-700">
+                      <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded border bg-slate-50 dark:bg-[#142136] text-slate-400 dark:text-[#91A4BE] border-slate-200 dark:border-[#26364C]">
                         {item.shortcut}
                       </kbd>
                     )}
-                    <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
+                    <span className="text-[10px] text-slate-400 dark:text-[#91A4BE] font-sans flex items-center gap-1">
                       <span>{item.category}</span>
-                      <ArrowRight className="w-3 h-3 text-slate-400" />
+                      <ArrowRight className="w-3 h-3 text-slate-400 dark:text-[#91A4BE]" />
                     </span>
                   </div>
                 </div>
@@ -337,7 +337,7 @@ export function GlobalSearchModal({
         </div>
 
         {/* Footer shortcuts hint */}
-        <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono shrink-0">
+        <div className="px-4 py-2.5 border-t border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] flex items-center justify-between text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans shrink-0">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Select</span>
