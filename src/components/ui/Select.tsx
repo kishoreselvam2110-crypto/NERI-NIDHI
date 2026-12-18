@@ -59,7 +59,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             id={selectId}
             disabled={disabled}
             className={cn(
-              "w-full appearance-none rounded-lg bg-white dark:bg-[#0B1423] border text-slate-900 dark:text-[#F0F5FF] transition-colors duration-150 cursor-pointer",
+              "w-full appearance-none [-webkit-appearance:none] [-moz-appearance:none] bg-none rounded-lg bg-white dark:bg-[#0B1423] border text-slate-900 dark:text-[#F0F5FF] transition-colors duration-150 cursor-pointer",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:border-blue-600 dark:focus-visible:ring-[#538BFF]/40 dark:focus-visible:border-[#538BFF]",
               "disabled:opacity-50 disabled:bg-slate-50 dark:disabled:bg-[#0D1728] disabled:cursor-not-allowed",
               hasError

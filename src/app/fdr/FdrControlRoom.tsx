@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTable, Column } from "@/components/ui/DataTable";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
+import { DialogFooter } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import type {
@@ -33,6 +34,9 @@ import { MaturityRadarView } from "@/components/fdr/MaturityRadarView";
 import { InstrumentLifecycleExplorer } from "@/components/fdr/InstrumentLifecycleExplorer";
 import { ReleaseReadinessView } from "@/components/fdr/ReleaseReadinessView";
 import { EvidenceDiscrepancyWorkbench } from "@/components/fdr/EvidenceDiscrepancyWorkbench";
+import { DocumentVaultView } from "@/components/fdr/DocumentVaultView";
+import { RenewalsPipelineView } from "@/components/fdr/RenewalsPipelineView";
+import { VerificationAuditView } from "@/components/fdr/VerificationAuditView";
 import { InstrumentQuickDetailDrawer } from "@/components/fdr/InstrumentQuickDetailDrawer";
 import { RegulatoryCommandCenter } from "@/components/fdr/RegulatoryCommandCenter";
 
@@ -861,8 +865,12 @@ export function FdrControlRoom({
           title: "Regulatory Alerts & Escalations Desk",
           subtitle: "Priority compliance exceptions, unverified deposits, maturity breaches, and forensic findings",
         };
-      case "discrepancies":
       case "documents":
+        return {
+          title: "Private Document Vault",
+          subtitle: "Authenticated custody of encrypted FDR documents, SHA-256 checksums, and forensic pipeline logs",
+        };
+      case "discrepancies":
         return {
           title: "Evidence Discrepancy Workbench",
           subtitle: "Three-way comparison matrix: Submitted registry vs. OCR extractions vs. bank verification records",
@@ -1075,7 +1083,7 @@ export function FdrControlRoom({
         )}
 
         {/* Operational Metrics Ribbon for Register & Workflow queues */}
-        {(currentTab === "register" || currentTab === "renewals" || currentTab === "releases" || currentTab === "alerts") && (
+        {(currentTab === "register" || currentTab === "releases" || currentTab === "alerts") && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <div
               className={`p-4 rounded-xl border border-[#E5E7EB] dark:border-[#26364C] bg-white dark:bg-[#101A2B] transition-all duration-300 ${
@@ -1379,31 +1387,23 @@ export function FdrControlRoom({
 
         {/* TAB 3: RENEWAL & REPLACEMENT */}
         {currentTab === "renewals" && (
-          <div className="space-y-6">
-            <div className="bg-white dark:bg-[#101A2B] border border-[#E5E7EB] dark:border-[#26364C] rounded-xl p-5 space-y-4">
-              <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26364C] pb-3.5 gap-3 flex-wrap">
-                <div>
-                  <h2 className="text-base font-bold text-[#111827] dark:text-[#F0F5FF]">
-                    FDR Renewal &amp; Replacement Desk
-                  </h2>
-                  <p className="text-xs text-[#6B7280] dark:text-[#A5B5CA] mt-0.5">
-                    Mandated tenure extensions to maintain continuous security deposit lock-in
-                  </p>
-                </div>
-                <span className="text-xs font-sans font-semibold text-amber-800 dark:text-[#E8B45A] px-2.5 py-1 rounded-md bg-amber-50 dark:bg-[#E8B45A]/14 border border-amber-200 dark:border-[#E8B45A]/30">
-                  {data.overview.missingRenewalEvidenceCount} Certificates Requiring Renewal
-                </span>
-              </div>
-
-              <DataTable
-                columns={tableColumns}
-                data={data.instruments.filter(
-                  (i) => i.daysToMaturity <= 60 || i.renewalState === "RENEWAL_REQUESTED"
-                )}
-                keyExtractor={(item) => item.id}
-              />
-            </div>
-          </div>
+          <RenewalsPipelineView
+            instruments={data.instruments}
+            isAuthBlocked={isAuthBlocked}
+            isDatabaseOffline={isDatabaseOffline}
+            onOpenRenewalModal={(instrument) =>
+              setRenewalModal({
+                isOpen: true,
+                instrument,
+                tenureMonths: 60,
+                remarks: "",
+              })
+            }
+            onOpenLifecycle={(fdrId) => router.push(`/fdr?tab=lifecycle&fdrId=${fdrId}`)}
+            onOpenWorkbench={(fdrId) => router.push(`/fdr?tab=workbench&fdrId=${fdrId}`)}
+            formatCurrency={formatCurrency}
+            formatDate={formatDate}
+          />
         )}
 
         {/* TAB 4: RELEASE-READINESS DOSSIER (PHASE 5.D) */}
@@ -1540,55 +1540,11 @@ export function FdrControlRoom({
 
         {/* TAB 6: AUDIT TRAIL */}
         {currentTab === "audit" && (
-          <div className="space-y-6">
-            <div className="bg-white dark:bg-[#101A2B] border border-[#E5E7EB] dark:border-[#26364C] rounded-xl p-5 space-y-4">
-              <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26364C] pb-3.5 gap-3 flex-wrap">
-                <div>
-                  <h2 className="text-base font-bold text-[#111827] dark:text-[#F0F5FF]">
-                    Regulatory Audit Trail Ledger
-                  </h2>
-                  <p className="text-xs text-[#6B7280] dark:text-[#A5B5CA] mt-0.5">
-                    Immutable event log capturing all verification, lien confirmation, and renewal actions
-                  </p>
-                </div>
-                <span className="text-xs font-sans text-emerald-700 dark:text-[#36C995] font-semibold bg-emerald-50 dark:bg-[#36C995]/14 px-2.5 py-1 rounded-md border border-emerald-200 dark:border-[#36C995]/30">
-                  {data.recentAuditEvents.length} Chained Audit Events
-                </span>
-              </div>
-
-              {data.recentAuditEvents.length === 0 ? (
-                <div className="py-10 px-6 text-center text-[#6B7280] dark:text-[#91A4BE] font-sans text-xs bg-[#F8FAFC] dark:bg-[#0B1423] rounded-xl border border-dashed border-[#E5E7EB] dark:border-[#26364C]">
-                  {isDatabaseOffline
-                    ? "Audit events unavailable while PostgreSQL connection is offline."
-                    : "No audit events recorded yet for this institutional scope."}
-                </div>
-              ) : (
-                <div className="divide-y divide-[#F3F4F6] dark:divide-[#26364C]/70 text-xs font-sans">
-                  {data.recentAuditEvents.map((event) => (
-                    <div key={event.id} className="py-3 flex items-start justify-between gap-4">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono font-semibold text-[#3758F9] dark:text-[#538BFF]">
-                            {event.action}
-                          </span>
-                          <span className="text-[#9CA3AF] dark:text-[#3A5272]">•</span>
-                          <span className="text-[#111827] dark:text-[#F0F5FF] font-semibold">{event.actorName}</span>
-                          <span className="text-[11px] text-[#6B7280] dark:text-[#91A4BE]">({event.actorRole})</span>
-                        </div>
-                        <p className="text-[11px] text-[#6B7280] dark:text-[#A5B5CA]">
-                          Target: {event.entityType} (<span className="font-mono">{event.entityId}</span>) •{" "}
-                          {event.institutionName || "Central Authority"}
-                        </p>
-                      </div>
-                      <span className="text-[#6B7280] dark:text-[#91A4BE] font-mono text-[11px] shrink-0">
-                        {new Date(event.createdAt).toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+          <VerificationAuditView
+            events={data.recentAuditEvents}
+            isAuthBlocked={isAuthBlocked}
+            isDatabaseOffline={isDatabaseOffline}
+          />
         )}
 
         {/* TAB 7: TRUST GUARD */}
@@ -1912,8 +1868,11 @@ export function FdrControlRoom({
           <InstrumentLifecycleExplorer
             instruments={data.instruments}
             initialFdrId={searchParams.get("fdrId") || data.instruments[0]?.id}
-            onOpenWorkbench={(fdrId) => router.push(`/fdr?tab=workbench&fdrId=${fdrId}`)}
+            onOpenWorkbench={(fdrId) =>
+              router.push(fdrId ? `/fdr?tab=workbench&fdrId=${fdrId}` : "/fdr?tab=workbench")
+            }
             onOpenUploadModal={(fdrId) =>
+              fdrId &&
               setUploadModal((prev) => ({
                 ...prev,
                 isOpen: true,
@@ -1925,8 +1884,37 @@ export function FdrControlRoom({
           />
         )}
 
-        {/* PAGE 3: DOCUMENT INTELLIGENCE / DISCREPANCY WORKBENCH */}
-        {(currentTab === "documents" || currentTab === "discrepancies") && (
+        {/* PAGE 3A: PRIVATE DOCUMENT VAULT (/fdr?tab=documents) */}
+        {currentTab === "documents" && (
+          <DocumentVaultView
+            instruments={data.instruments}
+            initialFdrId={searchParams.get("fdrId") || data.instruments[0]?.id}
+            recentUploads={recentUploads}
+            isAuthBlocked={isAuthBlocked}
+            isDatabaseOffline={isDatabaseOffline}
+            onOpenUploadModal={(fdrId) =>
+              setUploadModal((prev) => ({
+                ...prev,
+                isOpen: true,
+                fdrId,
+                error: null,
+              }))
+            }
+            onOpenWorkbench={(fdrId) =>
+              router.push(fdrId ? `/fdr?tab=workbench&fdrId=${fdrId}` : "/fdr?tab=workbench")
+            }
+            onOpenDiscrepancies={(fdrId) =>
+              router.push(fdrId ? `/fdr?tab=discrepancies&fdrId=${fdrId}` : "/fdr?tab=discrepancies")
+            }
+            onSelectInstrument={(fdrId) =>
+              router.push(fdrId ? `/fdr?tab=documents&fdrId=${fdrId}` : "/fdr?tab=documents")
+            }
+            showToast={showToast}
+          />
+        )}
+
+        {/* PAGE 3B: DOCUMENT INTELLIGENCE / DISCREPANCY WORKBENCH (/fdr?tab=discrepancies) */}
+        {currentTab === "discrepancies" && (
           <EvidenceDiscrepancyWorkbench
             instruments={data.instruments}
             initialFdrId={searchParams.get("fdrId") || data.instruments[0]?.id}
@@ -1943,7 +1931,7 @@ export function FdrControlRoom({
             }
             showToast={showToast}
             onSelectInstrument={(fdrId) =>
-              router.push(`/fdr?tab=${currentTab === "documents" ? "documents" : "discrepancies"}&fdrId=${fdrId}`)
+              router.push(`/fdr?tab=discrepancies&fdrId=${fdrId}`)
             }
           />
         )}
@@ -2127,330 +2115,410 @@ export function FdrControlRoom({
       </Dialog>
 
       {/* Secure Document Ingestion Upload Dialog */}
-      {uploadModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#101A2B] border border-[#E5E7EB] dark:border-[#26364C] rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 text-[#111827] dark:text-[#F0F5FF]">
-            <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26364C] pb-3">
-              <div>
-                <h3 className="text-base font-bold text-[#111827] dark:text-[#F0F5FF]">
-                  Ingest Document into Private Storage Vault
-                </h3>
-                <p className="text-xs text-[#6B7280] dark:text-[#A5B5CA] mt-0.5">
-                  SIH26265 Secure Intake • Multi-tier binary signature and SHA-256 validation
-                </p>
+      <Dialog
+        isOpen={uploadModal.isOpen}
+        onClose={() => setUploadModal((prev) => ({ ...prev, isOpen: false, isUploading: false, error: null }))}
+        title="Ingest Document into Private Storage Vault"
+        description="SIH26265 Secure Intake • Multi-tier binary signature and SHA-256 validation"
+        maxWidth="lg"
+      >
+        <form onSubmit={handleUploadSubmit} className="space-y-4 text-xs">
+          {uploadModal.error && (
+            <div className="p-3 rounded-lg border border-rose-200 dark:border-[#E87982]/40 bg-rose-50 dark:bg-[#E87982]/12 text-rose-800 dark:text-[#F29199]">
+              <p className="font-semibold">Ingestion Error</p>
+              <p className="text-[11px] mt-0.5">{uploadModal.error}</p>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="upload-fdr-select" className="font-medium text-[#374151] dark:text-[#A5B5CA] block mb-1">
+              Target Fixed Deposit Instrument
+            </label>
+            <select
+              id="upload-fdr-select"
+              value={uploadModal.fdrId}
+              disabled={data.instruments.length === 0}
+              onChange={(e) => setUploadModal((prev) => ({ ...prev, fdrId: e.target.value }))}
+              className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] font-sans focus:border-[#538BFF] focus:outline-none disabled:opacity-60"
+            >
+              {data.instruments.length === 0 ? (
+                <option value="" disabled className="dark:bg-[#101A2B]">
+                  No registered FDR instruments available
+                </option>
+              ) : (
+                data.instruments.map((inst) => (
+                  <option key={inst.id} value={inst.id} className="dark:bg-[#101A2B]">
+                    {inst.fdrNumber} — {inst.institutionName} ({formatCurrency(inst.amount)})
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="upload-doc-type" className="font-medium text-[#374151] dark:text-[#A5B5CA] block mb-1">
+              Document Classification Type
+            </label>
+            <select
+              id="upload-doc-type"
+              value={uploadModal.documentType}
+              onChange={(e) =>
+                setUploadModal((prev) => ({
+                  ...prev,
+                  documentType: e.target.value as FdrDocumentType,
+                }))
+              }
+              className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] font-sans focus:border-[#538BFF] focus:outline-none"
+            >
+              <option value="FDR_CERTIFICATE_SCAN" className="dark:bg-[#101A2B]">FDR Certificate Scan (Primary Deposit Proof)</option>
+              <option value="BANK_CONFIRMATION_LETTER" className="dark:bg-[#101A2B]">Bank Confirmation Letter (Manager Endorsement)</option>
+              <option value="LIEN_ENDORSEMENT" className="dark:bg-[#101A2B]">Lien Endorsement Letter (Joint Pledged Marker)</option>
+              <option value="TRIPARTITE_AGREEMENT" className="dark:bg-[#101A2B]">Tripartite Regulatory Agreement</option>
+              <option value="RENEWAL_ADVICE" className="dark:bg-[#101A2B]">Renewal Advice / Reinvestment Deposit Note</option>
+              <option value="NOC_RELEASE_ORDER" className="dark:bg-[#101A2B]">NOC Release / Encashment Clearance Order</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="upload-doc-file" className="font-medium text-[#374151] dark:text-[#A5B5CA] block mb-1">
+              Attach Document File (PDF, JPEG, or PNG up to 15 MB)
+            </label>
+            <input
+              id="upload-doc-file"
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              onChange={(e) => {
+                const selected = e.target.files?.[0] || null;
+                if (selected && selected.size > 15 * 1024 * 1024) {
+                  setUploadModal((prev) => ({
+                    ...prev,
+                    file: null,
+                    error: `Selected file exceeds 15 MB limit (${(selected.size / (1024 * 1024)).toFixed(2)} MB).`,
+                  }));
+                } else {
+                  setUploadModal((prev) => ({ ...prev, file: selected, error: null }));
+                }
+              }}
+              className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#374151] dark:text-[#A5B5CA] file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 dark:file:bg-[#142136] file:text-[#3758F9] dark:file:text-[#8FB4FF] hover:file:bg-blue-100 dark:hover:file:bg-[#1B2C47] cursor-pointer"
+            />
+            <p className="text-[11px] text-[#6B7280] dark:text-[#91A4BE] mt-1">
+              Files are validated via binary signature magic-bytes and stored outside the public root.
+            </p>
+          </div>
+
+          {uploadModal.isUploading && (
+            <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-[#0D1A2F] border border-blue-200 dark:border-[#538BFF]/30 text-xs space-y-1.5 animate-pulse">
+              <div className="flex items-center gap-2">
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-[#3758F9] dark:border-[#538BFF] border-t-transparent animate-spin"></span>
+                <span className="font-semibold text-[#3758F9] dark:text-[#8FB4FF]">Executing Parallel Forensic AI Pipeline...</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setUploadModal((prev) => ({ ...prev, isOpen: false, error: null }))}
-                className="text-[#6B7280] dark:text-[#91A4BE] hover:text-[#111827] dark:hover:text-[#F0F5FF] text-sm font-bold p-1 cursor-pointer"
-              >
-                ✕
-              </button>
+              <p className="text-[11px] text-blue-900 dark:text-[#A5B5CA] leading-relaxed">
+                Running concurrent OCR text extraction, ELA compression forensics, QR cross-validation, and ML triage classification.
+              </p>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setUploadModal((prev) => ({
+                  ...prev,
+                  isOpen: false,
+                  isUploading: false,
+                  error: null,
+                }))
+              }
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={uploadModal.isUploading}
+              disabled={uploadModal.isUploading || !uploadModal.file || !uploadModal.fdrId}
+            >
+              {uploadModal.isUploading ? "Analyzing & Storing..." : "Upload & Secure Document"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </Dialog>
+
+      {/* Bank Verification Sandbox Gateway Modal */}
+      <Dialog
+        isOpen={bankVerifyModal.isOpen}
+        onClose={() => setBankVerifyModal((prev) => ({ ...prev, isOpen: false }))}
+        title="External Bank Verification Gateway (Sandbox Simulation)"
+        description="Independent core banking ledger validation via typed provider boundary"
+        maxWidth="2xl"
+        className="max-h-[90vh] overflow-y-auto"
+      >
+        <div className="space-y-4">
+          <form onSubmit={handleBankVerificationSubmit} className="space-y-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="bank-verify-fdr" className="block font-medium text-[#374151] dark:text-[#A5B5CA] mb-1">
+                  Select FDR Instrument:
+                </label>
+                <select
+                  id="bank-verify-fdr"
+                  value={bankVerifyModal.fdrId}
+                  disabled={data.instruments.length === 0}
+                  onChange={(e) =>
+                    setBankVerifyModal((prev) => ({
+                      ...prev,
+                      fdrId: e.target.value,
+                      latestResult: null,
+                    }))
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] font-medium focus:border-[#538BFF] focus:outline-none disabled:opacity-60"
+                >
+                  {data.instruments.length === 0 ? (
+                    <option value="" disabled className="dark:bg-[#101A2B]">
+                      No registered FDR instruments
+                    </option>
+                  ) : (
+                    data.instruments.map((i) => (
+                      <option key={i.id} value={i.id} className="dark:bg-[#101A2B]">
+                        {i.fdrNumber} • {i.bankName} (₹{(i.amount / 100000).toFixed(1)}L)
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="bank-verify-mode" className="block font-medium text-[#374151] dark:text-[#A5B5CA] mb-1">
+                  Gateway Provider:
+                </label>
+                <select
+                  id="bank-verify-mode"
+                  value={bankVerifyModal.preferMode}
+                  onChange={(e) =>
+                    setBankVerifyModal((prev) => ({
+                      ...prev,
+                      preferMode: e.target.value as BankVerificationMode,
+                      latestResult: null,
+                    }))
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] font-medium focus:border-[#538BFF] focus:outline-none"
+                >
+                  <option value="SANDBOX_SIMULATED" className="dark:bg-[#101A2B]">
+                    Sandbox Gateway (Deterministic Fixture Simulation)
+                  </option>
+                  <option value="PRODUCTION_LIVE" className="dark:bg-[#101A2B]">
+                    RBI / SFMS Gateway (Production Adapter — Unconfigured)
+                  </option>
+                </select>
+              </div>
             </div>
 
-            <form onSubmit={handleUploadSubmit} className="space-y-4 text-xs">
-              {uploadModal.error && (
-                <div className="p-3 rounded-lg border border-rose-200 dark:border-[#E87982]/40 bg-rose-50 dark:bg-[#E87982]/12 text-rose-800 dark:text-[#F29199]">
-                  <p className="font-semibold">Ingestion Error</p>
-                  <p className="text-[11px] mt-0.5">{uploadModal.error}</p>
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-[#151821] border border-amber-200 dark:border-[#E8B45A]/35 text-amber-800 dark:text-[#F0F5FF] text-xs space-y-1">
+              <div className="font-semibold flex items-center gap-1.5 dark:text-[#E8B45A]">
+                <span>External Bank API: Not Configured (Live Credentials Required)</span>
+              </div>
+              <p className="text-[11px] text-amber-700 dark:text-[#A5B5CA]">
+                Under strict real-data-only regulatory compliance policy, all simulated or synthetic bank fixtures are permanently disabled. Live verification requires official SFMS / Core Banking credentials.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-[#E5E7EB] dark:border-[#26364C] gap-2 flex-wrap">
+              <span className="text-[11px] text-[#6B7280] dark:text-[#91A4BE] font-sans">
+                Authorized Role: Scrutiny Officer (Simulated Inquiries Recorded in Audit Log)
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setBankVerifyModal((prev) => ({ ...prev, isOpen: false }))}
+                >
+                  Close
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  isLoading={bankVerifyModal.isSubmitting}
+                  disabled={bankVerifyModal.isSubmitting || !bankVerifyModal.fdrId}
+                >
+                  {bankVerifyModal.isSubmitting ? "Querying Gateway..." : "Inquire Bank Gateway →"}
+                </Button>
+              </div>
+            </div>
+          </form>
+
+          {/* Verification Result Display */}
+          {bankVerifyModal.latestResult && (
+            <div className="mt-4 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] space-y-3">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26364C] pb-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-semibold text-[#374151] dark:text-[#A5B5CA]">
+                    Outcome:
+                  </span>
+                  <span
+                    className={`font-sans text-xs font-semibold px-2.5 py-0.5 rounded-md ${
+                      bankVerifyModal.latestResult.outcome === "SANDBOX_MATCH"
+                        ? "bg-emerald-600 dark:bg-[#36C995] text-white dark:text-[#080E1B]"
+                        : bankVerifyModal.latestResult.outcome === "NOT_CONFIGURED"
+                        ? "bg-[#3758F9] dark:bg-[#538BFF] text-white dark:text-[#080E1B]"
+                        : "bg-rose-600 dark:bg-[#E87982] text-white dark:text-[#080E1B]"
+                    }`}
+                  >
+                    {bankVerifyModal.latestResult.outcome}
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white dark:bg-[#142136] border border-[#E5E7EB] dark:border-[#26364C] text-[#4B5563] dark:text-[#A5B5CA] font-semibold">
+                    MODE: {bankVerifyModal.latestResult.verificationMode}
+                  </span>
+                </div>
+                <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#91A4BE]">
+                  {bankVerifyModal.latestResult.correlationId}
+                </span>
+              </div>
+
+              {bankVerifyModal.latestResult.comparisons.length > 0 && (
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold text-[#374151] dark:text-[#A5B5CA] block">
+                    Field Comparison Ledger:
+                  </span>
+                  <div className="divide-y divide-[#F3F4F6] dark:divide-[#26364C] rounded-xl border border-[#E5E7EB] dark:border-[#26364C] bg-white dark:bg-[#101A2B] overflow-hidden text-xs">
+                    {bankVerifyModal.latestResult.comparisons.map((c, idx) => (
+                      <div key={idx} className="p-2.5 flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-sans font-semibold uppercase text-[10px] text-[#6B7280] dark:text-[#91A4BE] block">
+                            {c.field}
+                          </span>
+                          <span className="font-semibold text-[#111827] dark:text-[#F0F5FF]">
+                            Submitted: {c.submittedValue}
+                          </span>
+                          {c.providerValue && (
+                            <span className="text-[#6B7280] dark:text-[#A5B5CA] block text-[11px]">
+                              Verified: {c.providerValue}
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`font-sans text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+                            c.isMatch
+                              ? "bg-emerald-50 dark:bg-[#36C995]/14 text-emerald-700 dark:text-[#4ADBA6] border border-emerald-200 dark:border-[#36C995]/30"
+                              : "bg-rose-50 dark:bg-[#E87982]/14 text-rose-700 dark:text-[#F29199] border border-rose-200 dark:border-[#E87982]/30"
+                          }`}
+                        >
+                          {c.isMatch ? "MATCH" : "MISMATCH"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              <div>
-                <label className="font-medium text-[#374151] dark:text-[#A5B5CA] block mb-1">
-                  Target Fixed Deposit Instrument
-                </label>
-                <select
-                  value={uploadModal.fdrId}
-                  onChange={(e) => setUploadModal((prev) => ({ ...prev, fdrId: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] font-sans focus:border-[#538BFF] focus:outline-none"
-                >
-                  {data.instruments.map((inst) => (
-                    <option key={inst.id} value={inst.id} className="dark:bg-[#101A2B]">
-                      {inst.fdrNumber} — {inst.institutionName} ({formatCurrency(inst.amount)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="font-medium text-[#374151] dark:text-[#A5B5CA] block mb-1">
-                  Document Classification Type
-                </label>
-                <select
-                  value={uploadModal.documentType}
-                  onChange={(e) =>
-                    setUploadModal((prev) => ({
-                      ...prev,
-                      documentType: e.target.value as FdrDocumentType,
-                    }))
-                  }
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] font-sans focus:border-[#538BFF] focus:outline-none"
-                >
-                  <option value="FDR_CERTIFICATE_SCAN" className="dark:bg-[#101A2B]">FDR Certificate Scan (Primary Deposit Proof)</option>
-                  <option value="BANK_CONFIRMATION_LETTER" className="dark:bg-[#101A2B]">Bank Confirmation Letter (Manager Endorsement)</option>
-                  <option value="LIEN_ENDORSEMENT" className="dark:bg-[#101A2B]">Lien Endorsement Letter (Joint Pledged Marker)</option>
-                  <option value="TRIPARTITE_AGREEMENT" className="dark:bg-[#101A2B]">Tripartite Regulatory Agreement</option>
-                  <option value="RENEWAL_ADVICE" className="dark:bg-[#101A2B]">Renewal Advice / Reinvestment Deposit Note</option>
-                  <option value="NOC_RELEASE_ORDER" className="dark:bg-[#101A2B]">NOC Release / Encashment Clearance Order</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="font-medium text-[#374151] dark:text-[#A5B5CA] block mb-1">
-                  Attach Document File (PDF, JPEG, or PNG up to 15 MB)
-                </label>
-                <input
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                  onChange={(e) => {
-                    const selected = e.target.files?.[0] || null;
-                    if (selected && selected.size > 15 * 1024 * 1024) {
-                      setUploadModal((prev) => ({
-                        ...prev,
-                        file: null,
-                        error: `Selected file exceeds 15 MB limit (${(selected.size / (1024 * 1024)).toFixed(2)} MB).`,
-                      }));
-                    } else {
-                      setUploadModal((prev) => ({ ...prev, file: selected, error: null }));
-                    }
-                  }}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#374151] dark:text-[#A5B5CA] file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-blue-50 dark:file:bg-[#142136] file:text-[#3758F9] dark:file:text-[#8FB4FF] hover:file:bg-blue-100 dark:hover:file:bg-[#1B2C47] cursor-pointer"
-                />
-                <p className="text-[11px] text-[#6B7280] dark:text-[#91A4BE] mt-1">
-                  Files are validated via binary signature magic-bytes and stored outside the public root.
-                </p>
-              </div>
-
-              {uploadModal.isUploading && (
-                <div className="p-3.5 rounded-xl bg-blue-50/70 dark:bg-[#0D1A2F] border border-blue-200 dark:border-[#538BFF]/30 text-xs space-y-1.5 animate-pulse">
-                  <div className="flex items-center gap-2">
-                    <span className="w-3.5 h-3.5 rounded-full border-2 border-[#3758F9] dark:border-[#538BFF] border-t-transparent animate-spin"></span>
-                    <span className="font-semibold text-[#3758F9] dark:text-[#8FB4FF]">Executing Parallel Forensic AI Pipeline...</span>
-                  </div>
-                  <p className="text-[11px] text-blue-900 dark:text-[#A5B5CA] leading-relaxed">
-                    Running concurrent OCR text extraction, ELA compression forensics, QR cross-validation, and ML triage classification.
+              {/* Error/Inconclusive Note */}
+              {(bankVerifyModal.latestResult.error || bankVerifyModal.latestResult.inconclusiveReason) && (
+                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-[#1A1320] border border-rose-200 dark:border-[#E87982]/35 text-rose-900 dark:text-[#F29199] text-xs space-y-0.5">
+                  <p className="font-semibold">Provider Notice:</p>
+                  <p className="text-[11px] dark:text-[#A5B5CA]">
+                    {bankVerifyModal.latestResult.error?.message || bankVerifyModal.latestResult.inconclusiveReason}
                   </p>
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E7EB] dark:border-[#26364C]">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setUploadModal((prev) => ({
-                      ...prev,
-                      isOpen: false,
-                      isUploading: false,
-                      error: null,
-                    }))
-                  }
-                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg text-[#6B7280] dark:text-[#A5B5CA] hover:bg-[#F3F4F6] dark:hover:bg-[#142136] hover:text-[#111827] dark:hover:text-[#F0F5FF] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={uploadModal.isUploading || !uploadModal.file}
-                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#3758F9] dark:bg-[#2F68E8] hover:bg-[#2B44C9] dark:hover:bg-[#4178F6] text-white disabled:opacity-50 transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  {uploadModal.isUploading ? (
-                    <>
-                      <span className="w-3 h-3 rounded-full border-2 border-white border-t-transparent animate-spin"></span>
-                      <span>Analyzing &amp; Storing...</span>
-                    </>
-                  ) : (
-                    "Upload & Secure Document"
-                  )}
-                </button>
+              {/* Mandatory Sandbox Disclaimer Banner */}
+              <div className="p-3 rounded-lg bg-blue-50/70 dark:bg-[#0D1A2F] border border-blue-200 dark:border-[#538BFF]/30 text-blue-900 dark:text-[#A5B5CA] text-[11px] leading-relaxed">
+                <span className="font-semibold block dark:text-[#F0F5FF]">Statutory Non-Authentication Disclaimer:</span>
+                <p className="mt-0.5">{bankVerifyModal.latestResult.disclaimer}</p>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Bank Verification Sandbox Gateway Modal */}
-      {bankVerifyModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#101A2B] rounded-2xl max-w-2xl w-full border border-[#E5E7EB] dark:border-[#26364C] shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto text-[#111827] dark:text-[#F0F5FF]">
-            <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26364C] pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-[#111827] dark:text-[#F0F5FF] flex items-center gap-2 flex-wrap">
-                  <span>External Bank Verification Gateway</span>
-                  <span className="text-[10px] font-sans px-2 py-0.5 rounded-md bg-blue-50 dark:bg-[#538BFF]/14 text-[#3758F9] dark:text-[#8FB4FF] font-semibold border border-blue-200 dark:border-[#538BFF]/30">
-                    Sandbox Simulation
-                  </span>
-                </h3>
-                <p className="text-xs text-[#6B7280] dark:text-[#A5B5CA] font-sans mt-0.5">
-                  Independent core banking ledger validation via typed provider boundary
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setBankVerifyModal((prev) => ({ ...prev, isOpen: false }))}
-                className="text-[#6B7280] dark:text-[#91A4BE] hover:text-[#111827] dark:hover:text-[#F0F5FF] text-lg font-bold px-2 py-1 cursor-pointer"
-              >
-                ✕
-              </button>
             </div>
-
-            <form onSubmit={handleBankVerificationSubmit} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-medium text-[#374151] dark:text-[#A5B5CA] mb-1">
-                    Select FDR Instrument:
-                  </label>
-                  <select
-                    value={bankVerifyModal.fdrId}
-                    onChange={(e) =>
-                      setBankVerifyModal((prev) => ({
-                        ...prev,
-                        fdrId: e.target.value,
-                        latestResult: null,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] font-medium focus:border-[#538BFF] focus:outline-none"
-                  >
-                    {data.instruments.map((i) => (
-                      <option key={i.id} value={i.id} className="dark:bg-[#101A2B]">
-                        {i.fdrNumber} • {i.bankName} (₹{(i.amount / 100000).toFixed(1)}L)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-medium text-[#374151] dark:text-[#A5B5CA] mb-1">
-                    Gateway Provider:
-                  </label>
-                  <select
-                    value={bankVerifyModal.preferMode}
-                    onChange={(e) =>
-                      setBankVerifyModal((prev) => ({
-                        ...prev,
-                        preferMode: e.target.value as BankVerificationMode,
-                        latestResult: null,
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] font-medium focus:border-[#538BFF] focus:outline-none"
-                  >
-                    <option value="SANDBOX_SIMULATED" className="dark:bg-[#101A2B]">
-                      Sandbox Gateway (Deterministic Fixture Simulation)
-                    </option>
-                    <option value="PRODUCTION_LIVE" className="dark:bg-[#101A2B]">
-                      RBI / SFMS Gateway (Production Adapter — Unconfigured)
-                    </option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="p-3 rounded-xl bg-amber-50 dark:bg-[#151821] border border-amber-200 dark:border-[#E8B45A]/35 text-amber-800 dark:text-[#F0F5FF] text-xs space-y-1">
-                <div className="font-semibold flex items-center gap-1.5 dark:text-[#E8B45A]">
-                  <span>External Bank API: Not Configured (Live Credentials Required)</span>
-                </div>
-                <p className="text-[11px] text-amber-700 dark:text-[#A5B5CA]">
-                  Under strict real-data-only regulatory compliance policy, all simulated or synthetic bank fixtures are permanently disabled. Live verification requires official SFMS / Core Banking credentials.
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-[#E5E7EB] dark:border-[#26364C]">
-                <span className="text-[11px] text-[#6B7280] dark:text-[#91A4BE] font-sans">
-                  Authorized Role: Scrutiny Officer (Simulated Inquiries Recorded in Audit Log)
-                </span>
-                <button
-                  type="submit"
-                  disabled={bankVerifyModal.isSubmitting}
-                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#3758F9] dark:bg-[#2F68E8] hover:bg-[#2B44C9] dark:hover:bg-[#4178F6] text-white disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  {bankVerifyModal.isSubmitting ? "Querying Gateway..." : "Inquire Bank Gateway →"}
-                </button>
-              </div>
-            </form>
-
-            {/* Verification Result Display */}
-            {bankVerifyModal.latestResult && (
-              <div className="mt-4 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] space-y-3">
-                <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26364C] pb-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-[#374151] dark:text-[#A5B5CA]">
-                      Outcome:
-                    </span>
-                    <span
-                      className={`font-sans text-xs font-semibold px-2.5 py-0.5 rounded-md ${
-                        bankVerifyModal.latestResult.outcome === "SANDBOX_MATCH"
-                          ? "bg-emerald-600 dark:bg-[#36C995] text-white dark:text-[#080E1B]"
-                          : bankVerifyModal.latestResult.outcome === "NOT_CONFIGURED"
-                          ? "bg-[#3758F9] dark:bg-[#538BFF] text-white dark:text-[#080E1B]"
-                          : "bg-rose-600 dark:bg-[#E87982] text-white dark:text-[#080E1B]"
-                      }`}
-                    >
-                      {bankVerifyModal.latestResult.outcome}
-                    </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-white dark:bg-[#142136] border border-[#E5E7EB] dark:border-[#26364C] text-[#4B5563] dark:text-[#A5B5CA] font-semibold">
-                      MODE: {bankVerifyModal.latestResult.verificationMode}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-mono text-[#6B7280] dark:text-[#91A4BE]">
-                    {bankVerifyModal.latestResult.correlationId}
-                  </span>
-                </div>
-
-                {bankVerifyModal.latestResult.comparisons.length > 0 && (
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-semibold text-[#374151] dark:text-[#A5B5CA] block">
-                      Field Comparison Ledger:
-                    </span>
-                    <div className="divide-y divide-[#F3F4F6] dark:divide-[#26364C] rounded-xl border border-[#E5E7EB] dark:border-[#26364C] bg-white dark:bg-[#101A2B] overflow-hidden text-xs">
-                      {bankVerifyModal.latestResult.comparisons.map((c, idx) => (
-                        <div key={idx} className="p-2.5 flex items-center justify-between gap-2">
-                          <div>
-                            <span className="font-sans font-semibold uppercase text-[10px] text-[#6B7280] dark:text-[#91A4BE] block">
-                              {c.field}
-                            </span>
-                            <span className="font-semibold text-[#111827] dark:text-[#F0F5FF]">
-                              Submitted: {c.submittedValue}
-                            </span>
-                            {c.providerValue && (
-                              <span className="text-[#6B7280] dark:text-[#A5B5CA] block text-[11px]">
-                                Verified: {c.providerValue}
-                              </span>
-                            )}
-                          </div>
-                          <span
-                            className={`font-sans text-[10px] font-semibold px-2 py-0.5 rounded-md ${
-                              c.isMatch
-                                ? "bg-emerald-50 dark:bg-[#36C995]/14 text-emerald-700 dark:text-[#4ADBA6] border border-emerald-200 dark:border-[#36C995]/30"
-                                : "bg-rose-50 dark:bg-[#E87982]/14 text-rose-700 dark:text-[#F29199] border border-rose-200 dark:border-[#E87982]/30"
-                            }`}
-                          >
-                            {c.isMatch ? "MATCH" : "MISMATCH"}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Error/Inconclusive Note */}
-                {(bankVerifyModal.latestResult.error || bankVerifyModal.latestResult.inconclusiveReason) && (
-                  <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-[#1A1320] border border-rose-200 dark:border-[#E87982]/35 text-rose-900 dark:text-[#F29199] text-xs space-y-0.5">
-                    <p className="font-semibold">Provider Notice:</p>
-                    <p className="text-[11px] dark:text-[#A5B5CA]">
-                      {bankVerifyModal.latestResult.error?.message || bankVerifyModal.latestResult.inconclusiveReason}
-                    </p>
-                  </div>
-                )}
-
-                {/* Mandatory Sandbox Disclaimer Banner */}
-                <div className="p-3 rounded-lg bg-blue-50/70 dark:bg-[#0D1A2F] border border-blue-200 dark:border-[#538BFF]/30 text-blue-900 dark:text-[#A5B5CA] text-[11px] leading-relaxed">
-                  <span className="font-semibold block dark:text-[#F0F5FF]">Statutory Non-Authentication Disclaimer:</span>
-                  <p className="mt-0.5">{bankVerifyModal.latestResult.disclaimer}</p>
-                </div>
-              </div>
-            )}
-          </div>
+          )}
         </div>
-      )}
+      </Dialog>
+
+      {/* Scrutinize & Resolve Risk Finding Dialog (Trust Guard) */}
+      <Dialog
+        isOpen={resolveFindingModal.isOpen}
+        onClose={() =>
+          setResolveFindingModal((prev) => ({
+            ...prev,
+            isOpen: false,
+            isSubmitting: false,
+          }))
+        }
+        title={`Scrutinize & Resolve Finding (${resolveFindingModal.finding?.riskCode || ""})`}
+        description="Record regulatory adjudication decision with mandatory audit justification."
+        maxWidth="md"
+      >
+        <div className="space-y-4 text-xs">
+          <div>
+            <label htmlFor="tg-resolve-decision" className="block font-medium text-[#A5B5CA] mb-1">
+              Adjudication Decision:
+            </label>
+            <select
+              id="tg-resolve-decision"
+              value={resolveFindingModal.decision}
+              onChange={(e) =>
+                setResolveFindingModal((prev) => ({
+                  ...prev,
+                  decision: e.target.value as
+                    | "ACCEPTED_RISK"
+                    | "FALSE_POSITIVE"
+                    | "BANK_CONFIRMED"
+                    | "REJECTED_INSTRUMENT",
+                }))
+              }
+              className="w-full px-3 py-2 rounded-lg border border-[#26364C] bg-[#0B1423] text-[#F0F5FF] focus:border-[#538BFF] focus:outline-none"
+            >
+              <option value="BANK_CONFIRMED">BANK_CONFIRMED</option>
+              <option value="ACCEPTED_RISK">ACCEPTED_RISK</option>
+              <option value="FALSE_POSITIVE">FALSE_POSITIVE</option>
+              <option value="REJECTED_INSTRUMENT">REJECTED_INSTRUMENT</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="tg-resolve-justification" className="block font-medium text-[#A5B5CA] mb-1">
+              Justification (Min 10 characters):
+            </label>
+            <textarea
+              id="tg-resolve-justification"
+              rows={3}
+              value={resolveFindingModal.justification}
+              onChange={(e) =>
+                setResolveFindingModal((prev) => ({
+                  ...prev,
+                  justification: e.target.value,
+                }))
+              }
+              className="w-full px-3 py-2 rounded-lg border border-[#26364C] bg-[#0B1423] text-[#F0F5FF] focus:border-[#538BFF] focus:outline-none"
+              placeholder="Document official audit rationale..."
+            />
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setResolveFindingModal((prev) => ({ ...prev, isOpen: false, isSubmitting: false }))
+              }
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              isLoading={resolveFindingModal.isSubmitting}
+              disabled={resolveFindingModal.isSubmitting}
+              onClick={handleResolveFindingSubmit}
+            >
+              Commit Adjudication
+            </Button>
+          </DialogFooter>
+        </div>
+      </Dialog>
 
       {/* ASSIGN REVIEWER MODAL (PHASE 5.A) */}
       <Dialog

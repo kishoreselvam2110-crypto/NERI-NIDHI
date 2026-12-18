@@ -291,7 +291,7 @@ export function RegulatoryCommandCenter({
   // 4. PIPELINE METRICS (STRICTLY TRUTHFUL, ZERO FABRICATION)
   // ---------------------------------------------------------------------------
   const pipelineMetrics = useMemo(() => {
-    const totalDocs = eligibleInstruments.reduce((acc, i) => acc + (i.documentsCount || 1), 0);
+    const totalDocs = eligibleInstruments.reduce((acc, i) => acc + (i.documentsCount || 0), 0);
     const awaitingReview = data.overview.pendingVerificationCount;
     const flaggedAnomalies = data.unresolvedDiscrepancies.length;
     const confirmedCount = eligibleInstruments.filter(
@@ -370,8 +370,10 @@ export function RegulatoryCommandCenter({
                 <span>{historicalSupersededCount} Rollover Lineage Archived</span>
               </Badge>
             )}
-            <Badge variant="emerald" size="md">
-              STATUTORY CUSTODY ACTIVE
+            <Badge variant={eligibleInstruments.length > 0 ? "emerald" : "cobalt"} size="md">
+              {eligibleInstruments.length > 0
+                ? "STATUTORY CUSTODY ACTIVE"
+                : "LEDGER INITIALIZED • 0 DEPOSITS"}
             </Badge>
           </div>
         </div>
@@ -398,175 +400,228 @@ export function RegulatoryCommandCenter({
                 Verification Coverage
               </span>
               <strong className="text-base text-emerald-600 dark:text-[#36C995] font-bold tabular-nums">
-                {verifiedPct.toFixed(1)}% Endorsed
+                {eligibleInstruments.length > 0 ? `${verifiedPct.toFixed(1)}% Endorsed` : "Awaiting Intake"}
               </strong>
             </div>
             <div className="h-8 w-px bg-slate-200 dark:bg-[#26364C] hidden lg:block" aria-hidden="true" />
             <div className="text-left lg:text-right">
               <span className="block text-[11px] text-slate-400 dark:text-[#91A4BE] font-medium">
-                Reconciliation Balance
+                {eligibleInstruments.length > 0 ? "Reconciliation Balance" : "Repository Mode"}
               </span>
               <strong className="text-base text-slate-900 dark:text-[#F0F5FF] font-bold tabular-nums">
-                100% Balanced
+                {eligibleInstruments.length > 0
+                  ? "100% Balanced"
+                  : vaultConnectivity.vaultIndicatorLabel}
               </strong>
             </div>
           </div>
         </div>
 
-        {/* Dynamic Segmented Progress Bar */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs font-sans font-medium">
-            <span className="text-slate-600 dark:text-[#A5B5CA]">Verification Distribution Breakdown</span>
-            <span className="text-blue-700 dark:text-[#8FB4FF] font-semibold tabular-nums">
-              {verifiedInstruments.length} Verified • {pendingInstruments.length} In Scrutiny • {rejectedInstruments.length} Rejected
-            </span>
+        {/* Dynamic Segmented Progress Bar + Pillars (only repeated when active portfolio exists; compact operational launchpad when 0 instruments) */}
+        {eligibleInstruments.length > 0 ? (
+          <>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-sans font-medium">
+                <span className="text-slate-600 dark:text-[#A5B5CA]">Verification Distribution Breakdown</span>
+                <span className="text-blue-700 dark:text-[#8FB4FF] font-semibold tabular-nums">
+                  {verifiedInstruments.length} Verified • {pendingInstruments.length} In Scrutiny • {rejectedInstruments.length} Rejected
+                </span>
+              </div>
+
+              <div
+                className="w-full h-3 bg-slate-100 dark:bg-[#0B1423] rounded-full overflow-hidden flex p-0.5 gap-0.5 border border-slate-200/90 dark:border-[#26364C]"
+                role="progressbar"
+                aria-valuenow={Math.round(verifiedPct)}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="FDR Verification Distribution"
+              >
+                {/* Verified Segment (Emerald) */}
+                {verifiedPct > 0 && (
+                  <div
+                    style={{ width: `${verifiedPct}%` }}
+                    className="bg-emerald-500 dark:bg-[#36C995] h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
+                    title={`Verified: ${formatCurrency(verifiedCapital)} (${verifiedPct.toFixed(1)}%)`}
+                  />
+                )}
+                {/* Pending / Deficient Segment (Amber) */}
+                {pendingPct > 0 && (
+                  <div
+                    style={{ width: `${pendingPct}%` }}
+                    className="bg-amber-500 dark:bg-[#E8B45A] h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
+                    title={`Pending / In Scrutiny: ${formatCurrency(pendingCapital)} (${pendingPct.toFixed(1)}%)`}
+                  />
+                )}
+                {/* Rejected Segment (Rose) */}
+                {rejectedPct > 0 && (
+                  <div
+                    style={{ width: `${rejectedPct}%` }}
+                    className="bg-rose-500 dark:bg-[#E87982] h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
+                    title={`Rejected: ${formatCurrency(rejectedCapital)} (${rejectedPct.toFixed(1)}%)`}
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Verification Distribution Legend Pillars */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+              {/* Pillar 1: Verified */}
+              <button
+                type="button"
+                onClick={() => onNavigateTab("register")}
+                className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-emerald-200/90 dark:border-[#26364C] hover:border-emerald-400 dark:hover:border-[#36C995]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36C995]"
+              >
+                <div className="flex items-center justify-between text-xs font-sans mb-1.5">
+                  <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-[#36C995] shrink-0" />
+                    <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Verified FDR Capital</span>
+                  </span>
+                  <Badge variant="emerald" size="sm">
+                    {verifiedPct.toFixed(1)}%
+                  </Badge>
+                </div>
+                <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-emerald-700 dark:group-hover:text-[#36C995] transition-colors">
+                  {formatCurrency(verifiedCapital)}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
+                  <span>{verifiedInstruments.length} Instruments</span>
+                  <span className="text-emerald-700 dark:text-[#4ADBA6] font-semibold bg-emerald-50 dark:bg-[#36C995]/14 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-[#36C995]/30">
+                    Bank Endorsed
+                  </span>
+                </div>
+              </button>
+
+              {/* Pillar 2: Pending / Deficient */}
+              <button
+                type="button"
+                onClick={() => onNavigateTab("workbench")}
+                className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-amber-200/90 dark:border-[#26364C] hover:border-amber-400 dark:hover:border-[#E8B45A]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8B45A]"
+              >
+                <div className="flex items-center justify-between text-xs font-sans mb-1.5">
+                  <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
+                    <span className="w-2 h-2 rounded-full bg-amber-500 dark:bg-[#E8B45A] shrink-0" />
+                    <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Pending / In Scrutiny</span>
+                  </span>
+                  <Badge variant="amber" size="sm">
+                    {pendingPct.toFixed(1)}%
+                  </Badge>
+                </div>
+                <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-amber-700 dark:group-hover:text-[#E8B45A] transition-colors">
+                  {formatCurrency(pendingCapital)}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
+                  <span>{pendingInstruments.length} Instruments</span>
+                  <span className="text-amber-700 dark:text-[#F0C473] font-semibold bg-amber-50 dark:bg-[#E8B45A]/14 px-2 py-0.5 rounded-md border border-amber-200 dark:border-[#E8B45A]/30">
+                    Under Review
+                  </span>
+                </div>
+              </button>
+
+              {/* Pillar 3: Rejected */}
+              <button
+                type="button"
+                onClick={() => onNavigateTab("alerts")}
+                className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-rose-200/90 dark:border-[#26364C] hover:border-rose-400 dark:hover:border-[#E87982]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E87982]"
+              >
+                <div className="flex items-center justify-between text-xs font-sans mb-1.5">
+                  <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
+                    <span className="w-2 h-2 rounded-full bg-rose-500 dark:bg-[#E87982] shrink-0" />
+                    <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Rejected Capital</span>
+                  </span>
+                  <Badge variant="rose" size="sm">
+                    {rejectedPct.toFixed(1)}%
+                  </Badge>
+                </div>
+                <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-rose-700 dark:group-hover:text-[#E87982] transition-colors">
+                  {formatCurrency(rejectedCapital)}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
+                  <span>{rejectedInstruments.length} Instruments</span>
+                  <span className="text-rose-700 dark:text-[#F29199] font-semibold bg-rose-50 dark:bg-[#E87982]/14 px-2 py-0.5 rounded-md border border-rose-200 dark:border-[#E87982]/30">
+                    Disallowed
+                  </span>
+                </div>
+              </button>
+
+              {/* Pillar 4: Total Tracked */}
+              <button
+                type="button"
+                onClick={() => onNavigateTab("register")}
+                className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-blue-200/90 dark:border-[#26364C] hover:border-blue-400 dark:hover:border-[#538BFF]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#538BFF]"
+              >
+                <div className="flex items-center justify-between text-xs font-sans mb-1.5">
+                  <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
+                    <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-[#538BFF] shrink-0" />
+                    <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Total Custody Fund</span>
+                  </span>
+                  <Badge variant="cobalt" size="sm">
+                    100%
+                  </Badge>
+                </div>
+                <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-blue-700 dark:group-hover:text-[#538BFF] transition-colors">
+                  {formatCurrency(totalEligibleCapital)}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
+                  <span>{eligibleInstruments.length} Total Registered</span>
+                  <span className="text-blue-700 dark:text-[#8FB4FF] font-semibold bg-blue-50 dark:bg-[#538BFF]/14 px-2 py-0.5 rounded-md border border-blue-200 dark:border-[#538BFF]/30">
+                    Reconciled
+                  </span>
+                </div>
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[#26364C]">
+            <button
+              type="button"
+              onClick={() => onNavigateTab("register")}
+              className="p-3.5 rounded-xl bg-[#0B1423] border border-[#26364C] hover:border-[#538BFF]/50 text-left transition-colors cursor-pointer space-y-1"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#538BFF] block">
+                Master Custody Register
+              </span>
+              <span className="text-xs font-semibold text-[#F0F5FF] block">
+                Inspect &amp; Filter FDR Ledger →
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("documents")}
+              className="p-3.5 rounded-xl bg-[#0B1423] border border-[#26364C] hover:border-[#23B8C8]/50 text-left transition-colors cursor-pointer space-y-1"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#23B8C8] block">
+                Private Document Vault
+              </span>
+              <span className="text-xs font-semibold text-[#F0F5FF] block">
+                Review Scans &amp; SHA-256 Custody →
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("audit")}
+              className="p-3.5 rounded-xl bg-[#0B1423] border border-[#26364C] hover:border-[#36C995]/50 text-left transition-colors cursor-pointer space-y-1"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#36C995] block">
+                Verification &amp; Audit Trail
+              </span>
+              <span className="text-xs font-semibold text-[#F0F5FF] block">
+                Query {data.recentAuditEvents?.length || 0} Chained Audit Events →
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigateTab("reports")}
+              className="p-3.5 rounded-xl bg-[#0B1423] border border-[#26364C] hover:border-[#B59AFF]/50 text-left transition-colors cursor-pointer space-y-1"
+            >
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#B59AFF] block">
+                Statutory Exports
+              </span>
+              <span className="text-xs font-semibold text-[#F0F5FF] block">
+                Generate CSV / PDF Compliance Digests →
+              </span>
+            </button>
           </div>
-
-          <div
-            className="w-full h-3 bg-slate-100 dark:bg-[#0B1423] rounded-full overflow-hidden flex p-0.5 gap-0.5 border border-slate-200/90 dark:border-[#26364C]"
-            role="progressbar"
-            aria-valuenow={Math.round(verifiedPct)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label="FDR Verification Distribution"
-          >
-            {/* Verified Segment (Emerald) */}
-            {verifiedPct > 0 && (
-              <div
-                style={{ width: `${verifiedPct}%` }}
-                className="bg-emerald-500 dark:bg-[#36C995] h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
-                title={`Verified: ${formatCurrency(verifiedCapital)} (${verifiedPct.toFixed(1)}%)`}
-              />
-            )}
-            {/* Pending / Deficient Segment (Amber) */}
-            {pendingPct > 0 && (
-              <div
-                style={{ width: `${pendingPct}%` }}
-                className="bg-amber-500 dark:bg-[#E8B45A] h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
-                title={`Pending / In Scrutiny: ${formatCurrency(pendingCapital)} (${pendingPct.toFixed(1)}%)`}
-              />
-            )}
-            {/* Rejected Segment (Rose) */}
-            {rejectedPct > 0 && (
-              <div
-                style={{ width: `${rejectedPct}%` }}
-                className="bg-rose-500 dark:bg-[#E87982] h-full rounded-full transition-all duration-500 hover:brightness-110 cursor-help"
-                title={`Rejected: ${formatCurrency(rejectedCapital)} (${rejectedPct.toFixed(1)}%)`}
-              />
-            )}
-            {/* Empty fallback */}
-            {totalEligibleCapital === 0 && (
-              <div className="w-full h-full bg-slate-200 dark:bg-[#142136] rounded-full" />
-            )}
-          </div>
-        </div>
-
-        {/* Verification Distribution Legend Pillars */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-          {/* Pillar 1: Verified */}
-          <button
-            type="button"
-            onClick={() => onNavigateTab("register")}
-            className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-emerald-200/90 dark:border-[#26364C] hover:border-emerald-400 dark:hover:border-[#36C995]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36C995]"
-          >
-            <div className="flex items-center justify-between text-xs font-sans mb-1.5">
-              <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-[#36C995] shrink-0" />
-                <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Verified FDR Capital</span>
-              </span>
-              <Badge variant="emerald" size="sm">
-                {verifiedPct.toFixed(1)}%
-              </Badge>
-            </div>
-            <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-emerald-700 dark:group-hover:text-[#36C995] transition-colors">
-              {formatCurrency(verifiedCapital)}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
-              <span>{verifiedInstruments.length} Instruments</span>
-              <span className="text-emerald-700 dark:text-[#4ADBA6] font-semibold bg-emerald-50 dark:bg-[#36C995]/14 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-[#36C995]/30">
-                Bank Endorsed
-              </span>
-            </div>
-          </button>
-
-          {/* Pillar 2: Pending / Deficient */}
-          <button
-            type="button"
-            onClick={() => onNavigateTab("workbench")}
-            className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-amber-200/90 dark:border-[#26364C] hover:border-amber-400 dark:hover:border-[#E8B45A]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E8B45A]"
-          >
-            <div className="flex items-center justify-between text-xs font-sans mb-1.5">
-              <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
-                <span className="w-2 h-2 rounded-full bg-amber-500 dark:bg-[#E8B45A] shrink-0" />
-                <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Pending / In Scrutiny</span>
-              </span>
-              <Badge variant="amber" size="sm">
-                {pendingPct.toFixed(1)}%
-              </Badge>
-            </div>
-            <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-amber-700 dark:group-hover:text-[#E8B45A] transition-colors">
-              {formatCurrency(pendingCapital)}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
-              <span>{pendingInstruments.length} Instruments</span>
-              <span className="text-amber-700 dark:text-[#F0C473] font-semibold bg-amber-50 dark:bg-[#E8B45A]/14 px-2 py-0.5 rounded-md border border-amber-200 dark:border-[#E8B45A]/30">
-                Under Review
-              </span>
-            </div>
-          </button>
-
-          {/* Pillar 3: Rejected */}
-          <button
-            type="button"
-            onClick={() => onNavigateTab("alerts")}
-            className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-rose-200/90 dark:border-[#26364C] hover:border-rose-400 dark:hover:border-[#E87982]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E87982]"
-          >
-            <div className="flex items-center justify-between text-xs font-sans mb-1.5">
-              <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
-                <span className="w-2 h-2 rounded-full bg-rose-500 dark:bg-[#E87982] shrink-0" />
-                <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Rejected Capital</span>
-              </span>
-              <Badge variant="rose" size="sm">
-                {rejectedPct.toFixed(1)}%
-              </Badge>
-            </div>
-            <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-rose-700 dark:group-hover:text-[#E87982] transition-colors">
-              {formatCurrency(rejectedCapital)}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
-              <span>{rejectedInstruments.length} Instruments</span>
-              <span className="text-rose-700 dark:text-[#F29199] font-semibold bg-rose-50 dark:bg-[#E87982]/14 px-2 py-0.5 rounded-md border border-rose-200 dark:border-[#E87982]/30">
-                Disallowed
-              </span>
-            </div>
-          </button>
-
-          {/* Pillar 4: Total Tracked */}
-          <button
-            type="button"
-            onClick={() => onNavigateTab("register")}
-            className="p-4 rounded-xl bg-white dark:bg-[#0B1423] border border-blue-200/90 dark:border-[#26364C] hover:border-blue-400 dark:hover:border-[#538BFF]/50 transition-all text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#538BFF]"
-          >
-            <div className="flex items-center justify-between text-xs font-sans mb-1.5">
-              <span className="flex items-center gap-2 text-slate-700 dark:text-[#A5B5CA]">
-                <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-[#538BFF] shrink-0" />
-                <span className="font-semibold text-slate-900 dark:text-[#F0F5FF]">Total Custody Fund</span>
-              </span>
-              <Badge variant="cobalt" size="sm">
-                100%
-              </Badge>
-            </div>
-            <div className="text-lg font-bold font-sans text-slate-900 dark:text-[#F0F5FF] tabular-nums group-hover:text-blue-700 dark:group-hover:text-[#538BFF] transition-colors">
-              {formatCurrency(totalEligibleCapital)}
-            </div>
-            <div className="text-[11px] text-slate-500 dark:text-[#91A4BE] font-sans mt-1.5 flex items-center justify-between font-medium">
-              <span>{eligibleInstruments.length} Total Registered</span>
-              <span className="text-blue-700 dark:text-[#8FB4FF] font-semibold bg-blue-50 dark:bg-[#538BFF]/14 px-2 py-0.5 rounded-md border border-blue-200 dark:border-[#538BFF]/30">
-                Reconciled
-              </span>
-            </div>
-          </button>
-        </div>
+        )}
       </Card>
 
       {/* ===================================================================== */}

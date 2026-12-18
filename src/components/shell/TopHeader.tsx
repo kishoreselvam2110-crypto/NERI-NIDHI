@@ -128,7 +128,7 @@ export function TopHeader({
     } else if (currentTab === "renewals") {
       currentPageTitle = "Renewal Queue";
     } else if (currentTab === "documents") {
-      currentPageTitle = "Document Repository";
+      currentPageTitle = "Document Vault";
     } else if (currentTab === "discrepancies") {
       currentPageTitle = "Discrepancy Workbench";
     }

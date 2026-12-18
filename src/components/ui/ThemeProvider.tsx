@@ -35,6 +35,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setTheme = (_newTheme: Theme) => {
+    void _newTheme;
     // Obsidian Dark is the single authoritative FDR Control Room theme.
     // Any cached or legacy "light" request is normalized to dark Obsidian to prevent white-surface regressions.
     setThemeState("dark");

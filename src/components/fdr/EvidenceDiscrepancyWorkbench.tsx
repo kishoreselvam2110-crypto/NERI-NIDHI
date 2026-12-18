@@ -13,6 +13,7 @@ import {
   submitFieldCorrectionAction,
   getFdrForensicDetailsAction,
 } from "@/lib/fdr/service";
+import { Dialog, DialogFooter, Button } from "@/components/ui";
 
 interface EvidenceDiscrepancyWorkbenchProps {
   instruments: FdrInstrumentDto[];
@@ -490,74 +491,77 @@ export function EvidenceDiscrepancyWorkbench({
       </div>
 
       {/* Field Correction Modal */}
-      {correctionModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-md bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-2xl p-6 shadow-2xl space-y-4">
-            <div className="border-b border-slate-200 dark:border-[#26364C] pb-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-[#F0F5FF] font-sans">
-                Scrutiny Correction: {correctionModal.field?.fieldLabel}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-[#A5B5CA] mt-0.5">
-                Provide certified human correction with mandatory audit rationale.
-              </p>
-            </div>
-
-            <form onSubmit={handleCorrectionSubmit} className="space-y-3 text-xs font-sans">
-              <div>
-                <label className="text-slate-500 dark:text-[#91A4BE] block mb-1">Original Extraction:</label>
-                <input
-                  type="text"
-                  disabled
-                  value={correctionModal.field?.extractedValue || "Not detected"}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#0B1423]/70 border border-slate-200 dark:border-[#26364C] text-slate-500 dark:text-[#91A4BE] font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="text-slate-700 dark:text-[#A5B5CA] font-medium block mb-1">Corrected Official Value:</label>
-                <input
-                  type="text"
-                  required
-                  value={correctionModal.correctedValue}
-                  onChange={(e) => setCorrectionModal((p) => ({ ...p, correctedValue: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:border-[#538BFF]"
-                />
-              </div>
-
-              <div>
-                <label className="text-slate-700 dark:text-[#A5B5CA] font-medium block mb-1">
-                  Justification <span className="text-rose-600 dark:text-[#E87982]">*</span> (Min 10 characters):
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  value={correctionModal.justification}
-                  onChange={(e) => setCorrectionModal((p) => ({ ...p, justification: e.target.value }))}
-                  placeholder="Explain why the OCR reading is inaccurate and provide physical citation..."
-                  className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:border-[#538BFF]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#26364C]">
-                <button
-                  type="button"
-                  onClick={() => setCorrectionModal((p) => ({ ...p, isOpen: false }))}
-                  className="px-3.5 py-1.5 text-xs text-slate-500 dark:text-[#A5B5CA] hover:text-slate-900 dark:hover:text-[#F0F5FF] hover:bg-slate-100 dark:hover:bg-[#142136] rounded-lg cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={correctionModal.isSubmitting}
-                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-[#3758F9] dark:bg-[#2F68E8] text-white hover:bg-[#2B44C9] dark:hover:bg-[#4178F6] disabled:opacity-50 cursor-pointer"
-                >
-                  {correctionModal.isSubmitting ? "Committing..." : "Commit To Audit Ledger"}
-                </button>
-              </div>
-            </form>
+      <Dialog
+        isOpen={correctionModal.isOpen}
+        onClose={() => setCorrectionModal((p) => ({ ...p, isOpen: false }))}
+        title={`Scrutiny Correction: ${correctionModal.field?.fieldLabel || ""}`}
+        description="Provide certified human correction with mandatory audit rationale."
+        maxWidth="md"
+      >
+        <form onSubmit={handleCorrectionSubmit} className="space-y-3 text-xs font-sans">
+          <div>
+            <label htmlFor="discrepancy-orig-value" className="text-slate-500 dark:text-[#91A4BE] block mb-1">
+              Original Extraction:
+            </label>
+            <input
+              id="discrepancy-orig-value"
+              type="text"
+              disabled
+              value={correctionModal.field?.extractedValue || "Not detected"}
+              className="w-full px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-[#0B1423]/70 border border-slate-200 dark:border-[#26364C] text-slate-500 dark:text-[#91A4BE] font-mono"
+            />
           </div>
-        </div>
-      )}
+
+          <div>
+            <label htmlFor="discrepancy-corrected-value" className="text-slate-700 dark:text-[#A5B5CA] font-medium block mb-1">
+              Corrected Official Value:
+            </label>
+            <input
+              id="discrepancy-corrected-value"
+              type="text"
+              required
+              value={correctionModal.correctedValue}
+              onChange={(e) => setCorrectionModal((p) => ({ ...p, correctedValue: e.target.value }))}
+              className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:border-[#538BFF]"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="discrepancy-justification" className="text-slate-700 dark:text-[#A5B5CA] font-medium block mb-1">
+              Justification <span className="text-rose-600 dark:text-[#E87982]">*</span> (Min 10 characters):
+            </label>
+            <textarea
+              id="discrepancy-justification"
+              rows={2}
+              required
+              value={correctionModal.justification}
+              onChange={(e) => setCorrectionModal((p) => ({ ...p, justification: e.target.value }))}
+              placeholder="Explain why the OCR reading is inaccurate and provide physical citation..."
+              className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:border-[#538BFF]"
+            />
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setCorrectionModal((p) => ({ ...p, isOpen: false }))}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={correctionModal.isSubmitting}
+              disabled={correctionModal.isSubmitting}
+            >
+              Commit To Audit Ledger
+            </Button>
+          </DialogFooter>
+        </form>
+      </Dialog>
     </div>
   );
 }

@@ -8,11 +8,11 @@ import {
   DynamicIcon,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
   User,
   X,
 } from "@/components/ui/icons";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { Dialog } from "@/components/ui/Dialog";
 import { cn } from "@/lib/utils";
 
 interface PortfolioMiniMeterProps {
@@ -180,7 +180,12 @@ export function Sidebar({
     >
       {/* Brand Header */}
       <div className="p-3.5 border-b border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423]">
-        <div className="flex items-center justify-between">
+        <div
+          className={cn(
+            "flex items-center",
+            isCollapsed ? "flex-col gap-2.5" : "justify-between gap-2"
+          )}
+        >
           <Link href="/fdr" className="flex items-center gap-2.5 min-w-0" onClick={onClose}>
             <div className="w-9 h-9 rounded-xl bg-blue-700 dark:bg-[#142136] text-white dark:text-[#538BFF] flex items-center justify-center font-bold text-xs shrink-0 border border-blue-600/30 dark:border-[#538BFF]/35">
               FG
@@ -198,16 +203,39 @@ export function Sidebar({
             )}
           </Link>
 
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="lg:hidden text-slate-500 dark:text-[#91A4BE] hover:text-slate-900 dark:hover:text-[#F0F5FF] p-1 rounded-md hover:bg-slate-100 dark:hover:bg-[#142136]"
-              aria-label="Close navigation"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
+          <div className="flex items-center gap-1 shrink-0">
+            {onToggleCollapse && (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-expanded={!isCollapsed}
+                aria-controls="main-sidebar-nav"
+                aria-label={isCollapsed ? "Expand sidebar (272px)" : "Collapse sidebar (72px)"}
+                title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                className={cn(
+                  "hidden lg:inline-flex items-center justify-center rounded-lg border border-transparent text-slate-500 hover:text-slate-800 dark:text-[#91A4BE] dark:hover:text-[#F0F5FF] hover:bg-slate-100 dark:hover:bg-[#142136] dark:hover:border-[#26364C] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#538BFF]",
+                  isCollapsed ? "w-9 h-8 bg-[#101A2B] border-[#26364C]" : "p-1.5"
+                )}
+              >
+                {isCollapsed ? (
+                  <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+            )}
+
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="lg:hidden text-slate-500 dark:text-[#91A4BE] hover:text-slate-900 dark:hover:text-[#F0F5FF] p-1 rounded-md hover:bg-slate-100 dark:hover:bg-[#142136]"
+                aria-label="Close navigation"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Regulatory Node Status Tag */}
@@ -233,8 +261,8 @@ export function Sidebar({
         {NAV_SECTIONS.map((sec) => renderNavGroup(sec.title, sec.items))}
       </nav>
 
-      {/* Footer Area: Quota Widget, Officer Persona & Collapse Toggle */}
-      <div className="p-2.5 border-t border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] space-y-2">
+      {/* Footer Area: Quota Widget & Officer Persona (lg:pb-16 clears bottom-left floating dev overlay) */}
+      <div className="p-2.5 lg:pb-16 border-t border-slate-200 dark:border-[#26364C] bg-slate-50/50 dark:bg-[#0B1423] space-y-2">
         {/* Storage / Portfolio Capacity Mini-Widget (Full View Only) */}
         {!isCollapsed && (
           <div className="p-2.5 rounded-xl bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] space-y-1.5">
@@ -299,29 +327,6 @@ export function Sidebar({
             </Tooltip>
           </div>
         )}
-
-        {/* Desktop Collapse / Expand Toggle Button */}
-        {onToggleCollapse && (
-          <div className="hidden lg:flex justify-end pt-1">
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              aria-expanded={!isCollapsed}
-              aria-controls="main-sidebar-nav"
-              aria-label={isCollapsed ? "Expand sidebar (272px)" : "Collapse sidebar (72px)"}
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 text-xs font-sans text-slate-500 hover:text-slate-800 dark:text-[#91A4BE] dark:hover:text-[#F0F5FF] hover:bg-slate-100 dark:hover:bg-[#142136] rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#538BFF]"
-            >
-              {isCollapsed ? (
-                <ChevronRight className="w-4 h-4" />
-              ) : (
-                <>
-                  <ChevronLeft className="w-4 h-4" />
-                  <span className="text-[11px]">Collapse Sidebar</span>
-                </>
-              )}
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -352,12 +357,13 @@ export function Sidebar({
 
         {/* Off-canvas slide-out container */}
         <div
-          role="dialog"
-          aria-modal="true"
+          role={isOpen ? "dialog" : undefined}
+          aria-modal={isOpen ? "true" : undefined}
+          aria-hidden={!isOpen || undefined}
           aria-label="Main Navigation"
           className={cn(
             "fixed inset-y-0 left-0 w-[272px] z-50 transform transition-transform duration-200 ease-in-out shadow-2xl",
-            isOpen ? "translate-x-0" : "-translate-x-full"
+            isOpen ? "translate-x-0 pointer-events-auto" : "-translate-x-full pointer-events-none"
           )}
         >
           {sidebarContent}
@@ -365,45 +371,34 @@ export function Sidebar({
       </div>
 
       {/* Role Selection Modal */}
-      {roleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#101A2B] border border-slate-200 dark:border-[#26364C] rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#26364C] pb-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-[#F0F5FF] font-sans flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-[#538BFF]" />
-                <span>Select Scrutiny Officer Persona</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setRoleModalOpen(false)}
-                className="text-slate-400 dark:text-[#91A4BE] hover:text-slate-600 dark:hover:text-[#F0F5FF] p-1 rounded-md cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="space-y-1.5">
-              {REGULATORY_ROLES.map((role) => (
-                <button
-                  key={role}
-                  type="button"
-                  onClick={() => {
-                    onRoleChange(role);
-                    setRoleModalOpen(false);
-                  }}
-                  className={cn(
-                    "w-full text-left px-3 py-2.5 rounded-xl text-xs font-sans font-medium transition-colors cursor-pointer",
-                    currentRole === role
-                      ? "bg-blue-700 dark:bg-[#2F68E8] text-white font-semibold"
-                      : "text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-100 dark:hover:bg-[#142136] hover:text-slate-900 dark:hover:text-[#F0F5FF]"
-                  )}
-                >
-                  {role}
-                </button>
-              ))}
-            </div>
-          </div>
+      <Dialog
+        isOpen={roleModalOpen}
+        onClose={() => setRoleModalOpen(false)}
+        title="Select Scrutiny Officer Persona"
+        description="Switch active operational perspective in the regulatory scrutiny workspace."
+        maxWidth="sm"
+      >
+        <div className="space-y-1.5">
+          {REGULATORY_ROLES.map((role) => (
+            <button
+              key={role}
+              type="button"
+              onClick={() => {
+                onRoleChange(role);
+                setRoleModalOpen(false);
+              }}
+              className={cn(
+                "w-full text-left px-3 py-2.5 rounded-xl text-xs font-sans font-medium transition-colors cursor-pointer",
+                currentRole === role
+                  ? "bg-blue-700 dark:bg-[#2F68E8] text-white font-semibold"
+                  : "text-slate-700 dark:text-[#A5B5CA] hover:bg-slate-100 dark:hover:bg-[#142136] hover:text-slate-900 dark:hover:text-[#F0F5FF]"
+              )}
+            >
+              {role}
+            </button>
+          ))}
         </div>
-      )}
+      </Dialog>
     </>
   );
 }

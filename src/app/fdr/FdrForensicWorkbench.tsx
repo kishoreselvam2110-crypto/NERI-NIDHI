@@ -79,7 +79,7 @@ export function FdrForensicWorkbench({
   const [bankVerifications, setBankVerifications] = useState<
     BankVerificationResponseDto[]
   >([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(Boolean(initialFdrId || instruments[0]?.id));
   const [, startTransition] = useTransition();
 
   // Review & Correction Modals
@@ -137,8 +137,9 @@ export function FdrForensicWorkbench({
     isSubmitting: false,
   });
 
-  const selectedInstrument =
-    instruments.find((i) => i.id === selectedFdrId) || instruments[0];
+  const selectedInstrument = selectedFdrId
+    ? instruments.find((i) => i.id === selectedFdrId)
+    : undefined;
 
   // Load details for selected FDR
   const loadFdrForensics = async (fdrId: string) => {
@@ -169,6 +170,13 @@ export function FdrForensicWorkbench({
   useEffect(() => {
     if (selectedFdrId) {
       loadFdrForensics(selectedFdrId);
+    } else {
+      setIsLoading(false);
+      setDocuments([]);
+      setFindings([]);
+      setCompositeRisk(null);
+      setBankVerifications([]);
+      setSelectedDocId(null);
     }
   }, [selectedFdrId]);
 
@@ -198,6 +206,12 @@ export function FdrForensicWorkbench({
     documents.find((d) => d.id === selectedDocId) || documents[0] || null;
   const ocrData = activeDocument?.extractedData || null;
   const latestBankVerification = bankVerifications[0] || null;
+  const ocrConfidencePct =
+    ocrData?.confidenceScore != null
+      ? ocrData.confidenceScore <= 1
+        ? Math.round(ocrData.confidenceScore * 100)
+        : Math.round(ocrData.confidenceScore)
+      : null;
 
   // Calculate composite risk if not returned
   const calculatedRisk =
@@ -473,19 +487,26 @@ export function FdrForensicWorkbench({
               <select
                 id="fdr-selector"
                 value={selectedFdrId}
+                disabled={instruments.length === 0}
                 onChange={(e) => setSelectedFdrId(e.target.value)}
-                className="px-3 py-1.5 text-xs font-sans font-semibold rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:ring-2 focus:ring-[#538BFF] cursor-pointer min-w-[220px]"
+                className="px-3 py-1.5 text-xs font-sans font-semibold rounded-lg bg-slate-50 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:ring-2 focus:ring-[#538BFF] cursor-pointer min-w-[260px] disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                {instruments.map((inst) => (
-                  <option
-                    key={inst.id}
-                    value={inst.id}
-                    className="dark:bg-[#101A2B] dark:text-[#F0F5FF]"
-                  >
-                    {inst.fdrNumber} &bull; {inst.bankName} (
-                    {formatCurrency(inst.amount)})
+                {instruments.length === 0 ? (
+                  <option value="" disabled className="dark:bg-[#101A2B] dark:text-[#91A4BE]">
+                    No registered FDR instruments
                   </option>
-                ))}
+                ) : (
+                  instruments.map((inst) => (
+                    <option
+                      key={inst.id}
+                      value={inst.id}
+                      className="dark:bg-[#101A2B] dark:text-[#F0F5FF]"
+                    >
+                      {inst.fdrNumber} &bull; {inst.bankName} (
+                      {formatCurrency(inst.amount)})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           </div>
@@ -495,8 +516,14 @@ export function FdrForensicWorkbench({
             <Button
               variant="primary"
               size="sm"
+              disabled={!selectedInstrument}
+              title={
+                !selectedInstrument
+                  ? "Register an institutional FDR certificate before ingesting document scans"
+                  : "Upload and analyze document scan for selected FDR"
+              }
               leftIcon={<Plus className="w-3.5 h-3.5" />}
-              onClick={() => onOpenUploadModal(selectedFdrId)}
+              onClick={() => selectedInstrument && onOpenUploadModal(selectedInstrument.id)}
             >
               + Ingest Scan
             </Button>
@@ -504,8 +531,15 @@ export function FdrForensicWorkbench({
             <Button
               variant="secondary"
               size="sm"
+              disabled={!selectedInstrument}
+              title={
+                !selectedInstrument
+                  ? "Select a registered FDR instrument to query gateway verification"
+                  : "Open sandbox gateway inquiry for selected FDR"
+              }
               leftIcon={<Landmark className="w-3.5 h-3.5 text-purple-600 dark:text-[#B59AFF]" />}
               onClick={() =>
+                selectedInstrument &&
                 setBankSimModal({
                   isOpen: true,
                   scenario: "MATCH",
@@ -519,55 +553,72 @@ export function FdrForensicWorkbench({
             <IconButton
               variant="outline"
               size="sm"
+              disabled={!selectedInstrument}
               aria-label="Refresh analysis telemetry"
               icon={<RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />}
-              onClick={() => loadFdrForensics(selectedFdrId)}
+              onClick={() => selectedInstrument && loadFdrForensics(selectedInstrument.id)}
             />
           </div>
         </div>
 
         {/* Primary Instrument Details Strip */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-1">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="font-mono text-base font-bold text-slate-900 dark:text-[#F0F5FF]">
-                {selectedInstrument?.fdrNumber}
-              </span>
-              <Badge variant="cobalt" size="sm">
-                {selectedInstrument?.institutionId}
-              </Badge>
-              <Badge
-                variant={
-                  selectedInstrument?.verificationState === "VERIFIED"
-                    ? "emerald"
-                    : selectedInstrument?.verificationState === "DEFICIENT"
-                    ? "amber"
-                    : selectedInstrument?.verificationState === "REJECTED"
-                    ? "rose"
-                    : "amber"
-                }
-                size="sm"
-                dot
-              >
-                {selectedInstrument?.verificationState}
-              </Badge>
-              {selectedInstrument?.isLienMarked && (
-                <Badge variant="emerald" size="sm">
-                  ✓ LIEN ENDORSED
+          {selectedInstrument ? (
+            <div className="space-y-1">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="font-mono text-base font-bold text-slate-900 dark:text-[#F0F5FF]">
+                  {selectedInstrument.fdrNumber}
+                </span>
+                <Badge variant="cobalt" size="sm">
+                  {selectedInstrument.institutionId}
                 </Badge>
-              )}
+                <Badge
+                  variant={
+                    selectedInstrument.verificationState === "VERIFIED"
+                      ? "emerald"
+                      : selectedInstrument.verificationState === "DEFICIENT"
+                      ? "amber"
+                      : selectedInstrument.verificationState === "REJECTED"
+                      ? "rose"
+                      : "amber"
+                  }
+                  size="sm"
+                  dot
+                >
+                  {selectedInstrument.verificationState}
+                </Badge>
+                {selectedInstrument.isLienMarked && (
+                  <Badge variant="emerald" size="sm">
+                    ✓ LIEN ENDORSED
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 dark:text-[#A5B5CA]">
+                <strong className="text-slate-900 dark:text-[#F0F5FF] font-semibold">
+                  {selectedInstrument.institutionName}
+                </strong>{" "}
+                &bull; {selectedInstrument.bankName} (
+                {selectedInstrument.branchName}) &bull; IFSC:{" "}
+                <span className="font-mono text-blue-700 dark:text-[#538BFF] font-semibold">
+                  {selectedInstrument.ifscCode}
+                </span>
+              </p>
             </div>
-            <p className="text-xs text-slate-500 dark:text-[#A5B5CA]">
-              <strong className="text-slate-900 dark:text-[#F0F5FF] font-semibold">
-                {selectedInstrument?.institutionName}
-              </strong>{" "}
-              &bull; {selectedInstrument?.bankName} (
-              {selectedInstrument?.branchName}) &bull; IFSC:{" "}
-              <span className="font-mono text-blue-700 dark:text-[#538BFF] font-semibold">
-                {selectedInstrument?.ifscCode}
-              </span>
-            </p>
-          </div>
+          ) : (
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-semibold text-[#F0F5FF]">
+                  No Registered FDR Instrument Selected
+                </span>
+                <Badge variant="slate" size="sm">
+                  EMPTY LEDGER
+                </Badge>
+              </div>
+              <p className="text-xs text-[#91A4BE]">
+                Awaiting institutional FDR registration in PostgreSQL before forensic document ingestion and OCR triangulation can begin.
+              </p>
+            </div>
+          )}
 
           {/* Document Vault Selector */}
           <div className="flex items-center gap-2 self-start md:self-auto text-xs font-sans">
@@ -687,38 +738,38 @@ export function FdrForensicWorkbench({
                 {/* 1. Institution Name */}
                 <MetadataFieldRow
                   label="Institution Legal Name"
-                  extractedValue={
-                    ocrData?.extractedInstitutionName ||
-                    selectedInstrument?.institutionName
-                  }
-                  submittedValue={selectedInstrument?.institutionName}
-                  confidence={ocrData?.confidenceScore}
+                  extractedValue={ocrData?.extractedInstitutionName ?? null}
+                  submittedValue={selectedInstrument?.institutionName ?? null}
+                  confidence={ocrConfidencePct}
                   source="Tesseract WASM OCR & Registry Match"
                   verificationState={getFieldVerificationState(
                     "institutionName",
                     ocrData?.extractedInstitutionName,
                     selectedInstrument?.institutionName
                   )}
-                  hasBoundingBox={true}
+                  hasBoundingBox={Boolean(ocrData?.extractedInstitutionName)}
                   isHighlighted={selectedRegionId === "box-inst"}
                   onJumpToBoundingBox={() => setSelectedRegionId("box-inst")}
-                  onCorrectField={() =>
-                    setCorrectionModal({
-                      isOpen: true,
-                      documentId: activeDocument?.id || "",
-                      extractionId: ocrData?.id || "",
-                      fieldName: "institutionName",
-                      currentValue:
-                        ocrData?.extractedInstitutionName ||
-                        selectedInstrument?.institutionName ||
-                        "",
-                      correctedValue:
-                        ocrData?.extractedInstitutionName ||
-                        selectedInstrument?.institutionName ||
-                        "",
-                      justification: "",
-                      isSubmitting: false,
-                    })
+                  onCorrectField={
+                    activeDocument
+                      ? () =>
+                          setCorrectionModal({
+                            isOpen: true,
+                            documentId: activeDocument.id,
+                            extractionId: ocrData?.id || "",
+                            fieldName: "institutionName",
+                            currentValue:
+                              ocrData?.extractedInstitutionName ||
+                              selectedInstrument?.institutionName ||
+                              "",
+                            correctedValue:
+                              ocrData?.extractedInstitutionName ||
+                              selectedInstrument?.institutionName ||
+                              "",
+                            justification: "",
+                            isSubmitting: false,
+                          })
+                      : undefined
                   }
                 />
 
@@ -726,7 +777,7 @@ export function FdrForensicWorkbench({
                 <MetadataFieldRow
                   label="Institution Identification Code"
                   extractedValue={null}
-                  submittedValue={selectedInstrument?.institutionId}
+                  submittedValue={selectedInstrument?.institutionId ?? null}
                   confidence={null}
                   source="AICTE Regulatory Authority Registry"
                   verificationState={getRegistryVerificationState(
@@ -740,59 +791,54 @@ export function FdrForensicWorkbench({
                 {/* 3. FDR Reference Number */}
                 <MetadataFieldRow
                   label="FDR Certificate / Reference Number"
-                  extractedValue={
-                    ocrData?.extractedFdrNumber || selectedInstrument?.fdrNumber
-                  }
-                  submittedValue={selectedInstrument?.fdrNumber}
-                  confidence={
-                    ocrData?.confidenceScore != null
-                      ? Math.round(ocrData.confidenceScore)
-                      : null
-                  }
+                  extractedValue={ocrData?.extractedFdrNumber ?? null}
+                  submittedValue={selectedInstrument?.fdrNumber ?? null}
+                  confidence={ocrConfidencePct}
                   source="Tesseract OCR & Bounding Box Extractor"
                   verificationState={getFieldVerificationState(
                     "fdrNumber",
                     ocrData?.extractedFdrNumber,
                     selectedInstrument?.fdrNumber
                   )}
-                  hasBoundingBox={true}
+                  hasBoundingBox={Boolean(ocrData?.extractedFdrNumber)}
                   isHighlighted={selectedRegionId === "box-fdr-no"}
                   onJumpToBoundingBox={() => setSelectedRegionId("box-fdr-no")}
-                  onCorrectField={() =>
-                    setCorrectionModal({
-                      isOpen: true,
-                      documentId: activeDocument?.id || "",
-                      extractionId: ocrData?.id || "",
-                      fieldName: "fdrNumber",
-                      currentValue:
-                        ocrData?.extractedFdrNumber ||
-                        selectedInstrument?.fdrNumber ||
-                        "",
-                      correctedValue:
-                        ocrData?.extractedFdrNumber ||
-                        selectedInstrument?.fdrNumber ||
-                        "",
-                      justification: "",
-                      isSubmitting: false,
-                    })
+                  onCorrectField={
+                    activeDocument
+                      ? () =>
+                          setCorrectionModal({
+                            isOpen: true,
+                            documentId: activeDocument.id,
+                            extractionId: ocrData?.id || "",
+                            fieldName: "fdrNumber",
+                            currentValue:
+                              ocrData?.extractedFdrNumber ||
+                              selectedInstrument?.fdrNumber ||
+                              "",
+                            correctedValue:
+                              ocrData?.extractedFdrNumber ||
+                              selectedInstrument?.fdrNumber ||
+                              "",
+                            justification: "",
+                            isSubmitting: false,
+                          })
+                      : undefined
                   }
                 />
 
                 {/* 4. Issuing Bank */}
                 <MetadataFieldRow
                   label="Issuing Scheduled Commercial Bank"
-                  extractedValue={
-                    ocrData?.extractedBankName || selectedInstrument?.bankName
-                  }
-                  submittedValue={selectedInstrument?.bankName}
-                  confidence={99}
+                  extractedValue={ocrData?.extractedBankName ?? null}
+                  submittedValue={selectedInstrument?.bankName ?? null}
+                  confidence={ocrConfidencePct}
                   source="Header Font Classifier & Logo Extractor"
                   verificationState={getFieldVerificationState(
                     "bankName",
                     ocrData?.extractedBankName,
                     selectedInstrument?.bankName
                   )}
-                  hasBoundingBox={true}
+                  hasBoundingBox={Boolean(ocrData?.extractedBankName)}
                   isHighlighted={selectedRegionId === "box-bank"}
                   onJumpToBoundingBox={() => setSelectedRegionId("box-bank")}
                 />
@@ -800,12 +846,13 @@ export function FdrForensicWorkbench({
                 {/* 5. Branch Name */}
                 <MetadataFieldRow
                   label="Issuing Bank Branch"
-                  extractedValue={selectedInstrument?.branchName}
-                  submittedValue={selectedInstrument?.branchName}
-                  confidence={97}
+                  extractedValue={null}
+                  submittedValue={selectedInstrument?.branchName ?? null}
+                  confidence={null}
                   source="Branch Anchor OCR Parser"
                   verificationState={getFieldVerificationState(
                     "branchName",
+                    null,
                     selectedInstrument?.branchName
                   )}
                 />
@@ -813,11 +860,9 @@ export function FdrForensicWorkbench({
                 {/* 6. IFSC Code */}
                 <MetadataFieldRow
                   label="Core Banking IFSC Code"
-                  extractedValue={
-                    ocrData?.extractedIfsc || selectedInstrument?.ifscCode
-                  }
-                  submittedValue={selectedInstrument?.ifscCode}
-                  confidence={99}
+                  extractedValue={ocrData?.extractedIfsc ?? null}
+                  submittedValue={selectedInstrument?.ifscCode ?? null}
+                  confidence={ocrConfidencePct}
                   source="Regex Pattern Validator (11-Char IFSC)"
                   verificationState={getFieldVerificationState(
                     "ifscCode",
@@ -832,18 +877,14 @@ export function FdrForensicWorkbench({
                   extractedValue={
                     ocrData?.extractedAmount != null
                       ? formatCurrency(ocrData.extractedAmount)
-                      : selectedInstrument?.amount != null
+                      : null
+                  }
+                  submittedValue={
+                    selectedInstrument != null
                       ? formatCurrency(selectedInstrument.amount)
                       : null
                   }
-                  submittedValue={formatCurrency(
-                    selectedInstrument?.amount || 0
-                  )}
-                  confidence={
-                    ocrData?.confidenceScore != null
-                      ? Math.round(ocrData.confidenceScore)
-                      : null
-                  }
+                  confidence={ocrConfidencePct}
                   source="Currency Word & Numeral Extractor"
                   verificationState={getFieldVerificationState(
                     "amount",
@@ -861,42 +902,50 @@ export function FdrForensicWorkbench({
                         )}).`
                       : undefined
                   }
-                  hasBoundingBox={true}
+                  hasBoundingBox={ocrData?.extractedAmount != null}
                   isHighlighted={selectedRegionId === "box-principal"}
                   onJumpToBoundingBox={() =>
                     setSelectedRegionId("box-principal")
                   }
-                  onCorrectField={() =>
-                    setCorrectionModal({
-                      isOpen: true,
-                      documentId: activeDocument?.id || "",
-                      extractionId: ocrData?.id || "",
-                      fieldName: "amount",
-                      currentValue: String(
-                        ocrData?.extractedAmount ||
-                          selectedInstrument?.amount ||
-                          0
-                      ),
-                      correctedValue: String(
-                        ocrData?.extractedAmount ||
-                          selectedInstrument?.amount ||
-                          0
-                      ),
-                      justification: "",
-                      isSubmitting: false,
-                    })
+                  onCorrectField={
+                    activeDocument
+                      ? () =>
+                          setCorrectionModal({
+                            isOpen: true,
+                            documentId: activeDocument.id,
+                            extractionId: ocrData?.id || "",
+                            fieldName: "amount",
+                            currentValue: String(
+                              ocrData?.extractedAmount ??
+                                selectedInstrument?.amount ??
+                                0
+                            ),
+                            correctedValue: String(
+                              ocrData?.extractedAmount ??
+                                selectedInstrument?.amount ??
+                                0
+                            ),
+                            justification: "",
+                            isSubmitting: false,
+                          })
+                      : undefined
                   }
                 />
 
                 {/* 8. Issue Date */}
                 <MetadataFieldRow
                   label="Certificate Issue Date"
-                  extractedValue={formatDate(
-                    ocrData?.extractedIssueDate ||
-                      selectedInstrument?.issueDate
-                  )}
-                  submittedValue={formatDate(selectedInstrument?.issueDate)}
-                  confidence={95}
+                  extractedValue={
+                    ocrData?.extractedIssueDate
+                      ? formatDate(ocrData.extractedIssueDate)
+                      : null
+                  }
+                  submittedValue={
+                    selectedInstrument?.issueDate
+                      ? formatDate(selectedInstrument.issueDate)
+                      : null
+                  }
+                  confidence={ocrConfidencePct}
                   source="Date Parser DD/MM/YYYY"
                   verificationState={getFieldVerificationState(
                     "issueDate",
@@ -908,14 +957,17 @@ export function FdrForensicWorkbench({
                 {/* 9. Maturity Date */}
                 <MetadataFieldRow
                   label="Statutory Maturity Date"
-                  extractedValue={formatDate(
-                    ocrData?.extractedMaturityDate ||
-                      selectedInstrument?.maturityDate
-                  )}
-                  submittedValue={formatDate(
+                  extractedValue={
+                    ocrData?.extractedMaturityDate
+                      ? formatDate(ocrData.extractedMaturityDate)
+                      : null
+                  }
+                  submittedValue={
                     selectedInstrument?.maturityDate
-                  )}
-                  confidence={97}
+                      ? formatDate(selectedInstrument.maturityDate)
+                      : null
+                  }
+                  confidence={ocrConfidencePct}
                   source="Maturity Date Clause Parser"
                   verificationState={getFieldVerificationState(
                     "maturityDate",
@@ -927,37 +979,31 @@ export function FdrForensicWorkbench({
                 {/* 10. Interest Rate */}
                 <MetadataFieldRow
                   label="Contracted Interest Rate"
-                  extractedValue={
+                  extractedValue={null}
+                  submittedValue={
                     selectedInstrument?.interestRate != null
                       ? `${selectedInstrument.interestRate}% p.a.`
                       : null
                   }
-                  submittedValue={`${
-                    selectedInstrument?.interestRate || 7.5
-                  }% p.a.`}
-                  confidence={94}
+                  confidence={null}
                   source="Percentage Regex Matcher"
-                  verificationState="PENDING"
+                  verificationState={selectedInstrument ? "PENDING" : "UNAVAILABLE"}
                 />
 
                 {/* 11. Joint Holder */}
                 <MetadataFieldRow
                   label="Joint Holder / Regulatory Lien Beneficiary"
-                  extractedValue={
-                    selectedInstrument?.jointHolderName ||
-                    "Member Secretary, AICTE"
-                  }
-                  submittedValue={
-                    selectedInstrument?.jointHolderName ||
-                    "Member Secretary, AICTE"
-                  }
-                  confidence={98}
+                  extractedValue={null}
+                  submittedValue={selectedInstrument?.jointHolderName ?? null}
+                  confidence={null}
                   source="Lien Endorsement Clause Extractor"
                   verificationState={
-                    latestBankVerification?.isLienConfirmed &&
-                    latestBankVerification?.status === "COMPLETED" &&
-                    latestBankVerification?.verificationMode ===
-                      "PRODUCTION_LIVE"
+                    !selectedInstrument
+                      ? "UNAVAILABLE"
+                      : latestBankVerification?.isLienConfirmed &&
+                        latestBankVerification?.status === "COMPLETED" &&
+                        latestBankVerification?.verificationMode ===
+                          "PRODUCTION_LIVE"
                       ? "BANK_CONFIRMED"
                       : documents.some(
                           (d) =>
@@ -969,7 +1015,7 @@ export function FdrForensicWorkbench({
                       ? "MANUAL_LIEN_MARKED"
                       : "PENDING"
                   }
-                  hasBoundingBox={true}
+                  hasBoundingBox={Boolean(activeDocument)}
                   isHighlighted={selectedRegionId === "box-lien"}
                   onJumpToBoundingBox={() => setSelectedRegionId("box-lien")}
                 />
@@ -1011,7 +1057,13 @@ export function FdrForensicWorkbench({
                 <div className="relative pl-6 space-y-5 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200 dark:before:bg-[#26364C]">
                   {/* Stage 1 */}
                   <div className="relative space-y-1 text-xs font-sans">
-                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-emerald-500 dark:bg-[#36C995] ring-4 ring-white dark:ring-[#101A2B]" />
+                    <span
+                      className={`absolute -left-6 top-1 h-3 w-3 rounded-full ring-4 ring-white dark:ring-[#101A2B] ${
+                        activeDocument
+                          ? "bg-emerald-500 dark:bg-[#36C995]"
+                          : "bg-slate-400 dark:bg-[#324763]"
+                      }`}
+                    />
                     <span className="text-[10px] text-slate-500 dark:text-[#91A4BE] block font-semibold uppercase tracking-wider">
                       STAGE 01 &bull; INGESTION &amp; HASH
                     </span>
@@ -1019,13 +1071,23 @@ export function FdrForensicWorkbench({
                       Document Vault Upload &amp; Hashing
                     </strong>
                     <p className="text-[11px] text-slate-600 dark:text-[#A5B5CA]">
-                      SHA-256 cryptographic registration completed. MIME type verified.
+                      {activeDocument
+                        ? `SHA-256 cryptographic registration completed (${activeDocument.mimeType}).`
+                        : "Awaiting document scan ingestion into the private storage vault."}
                     </p>
                   </div>
 
                   {/* Stage 2 */}
                   <div className="relative space-y-1 text-xs font-sans">
-                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-emerald-500 dark:bg-[#36C995] ring-4 ring-white dark:ring-[#101A2B]" />
+                    <span
+                      className={`absolute -left-6 top-1 h-3 w-3 rounded-full ring-4 ring-white dark:ring-[#101A2B] ${
+                        ocrData && ocrData.status !== "FAILED"
+                          ? "bg-emerald-500 dark:bg-[#36C995]"
+                          : ocrData?.status === "FAILED"
+                          ? "bg-rose-500 dark:bg-[#E87982]"
+                          : "bg-slate-400 dark:bg-[#324763]"
+                      }`}
+                    />
                     <span className="text-[10px] text-slate-500 dark:text-[#91A4BE] block font-semibold uppercase tracking-wider">
                       STAGE 02 &bull; OCR EXTRACTION
                     </span>
@@ -1033,20 +1095,27 @@ export function FdrForensicWorkbench({
                       Tesseract Neural OCR Pipeline
                     </strong>
                     <p className="text-[11px] text-slate-600 dark:text-[#A5B5CA]">
-                      Multi-field OCR extraction{" "}
-                      {ocrData?.status === "FAILED"
-                        ? "failed without yielding text."
-                        : `completed with ${
-                            ocrData?.confidenceScore != null
-                              ? Math.round(ocrData.confidenceScore)
-                              : "unmeasured"
-                          }% confidence yield.`}
+                      {!activeDocument
+                        ? "Awaiting document scan ingestion"
+                        : !ocrData
+                        ? "OCR extraction pending execution for this scan."
+                        : ocrData.status === "FAILED"
+                        ? "Multi-field OCR extraction failed without yielding usable text."
+                        : ocrConfidencePct != null
+                        ? `Multi-field OCR extraction completed with ${ocrConfidencePct}% confidence yield.`
+                        : "Multi-field text extraction completed (confidence unmeasured for direct PDF text stream)."}
                     </p>
                   </div>
 
                   {/* Stage 3 */}
                   <div className="relative space-y-1 text-xs font-sans">
-                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-blue-600 dark:bg-[#538BFF] ring-4 ring-white dark:ring-[#101A2B]" />
+                    <span
+                      className={`absolute -left-6 top-1 h-3 w-3 rounded-full ring-4 ring-white dark:ring-[#101A2B] ${
+                        activeDocument
+                          ? "bg-blue-600 dark:bg-[#538BFF]"
+                          : "bg-slate-400 dark:bg-[#324763]"
+                      }`}
+                    />
                     <span className="text-[10px] text-slate-500 dark:text-[#91A4BE] block font-semibold uppercase tracking-wider">
                       STAGE 03 &bull; FORENSIC SCREENING
                     </span>
@@ -1054,13 +1123,21 @@ export function FdrForensicWorkbench({
                       Multi-Check Anomaly Screening
                     </strong>
                     <p className="text-[11px] text-slate-600 dark:text-[#A5B5CA]">
-                      Error Level Analysis (ELA), QR barcode reconciliation, and stamp heuristics evaluated under Rule 14-B.
+                      {activeDocument
+                        ? "Error Level Analysis (ELA), QR barcode reconciliation, and stamp heuristics evaluated under Rule 14-B."
+                        : "Awaiting uploaded document scan before ELA, barcode, and layout heuristics can evaluate."}
                     </p>
                   </div>
 
                   {/* Stage 4 */}
                   <div className="relative space-y-1 text-xs font-sans">
-                    <span className="absolute -left-6 top-1 h-3 w-3 rounded-full bg-amber-500 dark:bg-[#E8B45A] ring-4 ring-white dark:ring-[#101A2B]" />
+                    <span
+                      className={`absolute -left-6 top-1 h-3 w-3 rounded-full ring-4 ring-white dark:ring-[#101A2B] ${
+                        selectedInstrument
+                          ? "bg-amber-500 dark:bg-[#E8B45A]"
+                          : "bg-slate-400 dark:bg-[#324763]"
+                      }`}
+                    />
                     <span className="text-[10px] text-slate-500 dark:text-[#91A4BE] block font-semibold uppercase tracking-wider">
                       STAGE 04 &bull; REGULATORY SCRUTINY
                     </span>
@@ -1068,7 +1145,9 @@ export function FdrForensicWorkbench({
                       Officer Adjudication Desk
                     </strong>
                     <p className="text-[11px] text-slate-600 dark:text-[#A5B5CA]">
-                      Assigned to {currentRole}. Human-in-the-loop review active.
+                      {selectedInstrument
+                        ? `Assigned to ${currentRole}. Human-in-the-loop review active.`
+                        : "Select a registered FDR instrument to begin officer adjudication."}
                     </p>
                   </div>
                 </div>

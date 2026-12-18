@@ -6,6 +6,17 @@ import type {
   ReleaseRequestStatus,
 } from "@/lib/fdr/types";
 import { AI_RELEASE_DECISION_SAFEGUARD } from "@/lib/fdr/types";
+import { Dialog, DialogFooter, Button } from "@/components/ui";
+import {
+  ShieldCheck,
+  FileText,
+  Scale,
+  XCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Sparkles,
+} from "lucide-react";
 
 interface ReleaseReadinessViewProps {
   currentRole: string;
@@ -168,37 +179,37 @@ export function ReleaseReadinessView({
       case "COMPLETE":
         return (
           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 dark:bg-[#0F2421] text-emerald-800 dark:text-[#36C995] border border-emerald-300 dark:border-[#36C995]/30 inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-[#36C995]" />
-            <span>✓ Ready</span>
+            <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-[#36C995]" aria-hidden="true" />
+            <span>Ready</span>
           </span>
         );
       case "READY_FOR_DECISION":
         return (
           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 dark:bg-[#142136] text-blue-800 dark:text-[#538BFF] border border-blue-300 dark:border-[#538BFF]/30 inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-[#538BFF]" />
-            <span>⚖ Decision Ready</span>
+            <Scale className="w-3 h-3 text-blue-600 dark:text-[#538BFF]" aria-hidden="true" />
+            <span>Decision Ready</span>
           </span>
         );
       case "BLOCKED_DEPENDENCY":
         return (
           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 dark:bg-[#1E1418] text-rose-800 dark:text-[#E87982] border border-rose-300 dark:border-[#E87982]/30 inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-600 dark:bg-[#E87982]" />
-            <span>⛔ Blocked</span>
+            <XCircle className="w-3 h-3 text-rose-600 dark:text-[#E87982]" aria-hidden="true" />
+            <span>Blocked</span>
           </span>
         );
       case "MISSING_EVIDENCE":
         return (
           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 dark:bg-[#151821] text-amber-900 dark:text-[#E8B45A] border border-amber-300 dark:border-[#E8B45A]/30 inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-600 dark:bg-[#E8B45A]" />
-            <span>⚠ Missing Docs</span>
+            <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-[#E8B45A]" aria-hidden="true" />
+            <span>Missing Docs</span>
           </span>
         );
       case "AWAITING_REVIEW":
       default:
         return (
           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-[#142136] text-slate-800 dark:text-[#A5B5CA] border border-slate-300 dark:border-[#26364C] inline-flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-slate-500 dark:bg-[#91A4BE]" />
-            <span>⏱ In Scrutiny</span>
+            <Clock className="w-3 h-3 text-slate-500 dark:text-[#91A4BE]" aria-hidden="true" />
+            <span>In Scrutiny</span>
           </span>
         );
     }
@@ -209,7 +220,9 @@ export function ReleaseReadinessView({
       {/* 1. MANDATED STATUTORY AI SAFEGUARD BANNER */}
       <div className="p-4 sm:p-5 rounded-xl border border-blue-200 dark:border-[#538BFF]/30 bg-blue-50/70 dark:bg-[#101A2B] text-xs text-blue-950 dark:text-[#A5B5CA] shadow-xs transition-colors">
         <div className="flex items-start gap-3">
-          <span className="text-xl text-blue-600 dark:text-[#538BFF] shrink-0">🛡️</span>
+          <div className="p-2 rounded-lg bg-blue-100 dark:bg-[#142136] border border-blue-200 dark:border-[#538BFF]/30 text-blue-600 dark:text-[#538BFF] shrink-0">
+            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+          </div>
           <div>
             <h4 className="font-semibold uppercase tracking-wider text-xs text-blue-900 dark:text-[#F0F5FF] flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-[#3758F9] dark:bg-[#538BFF]" />
@@ -244,9 +257,16 @@ export function ReleaseReadinessView({
           )}
         </div>
       ) : evaluations.length === 0 ? (
-        <div className="p-12 text-center text-[#6B7280] dark:text-[#A5B5CA] text-xs bg-white dark:bg-[#101A2B] rounded-xl border border-[#E5E7EB] dark:border-[#26364C]">
-          <span className="text-3xl block mb-2">📄</span>
-          No active security deposit release petitions currently on file.
+        <div className="p-12 text-center text-[#6B7280] dark:text-[#A5B5CA] text-xs bg-white dark:bg-[#101A2B] rounded-xl border border-[#E5E7EB] dark:border-[#26364C] space-y-2.5">
+          <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-[#0B1423] border border-slate-200 dark:border-[#26364C] flex items-center justify-center mx-auto text-slate-500 dark:text-[#91A4BE]">
+            <FileText className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <p className="font-semibold text-sm text-slate-900 dark:text-[#F0F5FF]">
+            No Active Security Deposit Release Petitions
+          </p>
+          <p className="max-w-md mx-auto">
+            No active security deposit release petitions currently on file. Institutions eligible for statutory post-lock-in refund submission will appear here for committee review.
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -331,7 +351,7 @@ export function ReleaseReadinessView({
                 {/* AI Evidence Recommendation (Strictly Advisory) */}
                 <div className="p-3.5 rounded-xl border border-blue-200 dark:border-[#538BFF]/30 bg-blue-50/60 dark:bg-[#142136] text-xs space-y-1">
                   <div className="flex items-center gap-1.5 font-semibold text-[#3758F9] dark:text-[#538BFF] text-[11px]">
-                    <span>💡</span>
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>AI Advisory Analysis (Advisory Only):</span>
                   </div>
                   <p className="text-[#1E3A8A] dark:text-[#A5B5CA] leading-relaxed">
@@ -360,7 +380,7 @@ export function ReleaseReadinessView({
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-2">
                             <span
-                              className={`font-bold ${
+                              className={`inline-flex items-center ${
                                 req.status === "MET"
                                   ? "text-emerald-700 dark:text-[#36C995]"
                                   : req.status === "BLOCKED"
@@ -368,7 +388,13 @@ export function ReleaseReadinessView({
                                   : "text-amber-700 dark:text-[#E8B45A]"
                               }`}
                             >
-                              {req.status === "MET" ? "✓" : req.status === "BLOCKED" ? "⛔" : "⚠"}
+                              {req.status === "MET" ? (
+                                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              ) : req.status === "BLOCKED" ? (
+                                <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                              ) : (
+                                <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                              )}
                             </span>
                             <span className="font-semibold text-[#111827] dark:text-[#F0F5FF]">
                               {req.title}
@@ -456,71 +482,73 @@ export function ReleaseReadinessView({
       )}
 
       {/* 4. WORKFLOW TRANSITION MODAL */}
-      {transitionModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#101A2B] border border-[#E5E7EB] dark:border-[#26364C] rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <div className="border-b border-[#E5E7EB] dark:border-[#26364C] pb-3">
-              <h3 className="text-base font-semibold text-[#111827] dark:text-[#F0F5FF]">
-                Confirm Workflow Transition: {transitionModal.targetStatus.replace(/_/g, " ")}
-              </h3>
-              <p className="text-xs text-[#6B7280] dark:text-[#A5B5CA] mt-0.5">
-                Executing statutory state transition for FDR #{selectedEvaluation?.fdrNumber}.
-              </p>
-            </div>
-
-            <form onSubmit={handleTransitionSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#374151] dark:text-[#A5B5CA] mb-1.5">
-                  Official Decision Remarks / Justification:
-                </label>
-                <textarea
-                  rows={3}
-                  required={transitionModal.targetStatus === "REJECTED"}
-                  value={transitionModal.remarks}
-                  onChange={(e) =>
-                    setTransitionModal((prev) => ({ ...prev, remarks: e.target.value }))
-                  }
-                  placeholder={
-                    transitionModal.targetStatus === "REJECTED"
-                      ? "Mandatory legal reason for rejecting refund petition (e.g. 'Premature release petition; 8-year lock-in tenure incomplete')."
-                      : "Optional committee observations or scrutiny clearance reference."
-                  }
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] focus:outline-none focus:border-[#3758F9] dark:focus:border-[#538BFF] focus:bg-white dark:focus:bg-[#0B1423]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E7EB] dark:border-[#26364C]">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setTransitionModal({
-                      isOpen: false,
-                      targetStatus: "UNDER_SCRUTINY",
-                      remarks: "",
-                      isSubmitting: false,
-                    })
-                  }
-                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-[#E5E7EB] dark:border-[#26364C] text-[#6B7280] dark:text-[#A5B5CA] hover:text-[#111827] dark:hover:text-[#F0F5FF] hover:bg-[#F3F4F6] dark:hover:bg-[#142136] cursor-pointer"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={transitionModal.isSubmitting}
-                  className={`px-4 py-1.5 text-xs font-semibold rounded-lg cursor-pointer disabled:opacity-50 shadow-xs ${
-                    transitionModal.targetStatus === "REJECTED"
-                      ? "bg-rose-600 dark:bg-[#E87982] hover:bg-rose-700 dark:hover:bg-[#ef8d95] text-white dark:text-[#080E1B]"
-                      : "bg-[#2F68E8] hover:bg-[#4178F6] text-white"
-                  }`}
-                >
-                  {transitionModal.isSubmitting ? "Updating..." : "Confirm Transition"}
-                </button>
-              </div>
-            </form>
+      <Dialog
+        isOpen={transitionModal.isOpen}
+        onClose={() =>
+          setTransitionModal({
+            isOpen: false,
+            targetStatus: "UNDER_SCRUTINY",
+            remarks: "",
+            isSubmitting: false,
+          })
+        }
+        title={`Confirm Workflow Transition: ${transitionModal.targetStatus.replace(/_/g, " ")}`}
+        description={`Executing statutory state transition for FDR #${selectedEvaluation?.fdrNumber || "N/A"}.`}
+        maxWidth="md"
+      >
+        <form onSubmit={handleTransitionSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="release-transition-remarks"
+              className="block text-xs font-semibold text-[#374151] dark:text-[#A5B5CA] mb-1.5"
+            >
+              Official Decision Remarks / Justification:
+            </label>
+            <textarea
+              id="release-transition-remarks"
+              rows={3}
+              required={transitionModal.targetStatus === "REJECTED"}
+              value={transitionModal.remarks}
+              onChange={(e) =>
+                setTransitionModal((prev) => ({ ...prev, remarks: e.target.value }))
+              }
+              placeholder={
+                transitionModal.targetStatus === "REJECTED"
+                  ? "Mandatory legal reason for rejecting refund petition (e.g. 'Premature release petition; 8-year lock-in tenure incomplete')."
+                  : "Optional committee observations or scrutiny clearance reference."
+              }
+              className="w-full px-3 py-2 text-xs rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-[#F8FAFC] dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] focus:outline-none focus:border-[#3758F9] dark:focus:border-[#538BFF] focus:bg-white dark:focus:bg-[#0B1423]"
+            />
           </div>
-        </div>
-      )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setTransitionModal({
+                  isOpen: false,
+                  targetStatus: "UNDER_SCRUTINY",
+                  remarks: "",
+                  isSubmitting: false,
+                })
+              }
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant={transitionModal.targetStatus === "REJECTED" ? "danger" : "primary"}
+              size="sm"
+              isLoading={transitionModal.isSubmitting}
+              disabled={transitionModal.isSubmitting}
+            >
+              Confirm Transition
+            </Button>
+          </DialogFooter>
+        </form>
+      </Dialog>
     </div>
   );
 }

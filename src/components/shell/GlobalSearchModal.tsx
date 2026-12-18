@@ -91,17 +91,29 @@ export function GlobalSearchModal({
 
   // Convert central NAV_ITEMS to CommandPaletteItem records
   const navCommands = useMemo<CommandPaletteItem[]>(() => {
-    return NAV_ITEMS.map((item) => ({
-      id: `cmd-nav-${item.id}`,
-      title: item.name,
-      subtitle: item.description,
-      category: "Navigation" as const,
-      href: item.href,
-      shortcut: item.shortcut,
-      iconName: item.iconName,
-      badge: item.badge,
-      badgeVariant: item.badgeVariant,
-    }));
+    return [
+      ...NAV_ITEMS.map((item) => ({
+        id: `cmd-nav-${item.id}`,
+        title: item.name,
+        subtitle: item.description,
+        category: "Navigation" as const,
+        href: item.href,
+        shortcut: item.shortcut,
+        iconName: item.iconName,
+        badge: item.badge,
+        badgeVariant: item.badgeVariant,
+      })),
+      {
+        id: "cmd-nav-document-vault",
+        title: "Document Vault",
+        subtitle: "Encrypted FDR document repository, SHA-256 verification, and 10-stage pipeline logs",
+        category: "Navigation" as const,
+        href: "/fdr?tab=documents",
+        iconName: "file-text",
+        badge: "Vault",
+        badgeVariant: "brand" as const,
+      },
+    ];
   }, []);
 
   // System utility action commands
@@ -133,7 +145,7 @@ export function GlobalSearchModal({
   }, [navCommands, systemCommands, customItems]);
 
   const filteredItems = useMemo(() => {
-    if (!query.trim()) return allItems.slice(0, 12);
+    if (!query.trim()) return allItems.slice(0, 14);
     const q = query.toLowerCase().trim();
     return allItems
       .filter(

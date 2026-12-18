@@ -105,15 +105,23 @@ export function InstrumentLifecycleExplorer({
             </span>
             <div className="flex items-center gap-3 mt-1.5 flex-wrap">
               <select
+                aria-label="Select FDR Instrument for Lifecycle Dossier"
                 value={selectedFdrId}
+                disabled={instruments.length === 0}
                 onChange={(e) => setSelectedFdrId(e.target.value)}
-                className="px-3.5 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-[#26364C] bg-white dark:bg-[#0B1423] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:border-[#3758F9] dark:focus:border-[#538BFF] focus:ring-2 focus:ring-blue-500/15 cursor-pointer shadow-2xs hover:border-slate-300 dark:hover:border-[#324763] transition-colors"
+                className="min-w-[280px] max-w-full px-3.5 py-2 text-xs font-medium rounded-xl border border-slate-200 dark:border-[#26364C] bg-white dark:bg-[#0B1423] text-slate-900 dark:text-[#F0F5FF] focus:outline-none focus:border-[#3758F9] dark:focus:border-[#538BFF] focus:ring-2 focus:ring-blue-500/15 cursor-pointer shadow-2xs hover:border-slate-300 dark:hover:border-[#324763] transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                {instruments.map((i) => (
-                  <option key={i.id} value={i.id} className="dark:bg-[#0B1423] dark:text-[#F0F5FF]">
-                    {i.fdrNumber} — {i.institutionName}
+                {instruments.length === 0 ? (
+                  <option value="" disabled className="dark:bg-[#0B1423] dark:text-[#91A4BE]">
+                    No registered FDR instruments available for lifecycle inspection.
                   </option>
-                ))}
+                ) : (
+                  instruments.map((i) => (
+                    <option key={i.id} value={i.id} className="dark:bg-[#0B1423] dark:text-[#F0F5FF]">
+                      {i.fdrNumber} — {i.institutionName}
+                    </option>
+                  ))
+                )}
               </select>
 
               {inst && (
@@ -136,15 +144,27 @@ export function InstrumentLifecycleExplorer({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => onOpenWorkbench(selectedFdrId)}
-              className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#2F68E8] hover:bg-[#4178F6] text-white transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+              disabled={!selectedFdrId || instruments.length === 0}
+              title={
+                !selectedFdrId || instruments.length === 0
+                  ? "Register an FDR instrument before opening the Forensic Workbench"
+                  : "Open selected FDR in Forensic Workbench"
+              }
+              onClick={() => selectedFdrId && onOpenWorkbench(selectedFdrId)}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#2F68E8] hover:bg-[#4178F6] text-white transition-colors cursor-pointer shadow-xs active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Forensic Workbench
             </button>
             <button
               type="button"
-              onClick={() => onOpenUploadModal(selectedFdrId)}
-              className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#26364C] bg-white dark:bg-[#142136] hover:bg-slate-50 dark:hover:bg-[#192842] text-slate-800 dark:text-[#F0F5FF] transition-colors cursor-pointer active:scale-[0.99]"
+              disabled={!selectedFdrId || instruments.length === 0}
+              title={
+                !selectedFdrId || instruments.length === 0
+                  ? "Register an FDR instrument before uploading supporting documents"
+                  : "Upload document to selected FDR instrument"
+              }
+              onClick={() => selectedFdrId && onOpenUploadModal(selectedFdrId)}
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#26364C] bg-white dark:bg-[#142136] hover:bg-slate-50 dark:hover:bg-[#192842] text-slate-800 dark:text-[#F0F5FF] transition-colors cursor-pointer active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               + Upload Document
             </button>

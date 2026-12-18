@@ -557,11 +557,11 @@ export function MaturityRadarView({
                 : "border-emerald-200/90 dark:border-[#26364C] bg-emerald-50/30 dark:bg-[#101A2B] hover:border-emerald-400 dark:hover:border-[#36C995]/50"
             }`}
           >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-emerald-800 dark:text-[#36C995] block uppercase tracking-wider">
-                Beyond 180d (&gt; 180d)
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[11px] font-semibold text-emerald-800 dark:text-[#36C995] block uppercase tracking-wider whitespace-nowrap">
+                Beyond (&gt;180d)
               </span>
-              <span className="h-2 w-2 rounded-full bg-emerald-500 dark:bg-[#36C995]" aria-hidden="true" />
+              <span className="h-2 w-2 rounded-full bg-emerald-500 dark:bg-[#36C995] shrink-0" aria-hidden="true" />
             </div>
             <span className="text-2xl font-semibold text-emerald-950 dark:text-[#F0F5FF] tabular-nums mt-1.5 block tracking-tight">
               {horizonStats.beyond180.count}
