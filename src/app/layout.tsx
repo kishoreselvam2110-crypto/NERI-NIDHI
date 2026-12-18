@@ -44,11 +44,11 @@ export default async function RootLayout({
           suppressHydrationWarning
           nonce={nonce}
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('fdr-guardian-theme');if(t==='light'){document.documentElement.classList.remove('dark')}else{document.documentElement.classList.add('dark')}}catch(e){document.documentElement.classList.add('dark')}})()`,
+            __html: `(function(){try{localStorage.setItem('fdr-guardian-theme','dark')}catch(e){}document.documentElement.classList.add('dark')})()`,
           }}
         />
       </head>
-      <body className="antialiased bg-[#F4F7FB] text-[#0F172A] dark:bg-[#080E1B] dark:text-[#F0F5FF] min-h-screen font-sans">
+      <body className="antialiased bg-[#080E1B] text-[#F0F5FF] min-h-screen font-sans">
         <ThemeProvider>
           <ToastProvider>{children}</ToastProvider>
         </ThemeProvider>

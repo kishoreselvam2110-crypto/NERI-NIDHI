@@ -12,7 +12,6 @@ import {
   Menu,
   Search,
   Bell,
-  Sun,
   Moon,
   Keyboard,
 } from "@/components/ui/icons";
@@ -75,7 +74,7 @@ export function TopHeader({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { theme, toggleTheme } = useTheme();
+  useTheme();
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [telemetryModalOpen, setTelemetryModalOpen] = useState(false);
@@ -235,20 +234,15 @@ export function TopHeader({
               <StatusIndicator state={telemetry.state} label={telemetry.label} />
             </button>
 
-            {/* Dark/Light Theme Toggle */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={`Switch to ${theme === "dark" ? "Light" : "Dark"} Mode`}
-              aria-label={`Switch to ${theme === "dark" ? "Light" : "Dark"} Mode`}
-              className="p-2 rounded-xl text-slate-600 dark:text-[#E8B45A] hover:text-slate-900 hover:bg-slate-100 dark:bg-[#101A2B] dark:hover:bg-[#142136] transition-colors border border-slate-200 dark:border-[#26364C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#538BFF]"
+            {/* Obsidian Regulatory Theme Status (Dark-First Locked) */}
+            <div
+              title="Obsidian Dark theme active across all regulatory workspaces"
+              aria-label="Obsidian Dark theme active"
+              className="hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#101A2B] border border-[#26364C] text-[11px] font-medium text-[#A5B5CA]"
             >
-              {theme === "dark" ? (
-                <Sun className="w-4 h-4 text-[#E8B45A]" />
-              ) : (
-                <Moon className="w-4 h-4 text-slate-700" />
-              )}
-            </button>
+              <Moon className="w-3.5 h-3.5 text-[#538BFF]" aria-hidden="true" />
+              <span>Obsidian</span>
+            </div>
 
             {/* Keyboard Shortcuts Trigger */}
             <button
@@ -328,7 +322,6 @@ export function TopHeader({
       <GlobalSearchModal
         isOpen={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        onToggleTheme={toggleTheme}
         onOpenRoleModal={onOpenRoleModal}
       />
 

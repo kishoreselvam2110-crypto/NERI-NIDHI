@@ -146,36 +146,36 @@
 }
 
 :root {
-  --background: #F4F7FB;
-  --foreground: #0F172A;
-  --surface-1: #FFFFFF;
-  --surface-2: #F8FAFC;
-  --surface-3: #EFF3F9;
-  --card-bg: #FFFFFF;
-  --card-border: #CBD5E1;
-  --primary-accent: #1E40AF;
-  --primary-hover: #1D4ED8;
-  --secondary-accent: #059669;
-  --amber-warning: #D97706;
-  --rose-alert: #DC2626;
-  --focus-ring: #2563EB;
+  --background: #080E1B;
+  --foreground: #F0F5FF;
+  --surface-1: #101A2B;
+  --surface-2: #142136;
+  --surface-3: #0B1423;
+  --card-bg: #101A2B;
+  --card-border: #26364C;
+  --primary-accent: #538BFF;
+  --primary-hover: #3B77F5;
+  --secondary-accent: #36C995;
+  --amber-warning: #E8B45A;
+  --rose-alert: #E87982;
+  --focus-ring: #538BFF;
 
-  --obsidian-canvas: #F4F7FB;
-  --obsidian-sidebar: #FFFFFF;
-  --obsidian-surface: #FFFFFF;
-  --obsidian-raised: #F8FAFC;
-  --obsidian-inset: #EFF3F9;
-  --obsidian-border: #E2E8F0;
-  --obsidian-border-strong: #CBD5E1;
-  --obsidian-text-primary: #0F172A;
-  --obsidian-text-secondary: #475569;
-  --obsidian-text-muted: #64748B;
-  --obsidian-accent: #2563EB;
-  --obsidian-intelligence: #0891B2;
-  --obsidian-success: #059669;
-  --obsidian-warning: #D97706;
-  --obsidian-danger: #DC2626;
-  --obsidian-analytical: #7C3AED;
+  --obsidian-canvas: #080E1B;
+  --obsidian-sidebar: #0D1728;
+  --obsidian-surface: #101A2B;
+  --obsidian-raised: #142136;
+  --obsidian-inset: #0B1423;
+  --obsidian-border: #26364C;
+  --obsidian-border-strong: #324763;
+  --obsidian-text-primary: #F0F5FF;
+  --obsidian-text-secondary: #A5B5CA;
+  --obsidian-text-muted: #91A4BE;
+  --obsidian-accent: #538BFF;
+  --obsidian-intelligence: #23B8C8;
+  --obsidian-success: #36C995;
+  --obsidian-warning: #E8B45A;
+  --obsidian-danger: #E87982;
+  --obsidian-analytical: #B59AFF;
 }
 
 .dark {
@@ -291,10 +291,10 @@ body {
 
 /* Institutional Enterprise Cards & Subtle Borders */
 .forensic-card {
-  background-color: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  background-color: #101A2B;
+  border: 1px solid #26364C;
   border-radius: 0.75rem;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 10px -2px rgba(3, 7, 18, 0.45);
 }
 
 .dark .forensic-card {
@@ -304,10 +304,10 @@ body {
 }
 
 .forensic-card-elevated {
-  background-color: #FFFFFF;
-  border: 1px solid #CBD5E1;
+  background-color: #142136;
+  border: 1px solid #2D405B;
   border-radius: 0.75rem;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.06), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 8px 20px -4px rgba(3, 7, 18, 0.55);
 }
 
 .dark .forensic-card-elevated {
@@ -317,8 +317,8 @@ body {
 }
 
 .forensic-header {
-  border-bottom: 1px solid #E2E8F0;
-  background-color: #FFFFFF;
+  border-bottom: 1px solid #26364C;
+  background-color: #0D1728;
 }
 
 .dark .forensic-header {

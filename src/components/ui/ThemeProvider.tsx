@@ -22,36 +22,32 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setMounted(true);
+    setThemeState("dark");
+    document.documentElement.classList.add("dark");
     try {
-      const storedTheme = localStorage.getItem("fdr-guardian-theme") as Theme | null;
-      if (storedTheme === "light") {
-        setThemeState("light");
-        document.documentElement.classList.remove("dark");
-      } else {
-        setThemeState("dark");
-        document.documentElement.classList.add("dark");
+      const storedTheme = localStorage.getItem("fdr-guardian-theme");
+      if (storedTheme !== "dark") {
+        localStorage.setItem("fdr-guardian-theme", "dark");
       }
     } catch {
       // Ignore storage errors in restricted contexts
     }
   }, []);
 
-  const setTheme = (newTheme: Theme) => {
-    setThemeState(newTheme);
+  const setTheme = (_newTheme: Theme) => {
+    // Obsidian Dark is the single authoritative FDR Control Room theme.
+    // Any cached or legacy "light" request is normalized to dark Obsidian to prevent white-surface regressions.
+    setThemeState("dark");
+    document.documentElement.classList.add("dark");
     try {
-      localStorage.setItem("fdr-guardian-theme", newTheme);
+      localStorage.setItem("fdr-guardian-theme", "dark");
     } catch {
       // Ignore storage errors
-    }
-    if (newTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
     }
   };
 
   const toggleTheme = () => {
-    setTheme(theme === "dark" ? "light" : "dark");
+    setTheme("dark");
   };
 
   return (

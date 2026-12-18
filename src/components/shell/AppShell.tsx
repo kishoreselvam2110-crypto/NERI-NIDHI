@@ -91,7 +91,7 @@ export function AppShell({
 
   return (
     <ToastProvider>
-      <div className="min-h-screen bg-[#F4F7FB] dark:bg-[#080E1B] text-[#0F172A] dark:text-[#F0F5FF] flex flex-col antialiased transition-colors duration-200">
+      <div className="min-h-screen bg-[#080E1B] text-[#F0F5FF] flex flex-col antialiased transition-colors duration-200">
         {/* Accessible keyboard skip link */}
         <a
           href="#main-content"
