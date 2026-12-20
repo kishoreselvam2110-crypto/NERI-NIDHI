@@ -19,46 +19,218 @@ enum Role {
   admin
 }
 
+enum UserAccountStatus {
+  ACTIVE
+  SUSPENDED
+  LOCKED
+}
+
+enum RegulatoryDesignation {
+  SYSTEM_ADMIN
+  SCRUTINY_OFFICER
+  REGIONAL_DIRECTOR
+  CENTRAL_AUDIT_INSPECTOR
+  FINANCE_BANK_LIAISON
+  ASSIGNED_REVIEWER
+  EVC_FIELD_INSPECTOR
+}
+
+enum InstitutionMembershipRole {
+  INSTITUTIONAL_APPLICANT
+  INSTITUTION_ADMIN
+  INSTITUTION_NODAL_OFFICER
+  INSTITUTION_PRINCIPAL
+  INSTITUTION_FINANCE_OFFICER
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+enum RegulatoryScopeType {
+  GLOBAL
+  REGION
+  STATE
+  DISTRICT
+  INSTITUTION
+}
+
+enum InstitutionType {
+  ENGINEERING_TECHNOLOGY
+  MANAGEMENT
+  PHARMACY
+  ARCHITECTURE
+  APPLIED_ARTS
+  POLYTECHNIC
+  UNIVERSITY_DEPARTMENT
+  OTHER_TECHNICAL
+}
+
+enum InstitutionVerificationStatus {
+  DRAFT
+  PENDING_VERIFICATION
+  VERIFIED
+  DEFICIENT
+  SUSPENDED
+  DEREGISTERED
+}
+
+enum InstitutionRegistrationProvenance {
+  APPLICANT_ONBOARDING
+  REGULATORY_BACKFILL
+  ADMIN_PROVISIONED
+  LEGACY_MIGRATED
+}
+
 // ==========================================
 // PRESERVED INSTITUTIONAL AFFILIATION MODELS
 // ==========================================
 
 model User {
-  id              String           @id @default(uuid())
-  email           String           @unique
-  password_hash   String
-  role            Role             @default(applicant)
-  tokenValidAfter DateTime         @default(now())
-  sessionVersion  Int              @default(1)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  institutions    Institution[]
-  authSessions    AuthSession[]
-  revokedSessions RevokedSession[]
+  id                    String                        @id @default(uuid())
+  email                 String                        @unique
+  password_hash         String
+  displayName           String?
+  role                  Role                          @default(applicant)
+  accountStatus         UserAccountStatus             @default(ACTIVE)
+  regulatoryDesignation RegulatoryDesignation?
+  tokenValidAfter       DateTime                      @default(now())
+  sessionVersion        Int                           @default(1)
+  createdAt             DateTime                      @default(now())
+  updatedAt             DateTime                      @updatedAt
+  institutions          Institution[]
+  authSessions          AuthSession[]
+  revokedSessions       RevokedSession[]
 
+  // Additive SIH26265 Governance, Membership, Jurisdiction & Provenance Relations
+  memberships                UserInstitutionMembership[]   @relation("MembershipUser")
+  invitedMemberships         UserInstitutionMembership[]   @relation("MembershipInviter")
+  approvedMemberships        UserInstitutionMembership[]   @relation("MembershipApprover")
+  revokedMemberships         UserInstitutionMembership[]   @relation("MembershipRevoker")
+  jurisdictionScopes         RegulatoryJurisdictionScope[] @relation("JurisdictionUser")
+  grantedJurisdictions       RegulatoryJurisdictionScope[] @relation("JurisdictionGrantor")
+  verifiedInstitutions       Institution[]                 @relation("InstitutionVerifier")
+  createdFdrs                FdrInstrument[]               @relation("FdrInstrumentCreator")
+  submittedReleaseRequests   FdrReleaseRequest[]           @relation("ReleaseSubmitter")
+  scrutinizedReleaseRequests FdrReleaseRequest[]           @relation("ReleaseScrutinizer")
+  approvedReleaseRequests    FdrReleaseRequest[]           @relation("ReleaseApprover")
+  rejectedReleaseRequests    FdrReleaseRequest[]           @relation("ReleaseRejector")
+  disbursedReleaseRequests   FdrReleaseRequest[]           @relation("ReleaseDisburser")
+  assignedFdrReviews         FdrAssignment[]               @relation("AssignmentReviewer")
+
+  @@index([role, regulatoryDesignation])
+  @@index([accountStatus])
   @@map("users")
 }
 
 model Institution {
-  id            String        @id @default(uuid())
-  userId        String
-  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name          String
-  trustName     String
-  landAreaAcres Float
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  facilities    Facility[]
-  faculties     Faculty[]
-  applications  Application[]
+  id                     String                            @id @default(uuid())
+  userId                 String
+  user                   User                              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name                   String
+  trustName              String
+  landAreaAcres          Float
+  institutionType        InstitutionType                   @default(OTHER_TECHNICAL)
+  aictePermanentId       String?
+  aisheCode              String?
+  trustRegistrationNo    String?
+  regionCode             String?
+  state                  String?
+  district               String?
+  addressLine            String?
+  pincode                String?
+  registeredEmail        String?
+  registeredPhone        String?
+  verificationStatus     InstitutionVerificationStatus     @default(PENDING_VERIFICATION)
+  registrationProvenance InstitutionRegistrationProvenance @default(APPLICANT_ONBOARDING)
+  verifiedAt             DateTime?
+  verifiedByUserId       String?
+  verifiedBy             User?                             @relation("InstitutionVerifier", fields: [verifiedByUserId], references: [id], onDelete: Restrict)
+  suspendedAt            DateTime?
+  suspensionReason       String?
+  version                Int                               @default(1)
+  createdAt              DateTime                          @default(now())
+  updatedAt              DateTime                          @updatedAt
+  facilities             Facility[]
+  faculties              Faculty[]
+  applications           Application[]
 
-  // Additive SIH26265 FDR Guardian Relations
+  // Additive SIH26265 FDR Guardian & Governance Relations
   fdrInstruments     FdrInstrument[]
   fdrReleaseRequests FdrReleaseRequest[]
   fdrAlerts          FdrAlert[]
   fdrAuditLogs       FdrAuditLog[]
+  memberships        UserInstitutionMembership[]
+  jurisdictionScopes RegulatoryJurisdictionScope[]
 
+  @@index([verificationStatus])
+  @@index([state, district])
+  @@index([regionCode])
+  @@index([verifiedByUserId])
   @@map("institutions")
+}
+
+model UserInstitutionMembership {
+  id               String                    @id @default(uuid())
+  userId           String
+  user             User                      @relation("MembershipUser", fields: [userId], references: [id], onDelete: Restrict)
+  institutionId    String
+  institution      Institution               @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  // No @default: explicit institutional role assignment is mandatory on every write.
+  membershipRole   InstitutionMembershipRole
+  status           MembershipStatus          @default(PENDING)
+  isPrimary        Boolean                   @default(false)
+  effectiveFrom    DateTime                  @default(now())
+  effectiveTo      DateTime?
+  invitedByUserId  String?
+  invitedBy        User?                     @relation("MembershipInviter", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+  approvedByUserId String?
+  approvedBy       User?                     @relation("MembershipApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+  approvedAt       DateTime?
+  revokedByUserId  String?
+  revokedBy        User?                     @relation("MembershipRevoker", fields: [revokedByUserId], references: [id], onDelete: Restrict)
+  revokedAt        DateTime?
+  statusReason     String?
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
+
+  @@index([userId, status])
+  @@index([institutionId, status])
+  @@index([invitedByUserId])
+  @@index([approvedByUserId])
+  @@index([revokedByUserId])
+  @@map("user_institution_memberships")
+}
+
+model RegulatoryJurisdictionScope {
+  id              String              @id @default(uuid())
+  userId          String
+  user            User                @relation("JurisdictionUser", fields: [userId], references: [id], onDelete: Restrict)
+  scopeType       RegulatoryScopeType
+  regionCode      String?
+  state           String?
+  district        String?
+  institutionId   String?
+  institution     Institution?        @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  status          MembershipStatus    @default(ACTIVE)
+  grantedByUserId String?
+  grantedBy       User?               @relation("JurisdictionGrantor", fields: [grantedByUserId], references: [id], onDelete: Restrict)
+  grantReason     String?
+  effectiveFrom   DateTime            @default(now())
+  effectiveTo     DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([userId, status])
+  @@index([scopeType, regionCode, state])
+  @@index([institutionId])
+  @@index([grantedByUserId])
+  @@index([effectiveTo])
+  @@map("regulatory_jurisdiction_scopes")
 }
 
 model Facility {
@@ -186,10 +358,13 @@ model FdrInstrument {
   renewalState          FdrRenewalState        @default(ORIGINAL)
   version               Int                    @default(1)
 
-  // Replacement lineage hierarchy (Never overwrite historical records; unique non-null predecessor enforced in DB)
-  predecessorId         String?
-  predecessor           FdrInstrument?         @relation("FdrReplacements", fields: [predecessorId], references: [id], onDelete: SetNull)
-  replacements          FdrInstrument[]        @relation("FdrReplacements")
+  // Replacement lineage & creator provenance (legacy creator NULL preserved; new creations require createdByUserId)
+  createdByUserId           String?
+  createdBy                 User?                        @relation("FdrInstrumentCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  predecessorId             String?
+  predecessor               FdrInstrument?               @relation("FdrReplacements", fields: [predecessorId], references: [id], onDelete: SetNull)
+  replacements              FdrInstrument[]              @relation("FdrReplacements")
+  renewalReplacementSources FdrRenewalRequest[]          @relation("FdrRenewalReplacement")
 
   // Relational sub-entities
   documents             FdrDocument[]
@@ -208,6 +383,7 @@ model FdrInstrument {
   updatedAt             DateTime               @updatedAt
 
   @@index([institutionId])
+  @@index([createdByUserId])
   @@index([maturityDate])
   @@index([verificationState])
   @@index([administrativeState])
@@ -486,10 +662,12 @@ model FdrRenewalRequest {
   officerRemarks        String?
   idempotencyKey        String?                @unique
   replacementFdrId      String?
+  replacementFdr        FdrInstrument?         @relation("FdrRenewalReplacement", fields: [replacementFdrId], references: [id], onDelete: Restrict)
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 
   @@index([fdrId])
+  @@index([replacementFdrId])
   @@map("fdr_renewal_requests")
 }
 
@@ -503,16 +681,37 @@ model FdrReleaseRequest {
   statutoryTenureCompleted Boolean              @default(false)
   nocIssued                Boolean              @default(false)
   status                   ReleaseRequestStatus @default(SUBMITTED)
+  governanceVersion        Int                  @default(2)
   version                  Int                  @default(1)
   idempotencyKey           String?              @unique
   submissionDate           DateTime             @default(now())
   committeeDecisionDate    DateTime?
   committeeRemarks         String?
+  submittedByUserId        String?
+  submittedBy              User?                @relation("ReleaseSubmitter", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  scrutinizedByUserId      String?
+  scrutinizedBy            User?                @relation("ReleaseScrutinizer", fields: [scrutinizedByUserId], references: [id], onDelete: Restrict)
+  scrutinizedAt            DateTime?
+  approvedByUserId         String?
+  approvedBy               User?                @relation("ReleaseApprover", fields: [approvedByUserId], references: [id], onDelete: Restrict)
+  approvedAt               DateTime?
+  rejectedByUserId         String?
+  rejectedBy               User?                @relation("ReleaseRejector", fields: [rejectedByUserId], references: [id], onDelete: Restrict)
+  rejectedAt               DateTime?
+  disbursedByUserId        String?
+  disbursedBy              User?                @relation("ReleaseDisburser", fields: [disbursedByUserId], references: [id], onDelete: Restrict)
+  disbursedAt              DateTime?
   createdAt                DateTime             @default(now())
   updatedAt                DateTime             @updatedAt
 
   @@index([fdrId])
   @@index([institutionId])
+  @@index([governanceVersion])
+  @@index([submittedByUserId])
+  @@index([scrutinizedByUserId])
+  @@index([approvedByUserId])
+  @@index([rejectedByUserId])
+  @@index([disbursedByUserId])
   @@map("fdr_release_requests")
 }
 
@@ -599,23 +798,26 @@ model FdrAuditLog {
 }
 
 model FdrAssignment {
-  id              String         @id @default(uuid())
-  fdrId           String
-  fdr             FdrInstrument  @relation(fields: [fdrId], references: [id], onDelete: Cascade)
-  reviewerId      String
-  reviewerName    String
-  reviewerRole    String
-  assignedBy      String
-  assignedAt      DateTime       @default(now())
-  status          String         @default("ACTIVE") // ACTIVE, SUPERSEDED, CLOSED
-  notes           String?
-  closedAt        DateTime?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  id             String        @id @default(uuid())
+  fdrId          String
+  fdr            FdrInstrument @relation(fields: [fdrId], references: [id], onDelete: Cascade)
+  reviewerId     String
+  reviewerUserId String?
+  reviewerUser   User?         @relation("AssignmentReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+  reviewerName   String
+  reviewerRole   String
+  assignedBy     String
+  assignedAt     DateTime      @default(now())
+  status         String        @default("ACTIVE") // ACTIVE, SUPERSEDED, CLOSED
+  notes          String?
+  closedAt       DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   @@index([fdrId])
   @@index([status])
   @@index([reviewerId])
+  @@index([reviewerUserId])
   @@map("fdr_assignments")
 }
 
@@ -641,19 +843,20 @@ model FdrStorageCleanupJob {
 // ==========================================
 
 model AuthSession {
-  id               String    @id @default(uuid())
-  sessionId        String    @unique
-  userId           String
-  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  roleSnapshot     String
-  sessionVersion   Int       @default(1)
-  ipAddress        String?
-  userAgent        String?
-  createdAt        DateTime  @default(now())
-  lastRotatedAt    DateTime  @default(now())
-  expiresAt        DateTime
-  revokedAt        DateTime?
-  revocationReason String?
+  id                  String    @id @default(uuid())
+  sessionId           String    @unique
+  userId              String
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleSnapshot        String
+  designationSnapshot String?
+  sessionVersion      Int       @default(1)
+  ipAddress           String?
+  userAgent           String?
+  createdAt           DateTime  @default(now())
+  lastRotatedAt       DateTime  @default(now())
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  revocationReason    String?
 
   @@index([userId])
   @@index([expiresAt])
