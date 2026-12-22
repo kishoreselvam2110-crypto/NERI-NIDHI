@@ -603,9 +603,44 @@ export async function executeAdministrativeTransition(params: {
       }
 
       if (relReq.submittedByUserId && relReq.submittedByUserId === params.actor.userId) {
-        throw new Error(
-          "Separation of Duties violation: Release petition submitter cannot transition the FDR to RELEASED."
-        );
+        throw buildLifecycleAuthError({
+          allowed: false,
+          statusCode: 403,
+          code: "SOD_VIOLATION",
+          reason:
+            "Separation of Duties violation: Release petition submitter cannot transition the FDR to RELEASED.",
+        });
+      }
+      if (relReq.scrutinizedByUserId && relReq.scrutinizedByUserId === params.actor.userId) {
+        throw buildLifecycleAuthError({
+          allowed: false,
+          statusCode: 403,
+          code: "SOD_VIOLATION",
+          reason:
+            "Separation of Duties violation: Release scrutinizer cannot transition the FDR to RELEASED.",
+        });
+      }
+      if (relReq.approvedByUserId && relReq.approvedByUserId === params.actor.userId) {
+        throw buildLifecycleAuthError({
+          allowed: false,
+          statusCode: 403,
+          code: "SOD_VIOLATION",
+          reason:
+            "Separation of Duties violation: Release approver cannot transition the FDR to RELEASED.",
+        });
+      }
+      if (
+        relReq.scrutinizedByUserId &&
+        relReq.approvedByUserId &&
+        relReq.scrutinizedByUserId === relReq.approvedByUserId
+      ) {
+        throw buildLifecycleAuthError({
+          allowed: false,
+          statusCode: 403,
+          code: "SOD_VIOLATION",
+          reason:
+            "Separation of Duties violation: Release petition relies on equal scrutinizer and approver identity while committee exception governance is disabled.",
+        });
       }
     }
 

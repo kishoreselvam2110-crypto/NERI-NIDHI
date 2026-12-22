@@ -28,6 +28,7 @@ const PURE_UNIT_TESTS = [
   "src/lib/fdr/__tests__/ocrTypes.test.ts",
   "src/lib/fdr/__tests__/pdfIntegrityAnalyzer.test.ts",
   "src/lib/fdr/__tests__/pdfRasterizer.test.ts",
+  "src/lib/fdr/__tests__/phase06GovernanceSchemaMigration.test.ts",
   "src/lib/fdr/__tests__/phase3CommandCenter.test.ts",
   "src/lib/fdr/__tests__/phase3ForensicWorkbench.test.ts",
   "src/lib/fdr/__tests__/phase3MaturityRadar.test.ts",

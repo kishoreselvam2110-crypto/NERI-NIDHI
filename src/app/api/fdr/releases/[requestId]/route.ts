@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/fdr/auth";
-import { authorizeReleaseAction, type ReleaseAction } from "@/lib/fdr/capabilities";
+import {
+  authorizeReleaseAction,
+  resolveVerifiedIdentity,
+  type ReleaseAction,
+} from "@/lib/fdr/capabilities";
 import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
 import {
   ConcurrencyConflictError,
   transitionReleaseRequest,
   evaluateReleaseReadiness,
 } from "@/lib/fdr/lifecycleService";
+import { isReleaseGovernanceDatabaseViolation } from "@/lib/fdr/errors";
 import { calculateDaysDifference } from "@/lib/fdr/calculations";
 import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import prisma from "@/lib/db";
@@ -29,6 +34,30 @@ export async function GET(
   const auth = authResult.auth;
 
   const { requestId } = await params;
+
+  const callerIdentity = resolveVerifiedIdentity(auth);
+  if (callerIdentity.designation === "SYSTEM_ADMIN") {
+    await recordSecurityAuditEvent({
+      eventType: "SOD_VIOLATION",
+      severity: "CRITICAL",
+      userId: auth.userId,
+      actorRole: auth.userRole,
+      targetResource: `release_request:${requestId}`,
+      details: {
+        denialCode: "SOD_VIOLATION",
+        reason: "SYSTEM_ADMIN cannot read release petition details.",
+      },
+    });
+    return NextResponse.json(
+      {
+        error: "Forbidden",
+        code: "SOD_VIOLATION",
+        message:
+          "Separation of Duties violation: SYSTEM_ADMIN cannot view, scrutinize, approve, reject, or disburse release petitions.",
+      },
+      { status: 403 }
+    );
+  }
 
   let dbReq;
   try {
@@ -200,6 +229,93 @@ export async function POST(
 
   const { requestId } = await params;
 
+  const callerIdentity = resolveVerifiedIdentity(auth);
+  if (callerIdentity.designation === "SYSTEM_ADMIN") {
+    await recordSecurityAuditEvent({
+      eventType: "SOD_VIOLATION",
+      severity: "CRITICAL",
+      userId: auth.userId,
+      actorRole: auth.userRole,
+      targetResource: `release_request:${requestId}`,
+      details: {
+        denialCode: "SOD_VIOLATION",
+        reason: "SYSTEM_ADMIN cannot transition or authorize release petitions.",
+      },
+    });
+    return NextResponse.json(
+      {
+        error: "Forbidden",
+        code: "SOD_VIOLATION",
+        message:
+          "Separation of Duties violation: SYSTEM_ADMIN cannot view, scrutinize, approve, reject, or disburse release petitions.",
+      },
+      { status: 403 }
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await req.json();
+  } catch {
+    return NextResponse.json(
+      { error: "Bad Request", code: "INVALID_REQUEST", message: "Malformed JSON request body." },
+      { status: 400 }
+    );
+  }
+
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return NextResponse.json(
+      { error: "Bad Request", code: "INVALID_REQUEST", message: "Request body must be a JSON object." },
+      { status: 400 }
+    );
+  }
+
+  const body = rawBody as Record<string, unknown>;
+  const VALID_RELEASE_STATUSES = new Set<ReleaseRequestStatus>([
+    "SUBMITTED",
+    "UNDER_SCRUTINY",
+    "COMMITTEE_REVIEW",
+    "APPROVED",
+    "REJECTED",
+    "DISBURSED",
+  ]);
+  const newStatus = body.newStatus;
+  if (typeof newStatus !== "string" || !VALID_RELEASE_STATUSES.has(newStatus as ReleaseRequestStatus)) {
+    return NextResponse.json(
+      { error: "Bad Request", code: "INVALID_REQUEST", message: "Missing or invalid release target status: newStatus" },
+      { status: 400 }
+    );
+  }
+
+  const rawRemarks = body.remarks;
+  if (rawRemarks !== undefined && rawRemarks !== null && typeof rawRemarks !== "string") {
+    return NextResponse.json(
+      { error: "Bad Request", code: "INVALID_REQUEST", message: "Invalid field type: remarks must be a string." },
+      { status: 400 }
+    );
+  }
+  const remarks = typeof rawRemarks === "string" ? rawRemarks : "";
+
+  const expectedVersion = body.expectedVersion;
+  if (
+    expectedVersion !== undefined &&
+    expectedVersion !== null &&
+    (typeof expectedVersion !== "number" || !Number.isInteger(expectedVersion) || expectedVersion < 1)
+  ) {
+    return NextResponse.json(
+      { error: "Bad Request", code: "INVALID_REQUEST", message: "Invalid expectedVersion parameter." },
+      { status: 400 }
+    );
+  }
+
+  const hasTruthyCommitteeFlag =
+    body.committeeException !== undefined &&
+    body.committeeException !== null &&
+    body.committeeException !== false;
+  const committeeExceptionJustification = body.committeeExceptionJustification as string | null | undefined;
+  const committeeReference = body.committeeReference as string | null | undefined;
+  const committeeQuorumIds = body.committeeQuorumIds as string[] | null | undefined;
+
   try {
     const dbReq = await prisma.fdrReleaseRequest.findUnique({
       where: { id: requestId },
@@ -213,23 +329,6 @@ export async function POST(
       return NextResponse.json(
         { error: "Not Found", message: `Release request #${requestId} not found.` },
         { status: 404 }
-      );
-    }
-
-    const body = await req.json();
-    const {
-      newStatus,
-      remarks,
-      committeeException,
-      committeeExceptionJustification,
-      committeeReference,
-      committeeQuorumIds,
-    } = body;
-
-    if (!newStatus) {
-      return NextResponse.json(
-        { error: "Bad Request", message: "Missing required field: newStatus" },
-        { status: 400 }
       );
     }
 
@@ -255,7 +354,7 @@ export async function POST(
       },
       newStatus === "SUBMITTED" ? "SUBMIT" : (newStatus as ReleaseAction),
       {
-        committeeException: committeeException === true,
+        committeeException: hasTruthyCommitteeFlag ? true : false,
         committeeExceptionJustification,
         committeeReference,
         committeeQuorumIds,
@@ -296,8 +395,9 @@ export async function POST(
       requestId,
       newStatus: newStatus as ReleaseRequestStatus,
       actor: auth,
-      remarks: remarks || "",
-      committeeException: committeeException === true,
+      remarks,
+      expectedVersion: typeof expectedVersion === "number" ? expectedVersion : undefined,
+      committeeException: hasTruthyCommitteeFlag ? true : false,
       committeeExceptionJustification,
       committeeReference,
       committeeQuorumIds,
@@ -316,8 +416,13 @@ export async function POST(
         { status: 409 }
       );
     }
-    const error = err as Error;
+    const error = err as Error & { code?: string };
+    const errCode = error.code;
+    const isDbGov = isReleaseGovernanceDatabaseViolation(err);
     const isPermissionDenied =
+      errCode === "SOD_VIOLATION" ||
+      errCode === "COMMITTEE_EXCEPTION_INVALID" ||
+      (isDbGov && !error.message.includes("Release workflow violation")) ||
       error.message.includes("Permission Denied") ||
       error.message.includes("Separation of Duties") ||
       error.message.includes("Jurisdiction Denied") ||
@@ -327,28 +432,39 @@ export async function POST(
       error.message.includes("lacks authority");
 
     if (isPermissionDenied) {
+      const responseCode =
+        errCode === "COMMITTEE_EXCEPTION_INVALID"
+          ? "COMMITTEE_EXCEPTION_INVALID"
+          : isDbGov || errCode === "SOD_VIOLATION" || error.message.includes("Separation of Duties")
+          ? "SOD_VIOLATION"
+          : "UNAUTHORIZED_RELEASE_DECISION";
       await recordSecurityAuditEvent({
-        eventType: "UNAUTHORIZED_RELEASE_DECISION",
+        eventType:
+          responseCode === "SOD_VIOLATION" || responseCode === "COMMITTEE_EXCEPTION_INVALID"
+            ? "SOD_VIOLATION"
+            : "UNAUTHORIZED_RELEASE_DECISION",
         severity: "CRITICAL",
         userId: auth.userId,
         actorRole: auth.userRole,
         targetResource: `release_request:${requestId}`,
-        details: { reason: error.message },
+        details: { code: responseCode, reason: error.message },
       });
       return NextResponse.json(
-        { error: "Forbidden", message: error.message },
+        { error: "Forbidden", code: responseCode, message: error.message },
         { status: 403 }
       );
     }
 
     const isProhibited =
       error.message.includes("Prohibited Workflow Transition") ||
+      error.message.includes("Release workflow violation") ||
       error.message.includes("Approval Blocked") ||
       error.message.includes("Mandatory Justification");
 
     return NextResponse.json(
       {
         error: isProhibited ? "Prohibited Action" : "Internal Server Error",
+        code: isProhibited ? "PROHIBITED_STATE_TRANSITION" : undefined,
         message: error.message,
       },
       { status: isProhibited ? 422 : 500 }

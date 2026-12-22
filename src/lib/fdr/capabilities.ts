@@ -203,6 +203,45 @@ export interface AuthorizationDecision {
     | "SYSTEM_ADMIN";
 }
 
+export function hasDisallowedCommitteeOverride(options: {
+  committeeException?: unknown;
+  committeeReference?: unknown;
+  committeeQuorumIds?: unknown;
+  committeeExceptionJustification?: unknown;
+}): boolean {
+  if (
+    options.committeeException !== undefined &&
+    options.committeeException !== null &&
+    options.committeeException !== false
+  ) {
+    return true;
+  }
+  if (
+    typeof options.committeeReference === "string"
+      ? options.committeeReference.trim().length > 0
+      : options.committeeReference !== undefined && options.committeeReference !== null
+  ) {
+    return true;
+  }
+  if (Array.isArray(options.committeeQuorumIds)) {
+    if (options.committeeQuorumIds.length > 0) return true;
+  } else if (
+    options.committeeQuorumIds !== undefined &&
+    options.committeeQuorumIds !== null
+  ) {
+    return true;
+  }
+  if (
+    typeof options.committeeExceptionJustification === "string"
+      ? options.committeeExceptionJustification.trim().length > 0
+      : options.committeeExceptionJustification !== undefined &&
+        options.committeeExceptionJustification !== null
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export interface ReleaseAuthorizationOptions {
   committeeException?: boolean;
   committeeExceptionJustification?: string | null;
@@ -1223,16 +1262,7 @@ export function authorizeReleaseAction(
         );
       }
 
-      const hasCommitteeOverrideAttempt =
-        options.committeeException === true ||
-        (typeof options.committeeReference === "string" &&
-          options.committeeReference.trim().length > 0) ||
-        (Array.isArray(options.committeeQuorumIds) &&
-          options.committeeQuorumIds.some(
-            (q) => typeof q === "string" && q.trim().length > 0
-          ));
-
-      if (hasCommitteeOverrideAttempt) {
+      if (hasDisallowedCommitteeOverride(options)) {
         return deny(
           "COMMITTEE_EXCEPTION_INVALID",
           "Committee governance exception override is disabled because no committee quorum threshold or participant verification policy is defined in the approved governance specification."
@@ -1275,6 +1305,16 @@ export function authorizeReleaseAction(
         return deny(
           "SOD_VIOLATION",
           "Separation of Duties violation: Release approver cannot execute treasury disbursement (approvedByUserId !== disbursedByUserId)."
+        );
+      }
+      if (
+        releaseTarget?.scrutinizedByUserId &&
+        releaseTarget?.approvedByUserId &&
+        releaseTarget.scrutinizedByUserId === releaseTarget.approvedByUserId
+      ) {
+        return deny(
+          "SOD_VIOLATION",
+          "Separation of Duties violation: Release petition relies on equal scrutinizer and approver identity and cannot be disbursed while committee exception governance is disabled."
         );
       }
       return baseDecision;

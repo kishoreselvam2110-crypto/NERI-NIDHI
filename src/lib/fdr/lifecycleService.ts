@@ -5,6 +5,7 @@ import {
   AssignmentConflictError,
   ConcurrencyConflictError,
   isActiveAssignmentConflict,
+  isReleaseGovernanceDatabaseViolation,
 } from "./errors.ts";
 export {
   DatabaseUnavailableError,
@@ -49,6 +50,7 @@ import { isAuthDatabaseConnectivityError } from "../auth/dbConnectivityError.ts"
 import {
   authorizeFdrAccess,
   authorizeReleaseAction,
+  hasDisallowedCommitteeOverride,
   resolveVerifiedIdentity,
   validateRoleDesignationConsistency,
   type AuthorizationDecision,
@@ -1622,15 +1624,14 @@ export async function transitionReleaseRequest(params: {
       }
 
       // Defense-in-depth inside transaction: committee exception path is strictly disabled pending quorum governance specification
-      const txHasCommitteeAttempt =
-        params.committeeException === true ||
-        (typeof params.committeeReference === "string" &&
-          params.committeeReference.trim().length > 0) ||
-        (Array.isArray(params.committeeQuorumIds) &&
-          params.committeeQuorumIds.some(
-            (q) => typeof q === "string" && q.trim().length > 0
-          ));
-      if (txHasCommitteeAttempt) {
+      if (
+        hasDisallowedCommitteeOverride({
+          committeeException: params.committeeException,
+          committeeReference: params.committeeReference,
+          committeeQuorumIds: params.committeeQuorumIds,
+          committeeExceptionJustification: params.committeeExceptionJustification,
+        })
+      ) {
         const err = new Error(
           "Committee governance exception override is disabled because no committee quorum threshold or participant verification policy is defined in the approved governance specification."
         ) as Error & { code?: string; statusCode?: number };
@@ -1677,10 +1678,33 @@ export async function transitionReleaseRequest(params: {
           err.statusCode = 403;
           throw err;
         }
+        if (
+          dbCurrent.scrutinizedByUserId &&
+          dbCurrent.approvedByUserId &&
+          dbCurrent.scrutinizedByUserId === dbCurrent.approvedByUserId
+        ) {
+          const err = new Error(
+            "Separation of Duties violation: Release petition relies on equal scrutinizer and approver identity and cannot be disbursed while committee exception governance is disabled."
+          ) as Error & { code?: string; statusCode?: number };
+          err.code = "SOD_VIOLATION";
+          err.statusCode = 403;
+          throw err;
+        }
       }
 
+      const hasCompletePriorV2Provenance =
+        Boolean(dbCurrent.submittedByUserId) &&
+        (params.newStatus !== "APPROVED" ||
+          Boolean(dbCurrent.scrutinizedByUserId && dbCurrent.scrutinizedAt)) &&
+        (params.newStatus !== "DISBURSED" ||
+          (Boolean(dbCurrent.scrutinizedByUserId && dbCurrent.scrutinizedAt) &&
+            Boolean(dbCurrent.approvedByUserId && dbCurrent.approvedAt)));
+      const nextGovernanceVersion =
+        govVer === 1 && !hasCompletePriorV2Provenance ? 1 : 2;
+      updatedReq.governanceVersion = nextGovernanceVersion;
+
       const provenancePatch: Record<string, unknown> = {
-        governanceVersion: 2,
+        governanceVersion: nextGovernanceVersion,
       };
       if (params.newStatus === "UNDER_SCRUTINY") {
         provenancePatch.scrutinizedByUserId = params.actor.userId;
@@ -1777,7 +1801,7 @@ export async function transitionReleaseRequest(params: {
         afterState: {
           releaseStatus: params.newStatus,
           administrativeState: targetAdminState,
-          governanceVersion: 2,
+          governanceVersion: nextGovernanceVersion,
           scrutinizedByUserId: updatedReq.scrutinizedByUserId ?? dbCurrent.scrutinizedByUserId ?? null,
           approvedByUserId: updatedReq.approvedByUserId ?? dbCurrent.approvedByUserId ?? null,
           rejectedByUserId: updatedReq.rejectedByUserId ?? dbCurrent.rejectedByUserId ?? null,
@@ -1806,8 +1830,7 @@ export async function transitionReleaseRequest(params: {
     if (
       errObj.code === "SOD_VIOLATION" ||
       errObj.code === "COMMITTEE_EXCEPTION_INVALID" ||
-      errObj.code === "P0001" ||
-      errObj.code === "23514" ||
+      isReleaseGovernanceDatabaseViolation(err) ||
       errObj.message?.includes("Separation of Duties") ||
       errObj.message?.includes("Permission Denied") ||
       errObj.message?.includes("Committee governance exception")

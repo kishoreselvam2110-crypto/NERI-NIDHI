@@ -494,13 +494,14 @@ ALTER TABLE "fdr_renewal_requests"
 
 -- 7f. Hardened release governance, SoD & strictly two-valued stage/actor/timestamp invariants
 -- Note:
---   - Scrutinizer = Approver is intentionally allowed at DB CHECK level solely for audited committee escalation
---     exceptions enforced inside interactive transactions (never implicitly, never if also disburser).
+--   - Committee exception overrides are disabled because quorum governance is unapproved;
+--     therefore all governanceVersion = 2 release requests prohibit scrutinizer = approver.
 --   - Scrutinizer = Rejector is permitted when scrutiny officer rejects a dossier at UNDER_SCRUTINY.
 --   - Submitter is prohibited from overlapping ANY decision/scrutiny/rejection/disbursement actor column.
---   - governanceVersion = 1 rows (pre-migration legacy backfill) allow unavailable historical pre-stage actors at rest,
---     while trigger section 8 blocks forging governanceVersion = 1 on INSERT, downgrading 2 -> 1 on UPDATE, or
---     advancing any legacy row without populating the target stage's actor + timestamp.
+--   - governanceVersion = 1 rows (pre-migration legacy backfill) retain historical values at rest without
+--     inventing missing actors, while trigger section 8 blocks forging governanceVersion = 1 on INSERT,
+--     downgrading 2 -> 1 on UPDATE, introducing scrutinizedByUserId = approvedByUserId on forward updates,
+--     or executing new transitions (including APPROVED -> DISBURSED) relying on pre-existing equality.
 ALTER TABLE "fdr_release_requests"
   ADD CONSTRAINT "fdr_release_requests_governance_version_chk" CHECK (
     "governanceVersion" IS NOT NULL AND "governanceVersion" IN (1, 2)
@@ -510,6 +511,14 @@ ALTER TABLE "fdr_release_requests"
     AND ("submittedByUserId" IS NULL OR "approvedByUserId" IS NULL OR "submittedByUserId" <> "approvedByUserId")
     AND ("submittedByUserId" IS NULL OR "rejectedByUserId" IS NULL OR "submittedByUserId" <> "rejectedByUserId")
     AND ("submittedByUserId" IS NULL OR "disbursedByUserId" IS NULL OR "submittedByUserId" <> "disbursedByUserId")
+  ),
+  ADD CONSTRAINT "fdr_release_requests_sod_scrutinizer_approver_chk" CHECK (
+    "governanceVersion" IS NOT NULL AND (
+      "governanceVersion" = 1
+      OR "scrutinizedByUserId" IS NULL
+      OR "approvedByUserId" IS NULL
+      OR "scrutinizedByUserId" <> "approvedByUserId"
+    )
   ),
   ADD CONSTRAINT "fdr_release_requests_sod_scrutinizer_disburser_chk" CHECK (
     ("scrutinizedByUserId" IS NULL OR "disbursedByUserId" IS NULL OR "scrutinizedByUserId" <> "disbursedByUserId")
@@ -621,6 +630,12 @@ BEGIN
       RAISE EXCEPTION 'Release governance violation: new release requests must use governanceVersion = 2'
         USING ERRCODE = '23514';
     END IF;
+    IF NEW."scrutinizedByUserId" IS NOT NULL
+       AND NEW."approvedByUserId" IS NOT NULL
+       AND NEW."scrutinizedByUserId" = NEW."approvedByUserId" THEN
+      RAISE EXCEPTION 'Release SoD violation: scrutinizedByUserId cannot equal approvedByUserId (committee exception override is disabled)'
+        USING ERRCODE = '23514';
+    END IF;
     RETURN NEW;
   END IF;
 
@@ -660,6 +675,21 @@ BEGIN
   END IF;
   IF OLD."disbursedAt" IS NOT NULL AND NEW."disbursedAt" IS DISTINCT FROM OLD."disbursedAt" THEN
     RAISE EXCEPTION 'Release governance violation: disbursedAt is immutable once set' USING ERRCODE = '23514';
+  END IF;
+
+  -- Committee exception closure: forbid scrutinizedByUserId = approvedByUserId on all v2 rows,
+  -- on any update introducing identity equality (including v1 rows), and on any workflow transition
+  -- (such as legacy v1 APPROVED -> DISBURSED) relying on pre-existing scrutinizer/approver equality.
+  IF NEW."scrutinizedByUserId" IS NOT NULL
+     AND NEW."approvedByUserId" IS NOT NULL
+     AND NEW."scrutinizedByUserId" = NEW."approvedByUserId" THEN
+    IF NEW."governanceVersion" IS DISTINCT FROM 1
+       OR NEW."status" IS DISTINCT FROM OLD."status"
+       OR NEW."scrutinizedByUserId" IS DISTINCT FROM OLD."scrutinizedByUserId"
+       OR NEW."approvedByUserId" IS DISTINCT FROM OLD."approvedByUserId" THEN
+      RAISE EXCEPTION 'Release SoD violation: scrutinizedByUserId cannot equal approvedByUserId on governed releases or forward transitions (committee exception override is disabled)'
+        USING ERRCODE = '23514';
+    END IF;
   END IF;
 
   -- Enforce workflow transition graph & mandatory current-stage provenance on ALL status transitions (including v1 legacy rows moving forward)

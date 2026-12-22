@@ -46,6 +46,7 @@ import {
   assignReviewerToInstrument,
   transitionReleaseRequest,
 } from "../lifecycleService.ts";
+import { executeAdministrativeTransition } from "../lifecycleStateMachine.ts";
 
 register("../testHarness/loader.mjs", import.meta.url);
 
@@ -930,5 +931,338 @@ describe("PRIORITY 1.5B.3.1 — SYSTEM_ADMIN Isolation & Committee Exception Ass
     assert.strictEqual(viewSource.includes("committeeException: true"), false);
     assert.strictEqual(viewSource.includes("release-committee-ref"), false);
     assert.strictEqual(viewSource.includes("Dual-Control Separation Enforced"), true);
+  });
+
+  // =========================================================================
+  // 5. PRIORITY 1.5B.3.2 — DTO HARDENING, LEGACY EQUALITY BLOCKS, DB 23514 & ADMIN ISOLATION
+  // =========================================================================
+  it("2.2: Rejects non-boolean committee overrides, historical equality disbursements, DB 23514 trigger rollbacks, and early SYSTEM_ADMIN release probing", async () => {
+    const liaison: GovernancePrincipal & AuthContext = {
+      userId: "usr-liaison-pre",
+      userName: "Treasury Liaison",
+      userRole: "scrutiny_officer",
+      accountStatus: "ACTIVE",
+      regulatoryDesignation: "FINANCE_BANK_LIAISON",
+      jurisdictionScopes: [ACTIVE_GLOBAL_SCOPE],
+      institutionIds: [],
+      hasAnyPersistedMemberships: true,
+      assignedFdrIds: [],
+      isRegulatoryOfficer: true,
+      authSource: "database",
+    };
+    const fdrTarget = {
+      id: "fdr-ce-pre",
+      institutionId: TN_SOUTH_INST.id,
+      createdByUserId: "usr-maker-1",
+      institution: TN_SOUTH_INST,
+    };
+
+    // A) Legacy APPROVED release row that historically carried scrutinizedByUserId === approvedByUserId
+    // MUST NOT advance to DISBURSED across authorizeReleaseAction, transitionReleaseRequest, or executeAdministrativeTransition
+    const legacyEqualityApproved = {
+      id: "rel-legacy-eq",
+      fdrId: fdrTarget.id,
+      institutionId: TN_SOUTH_INST.id,
+      status: "APPROVED",
+      governanceVersion: 1,
+      submittedByUserId: null,
+      scrutinizedByUserId: "usr-legacy-same",
+      approvedByUserId: "usr-legacy-same",
+      rejectedByUserId: null,
+      disbursedByUserId: null,
+    };
+    const legacyDisburseAuthz = authorizeReleaseAction(
+      liaison,
+      legacyEqualityApproved,
+      fdrTarget,
+      "DISBURSED"
+    );
+    assert.strictEqual(legacyDisburseAuthz.allowed, false);
+    assert.strictEqual(legacyDisburseAuthz.code, "SOD_VIOLATION");
+
+    const origRelFind = prisma.fdrReleaseRequest.findUnique;
+    const origTx = prisma.$transaction;
+    const origSecCreate = prisma.securityAuditEvent.create;
+    const recordedSecTypes: string[] = [];
+    let relFindQueriesBySysAdmin = 0;
+
+    try {
+      markDatabaseReachable();
+      prisma.securityAuditEvent.create = (async ({ data }: { data: { eventType: string } }) => {
+        recordedSecTypes.push(data.eventType);
+        return { id: `sec-pre-${recordedSecTypes.length}` };
+      }) as unknown as typeof prisma.securityAuditEvent.create;
+
+      // B) SYSTEM_ADMIN GET / POST /api/fdr/releases/[requestId] fails closed BEFORE querying DB (prevents existence probing)
+      prisma.fdrReleaseRequest.findUnique = (async () => {
+        relFindQueriesBySysAdmin++;
+        return null;
+      }) as unknown as typeof prisma.fdrReleaseRequest.findUnique;
+
+      const sysHeaders = {
+        "x-user-id": "usr-sysadmin-probe",
+        "x-user-role": "admin",
+        "x-regulatory-designation": "SYSTEM_ADMIN",
+      };
+      const sysGet = await dispatchHttpRoute(
+        getReleaseDetail,
+        "GET",
+        "http://127.0.0.1:3000/api/fdr/releases/nonexistent-or-secret-id",
+        undefined,
+        { headers: sysHeaders, params: { requestId: "nonexistent-or-secret-id" } }
+      );
+      assert.strictEqual(sysGet.status, 403);
+      assert.strictEqual((sysGet.data as { code: string }).code, "SOD_VIOLATION");
+
+      const sysPost = await dispatchHttpRoute(
+        postReleaseTransition,
+        "POST",
+        "http://127.0.0.1:3000/api/fdr/releases/nonexistent-or-secret-id",
+        { newStatus: "APPROVED", remarks: "Admin trying transition" },
+        { headers: sysHeaders, params: { requestId: "nonexistent-or-secret-id" } }
+      );
+      assert.strictEqual(sysPost.status, 403);
+      assert.strictEqual((sysPost.data as { code: string }).code, "SOD_VIOLATION");
+      assert.strictEqual(
+        relFindQueriesBySysAdmin,
+        0,
+        "SYSTEM_ADMIN must be rejected before probing fdrReleaseRequest existence in DB"
+      );
+
+      // Verify ADMINISTER_INSTITUTION_GOVERNANCE capability alone never confers FDR / forensic / verify / release access
+      const sysAdminPrincipal = makeSysAdmin({ userId: "usr-sysadmin-gov" });
+      assert.strictEqual(
+        authorizeSystemAdminAction(sysAdminPrincipal, "ADMINISTER_INSTITUTION_GOVERNANCE").allowed,
+        true
+      );
+      assert.strictEqual(authorizeFdrAccess(sysAdminPrincipal, fdrTarget, "READ").code, "SOD_VIOLATION");
+      assert.strictEqual(
+        authorizeForensicAccess(sysAdminPrincipal, fdrTarget, "FORENSIC_WRITE").code,
+        "SOD_VIOLATION"
+      );
+      assert.strictEqual(
+        authorizeVerificationAction(sysAdminPrincipal, fdrTarget, "HUMAN_VERIFY").code,
+        "SOD_VIOLATION"
+      );
+      assert.strictEqual(
+        authorizeReleaseAction(sysAdminPrincipal, legacyEqualityApproved, fdrTarget, "APPROVED").code,
+        "SOD_VIOLATION"
+      );
+
+      // C) Non-boolean / justification-only / malformed DTO inputs to POST /api/fdr/releases/[requestId]
+      prisma.fdrReleaseRequest.findUnique = (async () => ({
+        id: "rel-dto-1",
+        fdrId: fdrTarget.id,
+        institutionId: TN_SOUTH_INST.id,
+        requestedAmount: 1000000,
+        statutoryTenureCompleted: true,
+        nocIssued: true,
+        status: "COMMITTEE_REVIEW",
+        governanceVersion: 2,
+        submissionDate: new Date("2026-01-01T00:00:00.000Z"),
+        submittedByUserId: "usr-maker-1",
+        scrutinizedByUserId: "usr-scrut-1",
+        scrutinizedAt: new Date("2026-05-01T10:00:00.000Z"),
+        approvedByUserId: null,
+        rejectedByUserId: null,
+        disbursedByUserId: null,
+        institution: { ...TN_SOUTH_INST, name: "TN Inst" },
+        fdr: { id: fdrTarget.id, institutionId: TN_SOUTH_INST.id, createdByUserId: "usr-maker-1" },
+      })) as unknown as typeof prisma.fdrReleaseRequest.findUnique;
+
+      const dirHeaders = {
+        "x-user-id": "usr-indep-dir",
+        "x-user-role": "scrutiny_officer",
+        "x-regulatory-designation": "REGIONAL_DIRECTOR",
+        "x-jurisdiction-scopes": "GLOBAL",
+      };
+
+      // Coerced truthy string committeeException="true" must trigger 403 COMMITTEE_EXCEPTION_INVALID (never bypass === true)
+      const coercedOverrideRes = await dispatchHttpRoute(
+        postReleaseTransition,
+        "POST",
+        "http://127.0.0.1:3000/api/fdr/releases/rel-dto-1",
+        {
+          newStatus: "APPROVED",
+          remarks: "Testing coerced string override",
+          committeeException: "true",
+        },
+        { headers: dirHeaders, params: { requestId: "rel-dto-1" } }
+      );
+      assert.strictEqual(coercedOverrideRes.status, 403);
+      assert.strictEqual(
+        (coercedOverrideRes.data as { code: string }).code,
+        "COMMITTEE_EXCEPTION_INVALID"
+      );
+
+      // Malformed status DTO returns 400
+      const badStatusRes = await dispatchHttpRoute(
+        postReleaseTransition,
+        "POST",
+        "http://127.0.0.1:3000/api/fdr/releases/rel-dto-1",
+        { newStatus: "FAKE_STATUS", remarks: "invalid" },
+        { headers: dirHeaders, params: { requestId: "rel-dto-1" } }
+      );
+      assert.strictEqual(badStatusRes.status, 400);
+
+      // D) Simulate PostgreSQL trigger/CHECK SQLSTATE 23514 inside $transaction -> POST maps to 403 SOD_VIOLATION + audit event
+      let instUpdates = 0;
+      let auditWrites = 0;
+      prisma.$transaction = (async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({
+          fdrReleaseRequest: {
+            findUnique: async () => ({
+              id: "rel-dto-1",
+              fdrId: fdrTarget.id,
+              institutionId: TN_SOUTH_INST.id,
+              status: "COMMITTEE_REVIEW",
+              version: 1,
+              governanceVersion: 2,
+              submittedByUserId: "usr-maker-1",
+              scrutinizedByUserId: "usr-scrut-1",
+              scrutinizedAt: new Date("2026-05-01T10:00:00.000Z"),
+              approvedByUserId: null,
+              approvedAt: null,
+              rejectedByUserId: null,
+              rejectedAt: null,
+              disbursedByUserId: null,
+              disbursedAt: null,
+            }),
+            updateMany: async () => {
+              const pgErr = new Error(
+                "Release SoD violation: scrutinizedByUserId cannot equal approvedByUserId"
+              ) as Error & { code?: string };
+              pgErr.code = "23514";
+              throw pgErr;
+            },
+          },
+          fdrInstrument: {
+            findUnique: async () => ({
+              id: fdrTarget.id,
+              institutionId: TN_SOUTH_INST.id,
+              administrativeState: "RELEASE_PENDING",
+              verificationState: "VERIFIED",
+              renewalState: "ORIGINAL",
+              version: 1,
+              createdByUserId: "usr-maker-1",
+              institution: TN_SOUTH_INST,
+              fdrNumber: "FDR-CE-PRE",
+              maturityDate: new Date("2020-01-01T00:00:00.000Z"),
+              amount: 1000000,
+              bankName: "SBI",
+              branchName: "Chennai",
+              ifscCode: "SBIN0000800",
+              issueDate: new Date("2015-01-01T00:00:00.000Z"),
+              tenureMonths: 60,
+              interestRate: 7.2,
+              jointHolderName: "AICTE",
+              isLienMarked: true,
+              lienConfirmedAt: new Date("2015-01-10T00:00:00.000Z"),
+              predecessorId: null,
+              createdAt: new Date("2015-01-01T00:00:00.000Z"),
+              updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+              documents: [],
+              alerts: [],
+            }),
+            updateMany: async () => {
+              instUpdates++;
+              return { count: 1 };
+            },
+          },
+          fdrRiskFinding: { findMany: async () => [] },
+          fdrAuditLog: {
+            findFirst: async () => null,
+            create: async () => {
+              auditWrites++;
+              return { id: "aud-never" };
+            },
+          },
+        })) as unknown as typeof prisma.$transaction;
+
+      // Also mock outer prisma lookups used in transitionReleaseRequest before tx
+      const origInstFind = prisma.fdrInstrument.findUnique;
+      const origFindingFind = prisma.fdrRiskFinding.findMany;
+      try {
+        prisma.fdrInstrument.findUnique = (async () => ({
+          id: fdrTarget.id,
+          institutionId: TN_SOUTH_INST.id,
+          fdrNumber: "FDR-CE-PRE",
+          bankName: "SBI",
+          branchName: "Chennai",
+          ifscCode: "SBIN0000800",
+          amount: 1000000,
+          issueDate: new Date("2015-01-01T00:00:00.000Z"),
+          maturityDate: new Date("2020-01-01T00:00:00.000Z"),
+          tenureMonths: 60,
+          interestRate: 7.2,
+          jointHolderName: "AICTE",
+          isLienMarked: true,
+          lienConfirmedAt: new Date("2015-01-10T00:00:00.000Z"),
+          verificationState: "VERIFIED",
+          administrativeState: "RELEASE_PENDING",
+          renewalState: "ORIGINAL",
+          predecessorId: null,
+          createdByUserId: "usr-maker-1",
+          createdAt: new Date("2015-01-01T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+          institution: { ...TN_SOUTH_INST, name: "TN Inst" },
+          documents: [{ id: "doc-1" }],
+          alerts: [],
+        })) as unknown as typeof prisma.fdrInstrument.findUnique;
+        prisma.fdrRiskFinding.findMany = (async () => []) as unknown as typeof prisma.fdrRiskFinding.findMany;
+
+        const dbRejectedPost = await dispatchHttpRoute(
+          postReleaseTransition,
+          "POST",
+          "http://127.0.0.1:3000/api/fdr/releases/rel-dto-1",
+          { newStatus: "APPROVED", remarks: "Simulated DB 23514 trigger test" },
+          { headers: dirHeaders, params: { requestId: "rel-dto-1" } }
+        );
+        assert.strictEqual(dbRejectedPost.status, 403);
+        assert.strictEqual((dbRejectedPost.data as { code: string }).code, "SOD_VIOLATION");
+        assert.strictEqual(instUpdates, 0);
+        assert.strictEqual(auditWrites, 0);
+
+        // E) executeAdministrativeTransition("RELEASED") blocks historical equal scrutinizer/approver or direct approver transition
+        prisma.$transaction = (async (fn: (tx: unknown) => Promise<unknown>) =>
+          fn({
+            fdrInstrument: {
+              findUnique: async () => ({
+                id: fdrTarget.id,
+                institutionId: TN_SOUTH_INST.id,
+                fdrNumber: "FDR-CE-PRE",
+                verificationState: "VERIFIED",
+                administrativeState: "RELEASE_PENDING",
+                renewalState: "ORIGINAL",
+                version: 1,
+                createdByUserId: "usr-maker-1",
+                institution: TN_SOUTH_INST,
+              }),
+            },
+            fdrReleaseRequest: {
+              findUnique: async () => legacyEqualityApproved,
+            },
+          })) as unknown as typeof prisma.$transaction;
+
+        await assert.rejects(
+          () =>
+            executeAdministrativeTransition({
+              fdrId: fdrTarget.id,
+              targetState: "RELEASED",
+              actor: liaison,
+              reason: "Attempt releasing legacy equality petition directly",
+              releaseRequestId: legacyEqualityApproved.id,
+            }),
+          /equal scrutinizer and approver identity/
+        );
+      } finally {
+        prisma.fdrInstrument.findUnique = origInstFind;
+        prisma.fdrRiskFinding.findMany = origFindingFind;
+      }
+    } finally {
+      prisma.fdrReleaseRequest.findUnique = origRelFind;
+      prisma.$transaction = origTx;
+      prisma.securityAuditEvent.create = origSecCreate;
+    }
   });
 });

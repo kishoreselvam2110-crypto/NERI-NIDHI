@@ -210,3 +210,42 @@ export function isActiveAssignmentConflict(err: unknown): boolean {
 
   return hasValidAdapterFields || hasValidLegacyTarget;
 }
+
+/**
+ * Recognizes PostgreSQL SQLSTATE 23514 / P0001 / Prisma P2004 trigger or CHECK
+ * constraint rejections raised by release governance and SoD enforcement.
+ */
+export function isReleaseGovernanceDatabaseViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const errObj = err as {
+    code?: unknown;
+    message?: unknown;
+    cause?: { code?: unknown };
+    meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } };
+  };
+  const code = typeof errObj.code === "string" ? errObj.code : undefined;
+  const causeCode = typeof errObj.cause?.code === "string" ? errObj.cause.code : undefined;
+  const adapterCode =
+    typeof errObj.meta?.driverAdapterError?.cause?.originalCode === "string"
+      ? errObj.meta.driverAdapterError.cause.originalCode
+      : undefined;
+
+  if (
+    code === "23514" ||
+    code === "P0001" ||
+    code === "P2004" ||
+    causeCode === "23514" ||
+    causeCode === "P0001" ||
+    adapterCode === "23514" ||
+    adapterCode === "P0001"
+  ) {
+    return true;
+  }
+
+  const msg = typeof errObj.message === "string" ? errObj.message : "";
+  return (
+    msg.includes("Release SoD violation") ||
+    msg.includes("Release governance violation") ||
+    msg.includes("Release workflow violation")
+  );
+}

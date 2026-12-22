@@ -467,6 +467,7 @@ describe("Priority 1.5B.2 + 1.5B.2.1: Governance Schema & Hardened Migration Ver
   const releaseChecks = [
     "fdr_release_requests_governance_version_chk",
     "fdr_release_requests_sod_submitter_distinct_chk",
+    "fdr_release_requests_sod_scrutinizer_approver_chk",
     "fdr_release_requests_sod_scrutinizer_disburser_chk",
     "fdr_release_requests_sod_approver_disburser_chk",
     "fdr_release_requests_actor_timestamp_pair_chk",
@@ -787,8 +788,8 @@ describe("Priority 1.5B.2 + 1.5B.2.1: Governance Schema & Hardened Migration Ver
     );
   });
 
-  it("9. Enforces all prohibited pairwise SoD rules while preserving audited scrutinizer=approver & scrutinizer=rejector", () => {
-    // Prohibited pairs
+  it("9. Enforces all prohibited pairwise SoD rules including v2 scrutinizer=approver closure while permitting scrutinizer=rejector", () => {
+    // Prohibited pairs on governed v2 releases (no test relies on constraint names)
     const sodViolations: Array<{ desc: string; mut: Partial<ReleaseRowFixture>; stage: ReleaseStatus }> = [
       {
         desc: "submitter = scrutinizer",
@@ -811,6 +812,16 @@ describe("Priority 1.5B.2 + 1.5B.2.1: Governance Schema & Hardened Migration Ver
         mut: { disbursedByUserId: "user-submitter" },
       },
       {
+        desc: "scrutinizer = approver (APPROVED, committee override disabled)",
+        stage: "APPROVED",
+        mut: { approvedByUserId: "user-scrutinizer" },
+      },
+      {
+        desc: "scrutinizer = approver (DISBURSED, committee override disabled)",
+        stage: "DISBURSED",
+        mut: { approvedByUserId: "user-scrutinizer", disbursedByUserId: "user-disburser" },
+      },
+      {
         desc: "scrutinizer = disburser",
         stage: "DISBURSED",
         mut: { disbursedByUserId: "user-scrutinizer" },
@@ -819,6 +830,11 @@ describe("Priority 1.5B.2 + 1.5B.2.1: Governance Schema & Hardened Migration Ver
         desc: "approver = disburser",
         stage: "DISBURSED",
         mut: { disbursedByUserId: "user-approver" },
+      },
+      {
+        desc: "scrutinizer = approver = disburser",
+        stage: "DISBURSED",
+        mut: { approvedByUserId: "user-scrutinizer", disbursedByUserId: "user-scrutinizer" },
       },
     ];
 
@@ -830,34 +846,7 @@ describe("Priority 1.5B.2 + 1.5B.2.1: Governance Schema & Hardened Migration Ver
       assert.strictEqual(res.accepted, false, `SoD pair '${desc}' must be rejected`);
     }
 
-    // Permitted exception 1: scrutinizer = approver (audited committee escalation), provided disburser is distinct
-    assert.strictEqual(
-      evaluateAllReleaseChecksStrictly(releaseChecks, {
-        ...makeValidGovernedRow("APPROVED"),
-        approvedByUserId: "user-scrutinizer",
-      }).accepted,
-      true
-    );
-    assert.strictEqual(
-      evaluateAllReleaseChecksStrictly(releaseChecks, {
-        ...makeValidGovernedRow("DISBURSED"),
-        approvedByUserId: "user-scrutinizer",
-        disbursedByUserId: "user-disburser",
-      }).accepted,
-      true
-    );
-
-    // Scrutinizer = approver STILL cannot disburse
-    assert.strictEqual(
-      evaluateAllReleaseChecksStrictly(releaseChecks, {
-        ...makeValidGovernedRow("DISBURSED"),
-        approvedByUserId: "user-scrutinizer",
-        disbursedByUserId: "user-scrutinizer",
-      }).accepted,
-      false
-    );
-
-    // Permitted exception 2: scrutinizer = rejector
+    // Permitted: scrutinizer = rejector (triage/scrutiny rejection of defective petition)
     assert.strictEqual(
       evaluateAllReleaseChecksStrictly(releaseChecks, {
         ...makeValidGovernedRow("REJECTED", true),
@@ -867,7 +856,7 @@ describe("Priority 1.5B.2 + 1.5B.2.1: Governance Schema & Hardened Migration Ver
     );
   });
 
-  it("10. Supports legacy historical compatibility (governanceVersion = 1) while blocking NULL/UNKNOWN & invalid versions", () => {
+  it("10. Preserves historical v1 rows (including pre-existing scrutinizer=approver at rest) while blocking v2 upgrades & SQL NULL/UNKNOWN", () => {
     // Legacy rows across all 6 statuses pass cleanly at rest without fabricated actors
     for (const status of ACTUAL_RELEASE_STATUSES) {
       assert.strictEqual(
@@ -876,6 +865,40 @@ describe("Priority 1.5B.2 + 1.5B.2.1: Governance Schema & Hardened Migration Ver
         `Legacy unattributed row in status ${status} must remain valid at rest`
       );
     }
+
+    // Pre-existing legacy v1 APPROVED/DISBURSED row that historically had scrutinizedByUserId = approvedByUserId
+    // retains its provenance at rest without rewriting actors (trigger still blocks advancing it forward)
+    assert.strictEqual(
+      evaluateAllReleaseChecksStrictly(releaseChecks, {
+        ...makeLegacyUnattributedRow("APPROVED"),
+        scrutinizedByUserId: "legacy-same-actor",
+        scrutinizedAt: T1,
+        approvedByUserId: "legacy-same-actor",
+        approvedAt: T2,
+      }).accepted,
+      true
+    );
+    assert.strictEqual(
+      evaluateAllReleaseChecksStrictly(releaseChecks, {
+        ...makeLegacyUnattributedRow("DISBURSED"),
+        scrutinizedByUserId: "legacy-same-actor",
+        scrutinizedAt: T1,
+        approvedByUserId: "legacy-same-actor",
+        approvedAt: T2,
+        disbursedByUserId: "legacy-disburser",
+        disbursedAt: T3,
+      }).accepted,
+      true
+    );
+    // Promoting that historical-equality row to governanceVersion = 2 MUST be rejected by CHECK
+    assert.strictEqual(
+      evaluateAllReleaseChecksStrictly(releaseChecks, {
+        ...makeValidGovernedRow("DISBURSED"),
+        scrutinizedByUserId: "legacy-same-actor",
+        approvedByUserId: "legacy-same-actor",
+      }).accepted,
+      false
+    );
 
     // Legacy row transitioning APPROVED -> DISBURSED post-migration with pre-migration approvedByUserId=NULL works
     assert.strictEqual(
@@ -933,7 +956,7 @@ describe("Priority 1.5B.2 + 1.5B.2.1: Governance Schema & Hardened Migration Ver
     );
   });
 
-  it("11. Verifies backfill order and anti-bypass BEFORE INSERT OR UPDATE trigger invariants", () => {
+  it("11. Verifies backfill order and anti-bypass BEFORE INSERT OR UPDATE trigger invariants including committee closure", () => {
     const backfillIdx = sql.indexOf('UPDATE "fdr_release_requests"');
     const checkIdx = sql.indexOf('ADD CONSTRAINT "fdr_release_requests_stage_actor_consistency_chk"');
     const triggerIdx = sql.indexOf('CREATE TRIGGER "fdr_release_requests_governance_guard_trg"');
@@ -950,7 +973,15 @@ describe("Priority 1.5B.2 + 1.5B.2.1: Governance Schema & Hardened Migration Ver
 
     // Anti-bypass protections present inside SQL trigger DDL
     assert.match(triggerSql, /IF TG_OP = 'INSERT'[\s\S]*?NEW\."governanceVersion" IS DISTINCT FROM 2/);
+    assert.match(
+      triggerSql,
+      /IF TG_OP = 'INSERT'[\s\S]*?NEW\."scrutinizedByUserId" = NEW\."approvedByUserId"/
+    );
     assert.match(triggerSql, /OLD\."governanceVersion" = 2 AND NEW\."governanceVersion" IS DISTINCT FROM 2/);
+    assert.match(
+      triggerSql,
+      /NEW\."governanceVersion" IS DISTINCT FROM 1[\s\S]*?NEW\."status" IS DISTINCT FROM OLD\."status"[\s\S]*?NEW\."scrutinizedByUserId" = NEW\."approvedByUserId"|NEW\."scrutinizedByUserId" = NEW\."approvedByUserId"[\s\S]*?NEW\."status" IS DISTINCT FROM OLD\."status"/
+    );
     const triggerAttachSql = sql.slice(triggerIdx);
     assert.match(triggerAttachSql, /BEFORE INSERT OR UPDATE ON "fdr_release_requests"/);
 
