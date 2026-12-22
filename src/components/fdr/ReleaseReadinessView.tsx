@@ -43,11 +43,17 @@ export function ReleaseReadinessView({
     isOpen: boolean;
     targetStatus: ReleaseRequestStatus;
     remarks: string;
+    committeeException: boolean;
+    committeeReference: string;
+    committeeExceptionJustification: string;
     isSubmitting: boolean;
   }>({
     isOpen: false,
     targetStatus: "UNDER_SCRUTINY",
     remarks: "",
+    committeeException: false,
+    committeeReference: "",
+    committeeExceptionJustification: "",
     isSubmitting: false,
   });
 
@@ -111,6 +117,9 @@ export function ReleaseReadinessView({
       isOpen: true,
       targetStatus: status,
       remarks: "",
+      committeeException: false,
+      committeeReference: "",
+      committeeExceptionJustification: "",
       isSubmitting: false,
     });
   };
@@ -131,6 +140,25 @@ export function ReleaseReadinessView({
       return;
     }
 
+    if (transitionModal.targetStatus === "APPROVED" && transitionModal.committeeException) {
+      if (transitionModal.committeeReference.trim().length < 3) {
+        showToast({
+          title: "Committee Reference Required",
+          message: "Committee governance exceptions require a formal committee minute/reference identifier.",
+          type: "error",
+        });
+        return;
+      }
+      if (transitionModal.committeeExceptionJustification.trim().length < 20) {
+        showToast({
+          title: "Committee Justification Required",
+          message: "Committee governance exceptions require at least 20 characters of substantive justification.",
+          type: "error",
+        });
+        return;
+      }
+    }
+
     setTransitionModal((prev) => ({ ...prev, isSubmitting: true }));
     try {
       const res = await fetch(`/api/fdr/releases/${selectedEvaluation.requestId}`, {
@@ -139,6 +167,14 @@ export function ReleaseReadinessView({
         body: JSON.stringify({
           newStatus: transitionModal.targetStatus,
           remarks: transitionModal.remarks,
+          ...(transitionModal.targetStatus === "APPROVED" && transitionModal.committeeException
+            ? {
+                committeeException: true,
+                committeeReference: transitionModal.committeeReference.trim(),
+                committeeExceptionJustification:
+                  transitionModal.committeeExceptionJustification.trim(),
+              }
+            : {}),
         }),
       });
 
@@ -157,6 +193,9 @@ export function ReleaseReadinessView({
         isOpen: false,
         targetStatus: "UNDER_SCRUTINY",
         remarks: "",
+        committeeException: false,
+        committeeReference: "",
+        committeeExceptionJustification: "",
         isSubmitting: false,
       });
 
@@ -489,6 +528,9 @@ export function ReleaseReadinessView({
             isOpen: false,
             targetStatus: "UNDER_SCRUTINY",
             remarks: "",
+            committeeException: false,
+            committeeReference: "",
+            committeeExceptionJustification: "",
             isSubmitting: false,
           })
         }
@@ -521,6 +563,76 @@ export function ReleaseReadinessView({
             />
           </div>
 
+          {transitionModal.targetStatus === "APPROVED" && (
+            <div className="p-3 rounded-xl border border-amber-200 dark:border-[#E8B45A]/30 bg-amber-50/50 dark:bg-[#151821] space-y-2.5 text-xs">
+              <label className="flex items-start gap-2 cursor-pointer text-amber-950 dark:text-[#E8B45A] font-semibold">
+                <input
+                  type="checkbox"
+                  checked={transitionModal.committeeException}
+                  onChange={(e) =>
+                    setTransitionModal((prev) => ({
+                      ...prev,
+                      committeeException: e.target.checked,
+                    }))
+                  }
+                  className="mt-0.5 rounded border-amber-300 dark:border-[#26364C]"
+                />
+                <span>
+                  Apply Formal Committee Governance Exception (only if approver also conducted scrutiny)
+                </span>
+              </label>
+
+              {transitionModal.committeeException && (
+                <div className="space-y-2 pt-1">
+                  <div>
+                    <label
+                      htmlFor="release-committee-ref"
+                      className="block text-[11px] font-medium text-[#374151] dark:text-[#A5B5CA] mb-1"
+                    >
+                      Committee Resolution / Minute Reference:
+                    </label>
+                    <input
+                      id="release-committee-ref"
+                      type="text"
+                      required
+                      value={transitionModal.committeeReference}
+                      onChange={(e) =>
+                        setTransitionModal((prev) => ({
+                          ...prev,
+                          committeeReference: e.target.value,
+                        }))
+                      }
+                      placeholder="e.g. AICTE-FC-2026-12-R08"
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-white dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF] font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="release-committee-justification"
+                      className="block text-[11px] font-medium text-[#374151] dark:text-[#A5B5CA] mb-1"
+                    >
+                      Exception Governance Justification (&ge; 20 chars):
+                    </label>
+                    <textarea
+                      id="release-committee-justification"
+                      rows={2}
+                      required
+                      value={transitionModal.committeeExceptionJustification}
+                      onChange={(e) =>
+                        setTransitionModal((prev) => ({
+                          ...prev,
+                          committeeExceptionJustification: e.target.value,
+                        }))
+                      }
+                      placeholder="Explain quorum authorization for scrutinizer-approver overlap..."
+                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-[#E5E7EB] dark:border-[#26364C] bg-white dark:bg-[#0B1423] text-[#111827] dark:text-[#F0F5FF]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <DialogFooter>
             <Button
               type="button"
@@ -531,6 +643,9 @@ export function ReleaseReadinessView({
                   isOpen: false,
                   targetStatus: "UNDER_SCRUTINY",
                   remarks: "",
+                  committeeException: false,
+                  committeeReference: "",
+                  committeeExceptionJustification: "",
                   isSubmitting: false,
                 })
               }

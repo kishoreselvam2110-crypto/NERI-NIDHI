@@ -1,12 +1,14 @@
 "use server";
 
-import prisma from "@/lib/db";
+import prisma, { DatabaseUnavailableError } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import {
-  authorizeRegulatoryPrivilege,
-  CENTRAL_REGULATORY_ROLES,
+  authorizeInstitutionAccess,
+  resolveAuthorizedCommandCenterScope,
   resolveServerActionAuth,
 } from "@/lib/fdr/auth";
+import { resolveVerifiedIdentity } from "@/lib/fdr/capabilities";
+import { recordFdrAuditLogTx } from "@/lib/fdr/auditLog";
 
 export interface ScrutinyInspectionPayload {
   applicationId: string;
@@ -20,12 +22,33 @@ export interface ScrutinyInspectionPayload {
   overallRemarks: string;
 }
 
+const APPLICATION_SCRUTINY_DESIGNATIONS = new Set([
+  "SCRUTINY_OFFICER",
+  "REGIONAL_DIRECTOR",
+  "CENTRAL_AUDIT_INSPECTOR",
+  "EVC_FIELD_INSPECTOR",
+]);
+
 /**
  * Server action to update the Application model directly in the database.
- * Enforces verified server-session authentication and regulatory role authorization.
+ * Enforces verified server-session authentication, capability, and jurisdiction scope.
  */
 export async function updateApplicationScrutiny(payload: ScrutinyInspectionPayload) {
-  const auth = await resolveServerActionAuth();
+  let auth;
+  try {
+    auth = await resolveServerActionAuth();
+  } catch (err) {
+    if (err instanceof DatabaseUnavailableError) {
+      return {
+        success: false,
+        error: "DATABASE_UNAVAILABLE",
+        message: "Database unavailable while verifying session authority.",
+        data: null,
+      };
+    }
+    throw err;
+  }
+
   if (!auth) {
     return {
       success: false,
@@ -35,46 +58,96 @@ export async function updateApplicationScrutiny(payload: ScrutinyInspectionPaylo
     };
   }
 
-  const priv = await authorizeRegulatoryPrivilege(
-    auth,
-    CENTRAL_REGULATORY_ROLES,
-    `application:${payload.applicationId}`
-  );
-  if (!priv.allowed) {
+  const identity = resolveVerifiedIdentity(auth);
+  if (
+    !identity.valid ||
+    identity.role === "applicant" ||
+    !identity.designation ||
+    !APPLICATION_SCRUTINY_DESIGNATIONS.has(identity.designation)
+  ) {
     return {
       success: false,
       error: "Forbidden",
-      message: priv.reason || "Regulatory scrutiny privileges required.",
+      message:
+        identity.reason ||
+        `Designation '${identity.designation ?? "NONE"}' lacks regulatory application scrutiny privileges.`,
       data: null,
     };
   }
 
   try {
-    const updated = await prisma.application.update({
+    const existingApp = await prisma.application.findUnique({
       where: { id: payload.applicationId },
-      data: {
-        currentStatus: payload.status,
-      },
       include: {
-        institution: true,
+        institution: {
+          select: {
+            id: true,
+            regionCode: true,
+            state: true,
+            district: true,
+            verificationStatus: true,
+          },
+        },
       },
     });
 
-    await prisma.fdrAuditLog.create({
-      data: {
-        institutionId: updated.institutionId,
+    if (!existingApp) {
+      return {
+        success: false,
+        error: "Not Found",
+        message: `Application '${payload.applicationId}' was not found.`,
+        data: null,
+      };
+    }
+
+    const jurisdictionCheck = await authorizeInstitutionAccess(
+      auth,
+      existingApp.institution,
+      `application:${payload.applicationId}`,
+      "READ"
+    );
+    if (!jurisdictionCheck.allowed) {
+      return {
+        success: false,
+        error: "Forbidden",
+        message:
+          jurisdictionCheck.reason ||
+          "Jurisdiction Denied: Officer does not cover this institution.",
+        data: null,
+      };
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const app = await tx.application.update({
+        where: { id: payload.applicationId },
+        data: {
+          currentStatus: payload.status,
+        },
+        include: {
+          institution: true,
+        },
+      });
+
+      await recordFdrAuditLogTx(tx, {
+        institutionId: app.institutionId,
         actorId: auth.userId,
         actorName: auth.userName,
         actorRole: auth.userRole,
         action: "APPLICATION_SCRUTINY_UPDATED",
         entityType: "APPLICATION",
-        entityId: updated.id,
-        detailsJson: JSON.stringify({
+        entityId: app.id,
+        reason: payload.overallRemarks || `Updated application scrutiny status to ${payload.status}`,
+        beforeState: { currentStatus: existingApp.currentStatus },
+        afterState: { currentStatus: payload.status },
+        details: {
           status: payload.status,
           overallRemarks: payload.overallRemarks,
-        }),
-      },
-    }).catch(() => {});
+          designation: identity.designation,
+        },
+      });
+
+      return app;
+    });
 
     revalidatePath("/admin/dashboard");
     return {
@@ -95,10 +168,25 @@ export async function updateApplicationScrutiny(payload: ScrutinyInspectionPaylo
 }
 
 /**
- * Fetch applications scoped strictly by authenticated server session and role.
+ * Fetch applications scoped strictly by authenticated server session, memberships,
+ * and regulatory jurisdiction scopes (fail-closed on empty scopes or outages).
  */
 export async function fetchApplications() {
-  const auth = await resolveServerActionAuth();
+  let auth;
+  try {
+    auth = await resolveServerActionAuth();
+  } catch (err) {
+    if (err instanceof DatabaseUnavailableError) {
+      return {
+        success: false,
+        error: "DATABASE_UNAVAILABLE",
+        source: "database" as const,
+        data: [],
+      };
+    }
+    throw err;
+  }
+
   if (!auth) {
     return {
       success: false,
@@ -108,25 +196,40 @@ export async function fetchApplications() {
     };
   }
 
-  const ownedIds =
-    auth.institutionIds && auth.institutionIds.length > 0
-      ? auth.institutionIds
-      : auth.institutionId
-      ? [auth.institutionId]
-      : [];
-
-  if (!auth.isRegulatoryOfficer && ownedIds.length === 0) {
+  const scope = await resolveAuthorizedCommandCenterScope(
+    auth,
+    null,
+    "/admin/dashboard"
+  );
+  if (!scope.allowed) {
     return {
       success: false,
-      error: "Forbidden",
-      source: "forbidden" as const,
+      error: scope.error,
+      source: scope.status === 503 ? ("database" as const) : ("forbidden" as const),
       data: [],
     };
   }
 
+  if (scope.mode === "ASSIGNED_FDRS") {
+    return {
+      success: true,
+      source: "database" as const,
+      data: [],
+    };
+  }
+
+  const whereClause =
+    scope.mode === "INSTITUTION_FILTER"
+      ? {
+          institutionId: Array.isArray(scope.institutionFilter)
+            ? { in: scope.institutionFilter }
+            : scope.institutionFilter,
+        }
+      : { institution: scope.institutionWhereClause };
+
   try {
     const apps = await prisma.application.findMany({
-      where: auth.isRegulatoryOfficer ? undefined : { institutionId: { in: ownedIds } },
+      where: whereClause,
       include: {
         institution: {
           include: {

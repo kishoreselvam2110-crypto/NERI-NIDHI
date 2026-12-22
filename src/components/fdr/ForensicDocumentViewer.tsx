@@ -124,10 +124,7 @@ export function ForensicDocumentViewer({
       try {
         const response = await fetch(targetUrl, {
           signal: controller.signal,
-          headers: {
-            "x-user-role": "Regulatory Scrutiny Officer",
-            "x-user-id": "usr-officer-01",
-          },
+          credentials: "same-origin",
         });
 
         if (!isMounted) return;

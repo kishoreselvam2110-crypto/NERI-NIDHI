@@ -1,22 +1,209 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import prisma, { isDatabaseExpectedOnline } from "../db.ts";
+import prisma, {
+  DatabaseUnavailableError,
+  isDatabaseExpectedOnline,
+  markDatabaseUnreachable,
+} from "../db.ts";
+import { isAuthDatabaseConnectivityError } from "./dbConnectivityError.ts";
 import { hashPassword } from "./password.ts";
 import { recordSecurityAuditEvent } from "./securityAudit.ts";
+import {
+  isJurisdictionScopeActive,
+  isWithinEffectiveWindow,
+  validateRoleDesignationConsistency,
+  type JurisdictionScopeClaim,
+  type MembershipClaim,
+  type RegulatoryDesignation,
+  type Role,
+  type UserAccountStatus,
+} from "../fdr/capabilities.ts";
 
 export interface SessionData {
   sessionId: string;
   userId: string;
   email: string;
+  displayName?: string | null;
   role: string;
+  accountStatus?: UserAccountStatus | string;
+  regulatoryDesignation?: RegulatoryDesignation | null;
   institutionId?: string;
   institutionIds?: string[];
+  activeMemberships?: MembershipClaim[];
+  hasAnyPersistedMemberships?: boolean;
+  jurisdictionScopes?: JurisdictionScopeClaim[];
+  assignedFdrIds?: string[];
   isRegulatoryOfficer: boolean;
   sessionVersion?: number;
   createdAt: number;
   expiresAt: number;
   revoked: boolean;
+}
+
+export type DurableSessionVerificationResult =
+  | { status: "AUTHENTICATED"; session: SessionData }
+  | { status: "UNAUTHENTICATED"; reason: string }
+  | { status: "DATABASE_UNAVAILABLE"; reason: string; error?: unknown };
+
+export const SESSION_USER_AUTHORITY_SELECT = {
+  id: true,
+  email: true,
+  displayName: true,
+  role: true,
+  accountStatus: true,
+  regulatoryDesignation: true,
+  sessionVersion: true,
+  tokenValidAfter: true,
+  institutions: {
+    select: { id: true, verificationStatus: true },
+  },
+  memberships: {
+    select: {
+      institutionId: true,
+      membershipRole: true,
+      status: true,
+      isPrimary: true,
+      effectiveFrom: true,
+      effectiveTo: true,
+    },
+  },
+  jurisdictionScopes: {
+    select: {
+      id: true,
+      scopeType: true,
+      regionCode: true,
+      state: true,
+      district: true,
+      institutionId: true,
+      status: true,
+      effectiveFrom: true,
+      effectiveTo: true,
+      revokedAt: true,
+    },
+  },
+  assignedFdrReviews: {
+    where: { status: "ACTIVE" },
+    select: { fdrId: true },
+  },
+} as const;
+
+export interface DbAuthorityUserRecord {
+  id: string;
+  email: string;
+  displayName?: string | null;
+  role: Role | string;
+  accountStatus: UserAccountStatus | string;
+  regulatoryDesignation: RegulatoryDesignation | null;
+  sessionVersion: number;
+  tokenValidAfter: Date;
+  institutions: Array<{ id: string; verificationStatus?: string | null }>;
+  memberships?: Array<{
+    institutionId: string;
+    membershipRole: MembershipClaim["membershipRole"];
+    status: MembershipClaim["status"];
+    isPrimary: boolean;
+    effectiveFrom: Date;
+    effectiveTo: Date | null;
+  }>;
+  jurisdictionScopes?: Array<{
+    id: string;
+    scopeType: JurisdictionScopeClaim["scopeType"];
+    regionCode: string | null;
+    state: string | null;
+    district: string | null;
+    institutionId: string | null;
+    status: JurisdictionScopeClaim["status"];
+    effectiveFrom: Date;
+    effectiveTo: Date | null;
+    revokedAt: Date | null;
+  }>;
+  assignedFdrReviews?: Array<{ fdrId: string }>;
+}
+
+/**
+ * Hydrates authoritative institution memberships (with zero-row legacy ownership
+ * fallback precedence), active within-window jurisdiction scopes, and ACTIVE FDR
+ * reviewer assignments from the persisted PostgreSQL User graph.
+ */
+export function hydrateSessionClaimsFromDbUser(
+  dbUser: DbAuthorityUserRecord,
+  now: Date = new Date()
+) {
+  const allMemberships = dbUser.memberships || [];
+  const hasAnyPersistedMemberships = allMemberships.length > 0;
+
+  const dereggedInstitutionIds = new Set(
+    (dbUser.institutions || [])
+      .filter((i) => i.verificationStatus === "DEREGISTERED")
+      .map((i) => i.id)
+  );
+
+  const activeMemberships: MembershipClaim[] = allMemberships
+    .filter(
+      (m) =>
+        m.status === "ACTIVE" &&
+        !dereggedInstitutionIds.has(m.institutionId) &&
+        isWithinEffectiveWindow(m.effectiveFrom, m.effectiveTo, now)
+    )
+    .map((m) => ({
+      institutionId: m.institutionId,
+      membershipRole: m.membershipRole,
+      status: m.status,
+      isPrimary: m.isPrimary,
+      effectiveFrom: m.effectiveFrom.toISOString(),
+      effectiveTo: m.effectiveTo ? m.effectiveTo.toISOString() : null,
+    }));
+
+  // Zero-row legacy fallback: ONLY grant Institution.userId access if the user has zero rows in user_institution_memberships.
+  const institutionIds = hasAnyPersistedMemberships
+    ? Array.from(new Set(activeMemberships.map((m) => m.institutionId)))
+    : (dbUser.institutions || [])
+        .filter((i) => i.verificationStatus !== "DEREGISTERED")
+        .map((i) => i.id);
+
+  const jurisdictionScopes: JurisdictionScopeClaim[] = (
+    dbUser.jurisdictionScopes || []
+  )
+    .map((s) => ({
+      id: s.id,
+      scopeType: s.scopeType,
+      regionCode: s.regionCode,
+      state: s.state,
+      district: s.district,
+      institutionId: s.institutionId,
+      status: s.status,
+      effectiveFrom: s.effectiveFrom.toISOString(),
+      effectiveTo: s.effectiveTo ? s.effectiveTo.toISOString() : null,
+      revokedAt: s.revokedAt ? s.revokedAt.toISOString() : null,
+    }))
+    .filter((s) => isJurisdictionScopeActive(s, now));
+
+  const assignedFdrIds = Array.from(
+    new Set((dbUser.assignedFdrReviews || []).map((a) => a.fdrId))
+  );
+
+  const rolePair = validateRoleDesignationConsistency(
+    dbUser.role,
+    dbUser.regulatoryDesignation
+  );
+  const isRegulatoryOfficer =
+    dbUser.role !== "applicant" &&
+    rolePair.valid &&
+    Boolean(dbUser.regulatoryDesignation);
+
+  return {
+    displayName: dbUser.displayName ?? null,
+    accountStatus: dbUser.accountStatus,
+    regulatoryDesignation: dbUser.regulatoryDesignation ?? null,
+    institutionId: institutionIds[0] || undefined,
+    institutionIds,
+    activeMemberships,
+    hasAnyPersistedMemberships,
+    jurisdictionScopes,
+    assignedFdrIds,
+    isRegulatoryOfficer,
+  };
 }
 
 export interface RevocationRecord {
@@ -208,22 +395,27 @@ export function verifySessionToken(token: string): SessionData | null {
 }
 
 /**
- * Multi-instance durable verification backed by PostgreSQL `revoked_sessions`,
- * `auth_sessions`, and `users` (`sessionVersion`, `tokenValidAfter`, `role`, `institutions`).
+ * Fail-closed durable session verifier distinguishing UNAUTHENTICATED (401)
+ * from DATABASE_UNAVAILABLE (503). Never returns unverified cookie permissions when
+ * PostgreSQL is unavailable or when user governance/revocation state mismatches.
  */
-export async function verifySessionTokenDurable(
+export async function verifySessionTokenDurableResult(
   token: string,
   options?: {
     regulatoryRoles?: readonly string[];
   }
-): Promise<SessionData | null> {
+): Promise<DurableSessionVerificationResult> {
+  void options;
   const parsed = verifySessionToken(token);
   if (!parsed) {
-    return null;
+    return { status: "UNAUTHENTICATED", reason: "INVALID_EXPIRED_OR_REVOKED_TOKEN" };
   }
 
   if (!isDatabaseExpectedOnline()) {
-    return parsed;
+    return {
+      status: "DATABASE_UNAVAILABLE",
+      reason: "Database cooldown active; failing closed without trusting offline session claims.",
+    };
   }
 
   try {
@@ -235,7 +427,7 @@ export async function verifySessionTokenDurable(
 
     if (revokedRecord) {
       revokedSessionIds.add(parsed.sessionId);
-      return null;
+      return { status: "UNAUTHENTICATED", reason: "SESSION_REVOKED" };
     }
 
     // 2. Check registered session state if recorded in auth_sessions
@@ -246,88 +438,147 @@ export async function verifySessionTokenDurable(
         expiresAt: true,
         sessionVersion: true,
         roleSnapshot: true,
+        designationSnapshot: true,
       },
     });
 
     if (dbSession) {
       if (dbSession.revokedAt !== null || dbSession.expiresAt.getTime() <= Date.now()) {
         revokedSessionIds.add(parsed.sessionId);
-        return null;
+        return { status: "UNAUTHENTICATED", reason: "AUTH_SESSION_EXPIRED_OR_REVOKED" };
       }
     }
 
-    // 3. Revalidate user authority, sessionVersion, and tokenValidAfter from DB
-    const dbUser = await prisma.user.findUnique({
+    // 3. Revalidate user authority, accountStatus, designation, sessionVersion, and scopes from DB
+    const dbUser = (await prisma.user.findUnique({
       where: { id: parsed.userId },
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        sessionVersion: true,
-        tokenValidAfter: true,
-        institutions: { select: { id: true } },
-      },
-    });
+      select: SESSION_USER_AUTHORITY_SELECT,
+    })) as DbAuthorityUserRecord | null;
 
     if (!dbUser) {
-      return null;
+      return { status: "UNAUTHENTICATED", reason: "USER_NOT_FOUND" };
     }
 
-    // Reject if user-wide revocation (password reset / privilege change) occurred after token issuance
+    if (dbUser.accountStatus !== "ACTIVE") {
+      return {
+        status: "UNAUTHENTICATED",
+        reason: `USER_ACCOUNT_${String(dbUser.accountStatus || "INACTIVE")}`,
+      };
+    }
+
+    const rolePair = validateRoleDesignationConsistency(
+      dbUser.role,
+      dbUser.regulatoryDesignation
+    );
+    if (!rolePair.valid) {
+      return {
+        status: "UNAUTHENTICATED",
+        reason: "INVALID_DB_ROLE_DESIGNATION_PAIR",
+      };
+    }
+
     if (
       typeof parsed.createdAt === "number" &&
       parsed.createdAt < dbUser.tokenValidAfter.getTime()
     ) {
-      return null;
+      return { status: "UNAUTHENTICATED", reason: "TOKEN_ISSUED_BEFORE_VALID_AFTER" };
     }
 
     if (
       typeof parsed.sessionVersion === "number" &&
       parsed.sessionVersion !== dbUser.sessionVersion
     ) {
-      return null;
+      return { status: "UNAUTHENTICATED", reason: "SESSION_VERSION_STALE" };
     }
 
-    // Reject stale/escalated role mismatch against DB truth
+    if (dbSession && dbSession.sessionVersion !== dbUser.sessionVersion) {
+      return { status: "UNAUTHENTICATED", reason: "DB_SESSION_VERSION_STALE" };
+    }
+
     if (parsed.role !== dbUser.role) {
-      return null;
+      return { status: "UNAUTHENTICATED", reason: "ROLE_MISMATCH_AGAINST_DB" };
     }
 
-    const dbInstitutionIds = dbUser.institutions.map((i) => i.id);
-    const regulatorySet = new Set(
-      options?.regulatoryRoles || [
-        "Regulatory Scrutiny Officer",
-        "AICTE Regional Director",
-        "Central Audit Inspector",
-        "Finance & Bank Liaison Desk",
-        "admin",
-        "scrutiny_officer",
-        "evc_inspector",
-      ]
-    );
-    const isRegulatoryOfficer = regulatorySet.has(dbUser.role);
+    const dbDesignation = dbUser.regulatoryDesignation ?? null;
+    if (
+      parsed.regulatoryDesignation !== undefined &&
+      (parsed.regulatoryDesignation ?? null) !== dbDesignation
+    ) {
+      return { status: "UNAUTHENTICATED", reason: "DESIGNATION_MISMATCH_AGAINST_DB" };
+    }
+
+    if (
+      dbSession &&
+      (dbSession.roleSnapshot !== dbUser.role ||
+        (dbSession.designationSnapshot ?? null) !== dbDesignation)
+    ) {
+      return { status: "UNAUTHENTICATED", reason: "SESSION_SNAPSHOT_STALE" };
+    }
+
+    const hydrated = hydrateSessionClaimsFromDbUser(dbUser);
 
     return {
-      ...parsed,
-      email: dbUser.email,
-      role: dbUser.role,
-      sessionVersion: dbUser.sessionVersion,
-      institutionId: dbInstitutionIds[0] || undefined,
-      institutionIds: dbInstitutionIds,
-      isRegulatoryOfficer,
+      status: "AUTHENTICATED",
+      session: {
+        ...parsed,
+        email: dbUser.email,
+        displayName: hydrated.displayName,
+        role: dbUser.role,
+        accountStatus: hydrated.accountStatus,
+        regulatoryDesignation: hydrated.regulatoryDesignation,
+        sessionVersion: dbUser.sessionVersion,
+        institutionId: hydrated.institutionId,
+        institutionIds: hydrated.institutionIds,
+        activeMemberships: hydrated.activeMemberships,
+        hasAnyPersistedMemberships: hydrated.hasAnyPersistedMemberships,
+        jurisdictionScopes: hydrated.jurisdictionScopes,
+        assignedFdrIds: hydrated.assignedFdrIds,
+        isRegulatoryOfficer: hydrated.isRegulatoryOfficer,
+      },
     };
-  } catch {
-    // If DB temporarily unreachable while already flagged in L1/journal, still denied above.
-    return parsed;
+  } catch (err) {
+    if (isAuthDatabaseConnectivityError(err)) {
+      markDatabaseUnreachable();
+    }
+    return {
+      status: "DATABASE_UNAVAILABLE",
+      reason: "PostgreSQL unavailable while revalidating durable session authority.",
+      error: err,
+    };
   }
+}
+
+/**
+ * Multi-instance durable verification backed by PostgreSQL. Throws
+ * DatabaseUnavailableError when PostgreSQL cannot be queried (never falls back
+ * to trusting offline cookies). Returns null for invalid/expired/revoked sessions.
+ */
+export async function verifySessionTokenDurable(
+  token: string,
+  options?: {
+    regulatoryRoles?: readonly string[];
+  }
+): Promise<SessionData | null> {
+  const result = await verifySessionTokenDurableResult(token, options);
+  if (result.status === "DATABASE_UNAVAILABLE") {
+    throw new DatabaseUnavailableError(result.reason);
+  }
+  return result.status === "AUTHENTICATED" ? result.session : null;
 }
 
 export function createSession(params: {
   userId: string;
   email: string;
+  displayName?: string | null;
   role: string;
+  accountStatus?: UserAccountStatus | string;
+  regulatoryDesignation?: RegulatoryDesignation | null;
   institutionId?: string;
   institutionIds?: string[];
+  activeMemberships?: MembershipClaim[];
+  hasAnyPersistedMemberships?: boolean;
+  jurisdictionScopes?: JurisdictionScopeClaim[];
+  assignedFdrIds?: string[];
   isRegulatoryOfficer: boolean;
   sessionVersion?: number;
   durationMs?: number;
@@ -346,9 +597,16 @@ export function createSession(params: {
     sessionId,
     userId: params.userId,
     email: params.email,
+    displayName: params.displayName ?? null,
     role: params.role,
+    accountStatus: params.accountStatus ?? "ACTIVE",
+    regulatoryDesignation: params.regulatoryDesignation ?? null,
     institutionId: params.institutionId ?? instIds[0],
     institutionIds: instIds,
+    activeMemberships: params.activeMemberships,
+    hasAnyPersistedMemberships: params.hasAnyPersistedMemberships,
+    jurisdictionScopes: params.jurisdictionScopes,
+    assignedFdrIds: params.assignedFdrIds,
     isRegulatoryOfficer: params.isRegulatoryOfficer,
     sessionVersion: params.sessionVersion ?? 1,
     createdAt: now,
@@ -365,9 +623,16 @@ export function createSession(params: {
 export async function createSessionDurable(params: {
   userId: string;
   email: string;
+  displayName?: string | null;
   role: string;
+  accountStatus?: UserAccountStatus | string;
+  regulatoryDesignation?: RegulatoryDesignation | null;
   institutionId?: string;
   institutionIds?: string[];
+  activeMemberships?: MembershipClaim[];
+  hasAnyPersistedMemberships?: boolean;
+  jurisdictionScopes?: JurisdictionScopeClaim[];
+  assignedFdrIds?: string[];
   isRegulatoryOfficer: boolean;
   sessionVersion?: number;
   durationMs?: number;
@@ -383,6 +648,7 @@ export async function createSessionDurable(params: {
           sessionId: session.sessionId,
           userId: session.userId,
           roleSnapshot: session.role,
+          designationSnapshot: session.regulatoryDesignation ?? null,
           sessionVersion: session.sessionVersion ?? 1,
           ipAddress: params.ipAddress || null,
           userAgent: params.userAgent ? params.userAgent.slice(0, 255) : null,
@@ -392,6 +658,9 @@ export async function createSessionDurable(params: {
         },
       });
     } catch (err) {
+      if (isAuthDatabaseConnectivityError(err)) {
+        markDatabaseUnreachable();
+      }
       console.warn("[SessionStore] Could not record AuthSession row:", err);
     }
   }
@@ -591,9 +860,16 @@ export async function rotateSessionDurable(
   return createSessionDurable({
     userId: current.userId,
     email: current.email,
+    displayName: current.displayName,
     role: current.role,
+    accountStatus: current.accountStatus,
+    regulatoryDesignation: current.regulatoryDesignation ?? null,
     institutionId: current.institutionId,
     institutionIds: current.institutionIds,
+    activeMemberships: current.activeMemberships,
+    hasAnyPersistedMemberships: current.hasAnyPersistedMemberships,
+    jurisdictionScopes: current.jurisdictionScopes,
+    assignedFdrIds: current.assignedFdrIds,
     isRegulatoryOfficer: current.isRegulatoryOfficer,
     sessionVersion: current.sessionVersion ?? 1,
     ipAddress: meta?.ipAddress,
@@ -614,7 +890,7 @@ export async function changeUserPasswordAndRevokeSessions(params: {
   const newHash = await hashPassword(params.newPassword);
   const now = new Date();
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = (await prisma.$transaction(async (tx) => {
     const user = await tx.user.update({
       where: { id: params.userId },
       data: {
@@ -622,7 +898,7 @@ export async function changeUserPasswordAndRevokeSessions(params: {
         sessionVersion: { increment: 1 },
         tokenValidAfter: now,
       },
-      include: { institutions: { select: { id: true } } },
+      select: SESSION_USER_AUTHORITY_SELECT,
     });
 
     const activeRows = await tx.authSession.findMany({
@@ -652,7 +928,7 @@ export async function changeUserPasswordAndRevokeSessions(params: {
     }
 
     return user;
-  });
+  })) as DbAuthorityUserRecord;
 
   await recordSecurityAuditEvent({
     eventType: "PASSWORD_CHANGED",
@@ -664,24 +940,22 @@ export async function changeUserPasswordAndRevokeSessions(params: {
     details: { sessionVersion: updated.sessionVersion },
   });
 
-  const instIds = updated.institutions.map((i) => i.id);
-  const isRegulatoryOfficer = [
-    "Regulatory Scrutiny Officer",
-    "AICTE Regional Director",
-    "Central Audit Inspector",
-    "Finance & Bank Liaison Desk",
-    "admin",
-    "scrutiny_officer",
-    "evc_inspector",
-  ].includes(updated.role);
+  const hydrated = hydrateSessionClaimsFromDbUser(updated);
 
   return createSessionDurable({
     userId: updated.id,
     email: updated.email,
+    displayName: hydrated.displayName,
     role: updated.role,
-    institutionId: instIds[0],
-    institutionIds: instIds,
-    isRegulatoryOfficer,
+    accountStatus: hydrated.accountStatus,
+    regulatoryDesignation: hydrated.regulatoryDesignation,
+    institutionId: hydrated.institutionId,
+    institutionIds: hydrated.institutionIds,
+    activeMemberships: hydrated.activeMemberships,
+    hasAnyPersistedMemberships: hydrated.hasAnyPersistedMemberships,
+    jurisdictionScopes: hydrated.jurisdictionScopes,
+    assignedFdrIds: hydrated.assignedFdrIds,
+    isRegulatoryOfficer: hydrated.isRegulatoryOfficer,
     sessionVersion: updated.sessionVersion,
     ipAddress: params.ipAddress,
     userAgent: params.userAgent,
@@ -689,20 +963,41 @@ export async function changeUserPasswordAndRevokeSessions(params: {
 }
 
 /**
- * Updates user role and revokes ALL existing sessions across instances immediately.
+ * Updates user role/designation and revokes ALL existing sessions across instances immediately.
  */
 export async function updateUserRoleAndRevokeSessions(params: {
   userId: string;
-  newRole: "applicant" | "scrutiny_officer" | "evc_inspector" | "admin";
+  newRole: Role;
+  newDesignation?: RegulatoryDesignation | null;
   actorId: string;
   ipAddress?: string;
 }): Promise<{ newSessionVersion: number }> {
+  const defaultDesignation: RegulatoryDesignation | null =
+    params.newDesignation !== undefined
+      ? params.newDesignation
+      : params.newRole === "admin"
+      ? "SYSTEM_ADMIN"
+      : params.newRole === "evc_inspector"
+      ? "EVC_FIELD_INSPECTOR"
+      : params.newRole === "applicant"
+      ? null
+      : "SCRUTINY_OFFICER";
+
+  const consistency = validateRoleDesignationConsistency(
+    params.newRole,
+    defaultDesignation
+  );
+  if (!consistency.valid) {
+    throw new Error(consistency.reason || "Invalid role and regulatoryDesignation combination.");
+  }
+
   const updated = await prisma.user.update({
     where: { id: params.userId },
     data: {
       role: params.newRole,
+      regulatoryDesignation: defaultDesignation,
     },
-    select: { id: true, email: true, role: true, sessionVersion: true },
+    select: { id: true, email: true, role: true, regulatoryDesignation: true, sessionVersion: true },
   });
 
   const revRes = await revokeAllUserSessionsDurable(params.userId, "PRIVILEGE_CHANGE", {
@@ -719,10 +1014,97 @@ export async function updateUserRoleAndRevokeSessions(params: {
     actorRole: params.newRole,
     targetResource: `user:${params.userId}`,
     ipAddress: params.ipAddress,
-    details: { changedBy: params.actorId, newRole: params.newRole, newSessionVersion: finalVersion },
+    details: {
+      changedBy: params.actorId,
+      newRole: params.newRole,
+      newDesignation: updated.regulatoryDesignation,
+      newSessionVersion: finalVersion,
+    },
   });
 
   return { newSessionVersion: finalVersion };
+}
+
+/**
+ * Updates user account status (ACTIVE | SUSPENDED | LOCKED) and revokes ALL
+ * existing sessions across instances immediately when suspended or locked.
+ */
+export async function updateUserAccountStatusAndRevokeSessions(params: {
+  userId: string;
+  newStatus: UserAccountStatus;
+  actorId: string;
+  reason: string;
+  ipAddress?: string;
+}): Promise<{ newSessionVersion: number; accountStatus: UserAccountStatus }> {
+  const updated = await prisma.user.update({
+    where: { id: params.userId },
+    data: { accountStatus: params.newStatus },
+    select: { id: true, email: true, role: true, accountStatus: true, sessionVersion: true },
+  });
+
+  const revRes = await revokeAllUserSessionsDurable(
+    params.userId,
+    `ACCOUNT_STATUS_${params.newStatus}`,
+    { ipAddress: params.ipAddress }
+  );
+
+  const finalVersion = revRes.newSessionVersion ?? updated.sessionVersion;
+
+  await recordSecurityAuditEvent({
+    eventType: "ACCOUNT_STATUS_REVOCATION",
+    severity: "CRITICAL",
+    userId: params.userId,
+    email: updated.email,
+    actorRole: updated.role,
+    targetResource: `user:${params.userId}`,
+    ipAddress: params.ipAddress,
+    details: {
+      changedBy: params.actorId,
+      newStatus: params.newStatus,
+      reason: params.reason,
+      newSessionVersion: finalVersion,
+    },
+  });
+
+  return {
+    newSessionVersion: finalVersion,
+    accountStatus: updated.accountStatus as UserAccountStatus,
+  };
+}
+
+/**
+ * Revokes all user sessions on institutional membership or regulatory jurisdiction mutations.
+ */
+export async function revokeUserGovernanceSessions(params: {
+  userId: string;
+  trigger: "MEMBERSHIP_CHANGE" | "JURISDICTION_CHANGE";
+  actorId: string;
+  targetResource: string;
+  ipAddress?: string;
+  details?: Record<string, unknown>;
+}): Promise<{ invalidatedSessions: number; newSessionVersion: number | null }> {
+  const rev = await revokeAllUserSessionsDurable(params.userId, params.trigger, {
+    ipAddress: params.ipAddress,
+  });
+
+  await recordSecurityAuditEvent({
+    eventType:
+      params.trigger === "MEMBERSHIP_CHANGE"
+        ? "MEMBERSHIP_CHANGE_REVOCATION"
+        : "JURISDICTION_CHANGE_REVOCATION",
+    severity: "WARNING",
+    userId: params.userId,
+    targetResource: params.targetResource,
+    ipAddress: params.ipAddress,
+    details: {
+      changedBy: params.actorId,
+      trigger: params.trigger,
+      newSessionVersion: rev.newSessionVersion,
+      ...params.details,
+    },
+  });
+
+  return rev;
 }
 
 export function clearSessionStore(): void {

@@ -420,6 +420,17 @@ describe("FDR Risk Engine - Reviewer Lifecycle & Role Authorization", () => {
   });
 
   it("should mark resolutionState as DISMISSED when reviewer designates FALSE_POSITIVE", async () => {
+    const adminBlocked = await resolveRiskFinding({
+      findingId: "rf-test-4-admin",
+      fdrId: "fdr-test-1",
+      decision: "FALSE_POSITIVE",
+      justification: "Attempting admin override without scrutiny designation.",
+      officerId: "usr-admin-01",
+      officerName: "System Admin",
+      officerRole: "AICTE Admin",
+    });
+    assert.strictEqual(adminBlocked.success, false);
+
     const res = await resolveRiskFinding({
       findingId: "rf-test-4",
       fdrId: "fdr-test-1",
@@ -427,7 +438,7 @@ describe("FDR Risk Engine - Reviewer Lifecycle & Role Authorization", () => {
       justification: "High-contrast digital seal produced baseline compression noise; physical scan confirms original document.",
       officerId: "usr-officer-01",
       officerName: "Officer Sharma",
-      officerRole: "AICTE Admin",
+      officerRole: "Central Audit Inspector",
     });
 
     assert.strictEqual(res.success, true);

@@ -78,7 +78,7 @@ import {
   removeInMemoryExtraction,
   pruneOrphanedGenerationMetadata,
 } from "../ocrEngine.ts";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "../../../generated/prisma/client.ts";
 import prisma, {
   markDatabaseUnreachable,
   markDatabaseReachable,

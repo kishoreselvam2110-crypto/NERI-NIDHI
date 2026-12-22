@@ -37,7 +37,15 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
   const mockOfficerAuth: AuthContext = {
     userId: "usr-officer-01",
     userName: "Dr. R. Ramanathan",
-    userRole: "Regulatory Scrutiny Officer",
+    userRole: "scrutiny_officer",
+    regulatoryDesignation: "SCRUTINY_OFFICER",
+    jurisdictionScopes: [
+      {
+        scopeType: "GLOBAL",
+        status: "ACTIVE",
+        effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+      },
+    ],
     isRegulatoryOfficer: true,
   };
 
@@ -45,13 +53,29 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
     userId: "usr-admin-01",
     userName: "System Administrator",
     userRole: "admin",
+    regulatoryDesignation: "SYSTEM_ADMIN",
+    jurisdictionScopes: [
+      {
+        scopeType: "GLOBAL",
+        status: "ACTIVE",
+        effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+      },
+    ],
     isRegulatoryOfficer: true,
   };
 
   const mockDirectorAuth: AuthContext = {
     userId: "usr-director-01",
     userName: "Dr. V. Rao",
-    userRole: "AICTE Regional Director",
+    userRole: "scrutiny_officer",
+    regulatoryDesignation: "REGIONAL_DIRECTOR",
+    jurisdictionScopes: [
+      {
+        scopeType: "GLOBAL",
+        status: "ACTIVE",
+        effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+      },
+    ],
     isRegulatoryOfficer: true,
   };
 
@@ -108,7 +132,23 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
               id: targetInst.id,
               institutionId: targetInst.institutionId,
               fdrNumber: targetInst.fdrNumber,
+              createdByUserId: "usr-creator-other",
+              institution: { id: targetInst.institutionId },
             }),
+          },
+          user: {
+            findUnique: async ({ where }: { where: { id: string } }) => ({
+              id: where.id,
+              role: "scrutiny_officer",
+              accountStatus: "ACTIVE",
+              regulatoryDesignation: "SCRUTINY_OFFICER",
+            }),
+          },
+          userInstitutionMembership: {
+            findFirst: async () => null,
+          },
+          institution: {
+            findFirst: async () => null,
           },
           fdrAssignment: {
             updateMany: async () => ({ count: 0 }),
@@ -119,6 +159,7 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
             }),
           },
           fdrAuditLog: {
+            findFirst: async () => null,
             create: async () => ({ id: "audit-mock-001" }),
           },
         };
@@ -695,9 +736,12 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
         nocIssued: true,
         status: "COMMITTEE_REVIEW",
         submissionDate: new Date().toISOString(),
+        submittedByUserId: "usr-app-submitter",
+        scrutinizedByUserId: "usr-officer-scrutiny",
+        scrutinizedAt: new Date(Date.now() - 3600_000).toISOString(),
       };
 
-      // Scrutiny Officer alone lacks authority to approve (requires Regional Director or Admin)
+      // Scrutiny Officer alone lacks authority to approve (requires Regional Director or Central Audit Inspector)
       await assert.rejects(
         async () => {
           await transitionReleaseRequest({
@@ -710,7 +754,23 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
             findings: [],
           });
         },
-        /Permission Denied: Role 'Regulatory Scrutiny Officer' lacks statutory authority to authorize deposit release/
+        /Permission Denied: Role 'scrutiny_officer' lacks statutory authority to authorize deposit release/
+      );
+
+      // Even SYSTEM_ADMIN (admin) is strictly segregated from release approval
+      await assert.rejects(
+        async () => {
+          await transitionReleaseRequest({
+            requestId: releaseReq.id,
+            newStatus: "APPROVED",
+            actor: mockAdminAuth,
+            remarks: "Attempted approval by system admin",
+            releaseRequest: releaseReq,
+            instrument: inst,
+            findings: [],
+          });
+        },
+        /Separation of Duties violation: SYSTEM_ADMIN/
       );
     });
 
@@ -795,17 +855,45 @@ describe("PHASE 5 — FDR Intelligence Views & Operational Life-cycle", () => {
         nocIssued: true,
         status: "COMMITTEE_REVIEW",
         submissionDate: new Date().toISOString(),
+        submittedByUserId: "usr-app-submitter",
+        scrutinizedByUserId: "usr-officer-scrutiny",
+        scrutinizedAt: new Date(Date.now() - 3600_000).toISOString(),
       };
 
       const origTx = prisma.$transaction;
       prisma.$transaction = (async (callback: (tx: unknown) => Promise<unknown>) => {
         const mockTx = {
           fdrReleaseRequest: {
-            findUnique: async () => ({ id: releaseReq.id, status: "COMMITTEE_REVIEW", version: 1 }),
+            findUnique: async () => ({
+              id: releaseReq.id,
+              fdrId: inst.id,
+              institutionId: inst.institutionId,
+              status: "COMMITTEE_REVIEW",
+              version: 1,
+              governanceVersion: 2,
+              submittedByUserId: "usr-app-submitter",
+              scrutinizedByUserId: "usr-officer-scrutiny",
+              scrutinizedAt: new Date(Date.now() - 3600_000),
+              approvedByUserId: null,
+              approvedAt: null,
+              rejectedByUserId: null,
+              rejectedAt: null,
+              disbursedByUserId: null,
+              disbursedAt: null,
+            }),
             updateMany: async () => ({ count: 1 }),
           },
           fdrInstrument: {
-            findUnique: async () => ({ id: inst.id, administrativeState: "PLEDGED_ACTIVE", version: 1 }),
+            findUnique: async () => ({
+              id: inst.id,
+              institutionId: inst.institutionId,
+              administrativeState: "PLEDGED_ACTIVE",
+              verificationState: "VERIFIED",
+              renewalState: "ORIGINAL",
+              version: 1,
+              createdByUserId: "usr-app-submitter",
+              institution: { id: inst.institutionId },
+            }),
             updateMany: async () => ({ count: 1 }),
           },
           fdrAuditLog: {

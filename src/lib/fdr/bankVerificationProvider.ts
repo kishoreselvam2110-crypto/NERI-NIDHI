@@ -15,6 +15,8 @@
 import prisma from "../db.ts";
 import { recordFdrAuditLogTx } from "./auditLog.ts";
 import { toInrDecimal } from "./money.ts";
+import type { AuthContext } from "./auth.ts";
+import { authorizeVerificationAction, type InstitutionTarget } from "./capabilities.ts";
 import type {
   BankVerificationMode,
   BankVerificationOutcome,
@@ -191,29 +193,48 @@ const inMemoryVerificationRegistry = new Map<string, BankVerificationResponseDto
  * Validates inputs, authenticates officer role, invokes provider, persists request, and writes audit trail.
  */
 export async function executeBankVerificationRequest(
-  params: BankVerificationRequestParams,
+  params: BankVerificationRequestParams & {
+    actor?: AuthContext;
+    institutionId?: string;
+    institution?: Partial<InstitutionTarget> | null;
+    createdByUserId?: string | null;
+  },
   providerOverride?: BankVerificationProvider
 ): Promise<BankVerificationResponseDto> {
-  // 1. Role Authorization Check
-  const authorizedRoles = [
-    "Regulatory Scrutiny Officer",
-    "Scrutiny Officer",
-    "AICTE Regional Director",
-    "AICTE Admin",
-    "Central Audit Inspector",
-    "Finance & Bank Liaison Desk",
-    "Senior Bank Reviewer",
-    "SCRUTINY_OFFICER",
-    "ADMIN",
-    "scrutiny_officer",
-    "evc_inspector",
-    "admin",
-  ];
-
-  if (!authorizedRoles.includes(params.officerRole)) {
-    throw new Error(
-      `User role "${params.officerRole}" is not authorized to initiate external bank verification requests. Scrutiny Officer credentials required.`
+  // 1. Centralized Role / SoD / Jurisdiction Authorization Check
+  if (params.actor) {
+    const decision = authorizeVerificationAction(
+      params.actor,
+      {
+        id: params.fdrId,
+        institutionId: params.institutionId || "",
+        createdByUserId: params.createdByUserId,
+        institution: params.institution,
+      },
+      "BANK_VERIFY"
     );
+    if (!decision.allowed) {
+      throw new Error(
+        decision.reason ||
+          `User role "${params.actor.userRole}" is not authorized to initiate external bank verification requests.`
+      );
+    }
+  } else {
+    const authorizedRoles = [
+      "Regulatory Scrutiny Officer",
+      "Scrutiny Officer",
+      "AICTE Regional Director",
+      "Finance & Bank Liaison Desk",
+      "Senior Bank Reviewer",
+      "SCRUTINY_OFFICER",
+      "scrutiny_officer",
+    ];
+
+    if (!authorizedRoles.includes(params.officerRole)) {
+      throw new Error(
+        `User role "${params.officerRole}" is not authorized to initiate external bank verification requests. Scrutiny Officer credentials required.`
+      );
+    }
   }
 
   // 2. Validate input fields on the server (exact INR Decimal validation)

@@ -1,22 +1,20 @@
 import { NextResponse } from "next/server";
-import {
-  authorizeInstitutionAccess,
-  resolveAuthContextAsync,
-} from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
+import { authorizeFdrAccess } from "@/lib/fdr/capabilities";
+import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
 import { getInstrumentLifecycleDetail, DatabaseUnavailableError, DocumentNotFoundError } from "@/lib/fdr/lifecycleService";
-import { isDatabaseExpectedOnline } from "@/lib/db";
+import prisma, { isDatabaseExpectedOnline } from "@/lib/db";
 
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ fdrId: string }> }
 ) {
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required to access instrument lifecycle." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Authentication required to access instrument lifecycle."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   const { fdrId } = await params;
   if (!fdrId) {
@@ -39,16 +37,42 @@ export async function GET(
 
   try {
     const detail = await getInstrumentLifecycleDetail(fdrId);
+    const dbInst = await prisma.institution.findUnique({
+      where: { id: detail.instrument.institutionId },
+      select: {
+        id: true,
+        regionCode: true,
+        state: true,
+        district: true,
+        verificationStatus: true,
+      },
+    });
 
-    // Verify institutional access scope
-    const access = await authorizeInstitutionAccess(
+    const access = authorizeFdrAccess(
       auth,
-      detail.instrument.institutionId,
-      `fdr:${fdrId}:lifecycle`
+      {
+        id: detail.instrument.id,
+        institutionId: detail.instrument.institutionId,
+        institution: dbInst,
+      },
+      "READ"
     );
     if (!access.allowed) {
+      await recordSecurityAuditEvent({
+        eventType:
+          access.code === "JURISDICTION_DENIED"
+            ? "JURISDICTION_DENIED"
+            : access.code === "ASSIGNMENT_SCOPE_DENIED"
+            ? "ASSIGNMENT_SCOPE_DENIED"
+            : "CROSS_TENANT_DENIED",
+        severity: "WARNING",
+        userId: auth.userId,
+        actorRole: auth.userRole,
+        targetResource: `fdr:${fdrId}:lifecycle`,
+        details: { denialCode: access.code, reason: access.reason },
+      });
       return NextResponse.json(
-        { error: "Forbidden", message: access.reason || "Access denied to this FDR record." },
+        { error: "Forbidden", code: access.code, message: access.reason || "Access denied to this FDR record." },
         { status: 403 }
       );
     }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -38,17 +38,23 @@ export async function POST(
 ) {
   const { fdrId } = await context.params;
 
-  // 1. Authentication check
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Valid authentication is required to upload documents." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Valid authentication is required to upload documents."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
-  // 2. Resolve FDR and check institutional authorization
+  // 2. Resolve FDR and check institutional/jurisdiction/capability authorization
   let fdrInstitutionId: string | null = null;
+  let fdrInstitutionMeta: {
+    id: string;
+    regionCode: string | null;
+    state: string | null;
+    district: string | null;
+    verificationStatus: string;
+  } | null = null;
+  let fdrCreatedByUserId: string | null = null;
   let fdrNumber: string = fdrId;
   let fdrContext: Partial<FdrInstrumentDto> | null = null;
   let dbCheckFailed = false;
@@ -71,6 +77,8 @@ export async function POST(
     });
     if (fdr) {
       fdrInstitutionId = fdr.institutionId;
+      fdrCreatedByUserId = fdr.createdByUserId;
+      fdrInstitutionMeta = fdr.institution;
       fdrNumber = fdr.fdrNumber;
       fdrContext = {
         id: fdr.id,
@@ -104,13 +112,15 @@ export async function POST(
     );
   }
 
-  // Enforce server-side role and institutional ownership boundary
+  // Enforce server-side role, jurisdiction, and institutional ownership boundary
   const uploadAuthz = await authorizeFdrDocumentAccess({
     auth,
     fdrId,
     documentId: "pending-upload",
     documentFdrId: fdrId,
     institutionId: fdrInstitutionId,
+    institution: fdrInstitutionMeta,
+    createdByUserId: fdrCreatedByUserId,
     operation: "upload",
   });
   if (!uploadAuthz.allowed) {
@@ -459,18 +469,14 @@ export async function GET(
 ) {
   const { fdrId } = await context.params;
 
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   try {
     const instrument = await prisma.fdrInstrument.findUnique({
       where: { id: fdrId },
-      select: { id: true, institutionId: true },
+      include: { institution: true },
     });
 
     if (!instrument) {
@@ -480,13 +486,15 @@ export async function GET(
       );
     }
 
-    // Enforce role, institutional ownership, and reviewer assignment
+    // Enforce role, institutional ownership, jurisdiction, and reviewer assignment
     const viewAuthz = await authorizeFdrDocumentAccess({
       auth,
       fdrId,
       documentId: "list",
       documentFdrId: fdrId,
       institutionId: instrument.institutionId,
+      institution: instrument.institution,
+      createdByUserId: instrument.createdByUserId,
       operation: "view",
     });
     if (!viewAuthz.allowed) {

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -24,13 +24,9 @@ export async function GET(
 ) {
   const { fdrId, documentId } = await context.params;
 
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication is required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication is required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   const url = new URL(req.url, "http://localhost");
   const artifactKind = url.searchParams.get("kind") === "ela" ? "ela" : "document";

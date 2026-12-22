@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
-import prisma, { isDatabaseExpectedOnline } from "@/lib/db";
+import prisma, {
+  isDatabaseExpectedOnline,
+  markDatabaseUnreachable,
+} from "@/lib/db";
+import { isAuthDatabaseConnectivityError } from "@/lib/auth/dbConnectivityError";
+import { requireApiAuth } from "@/lib/fdr/auth";
 import {
-  authorizeInstitutionAccess,
-  authorizeRegulatoryPrivilege,
-  CENTRAL_REGULATORY_ROLES,
-  resolveAuthContextAsync,
-} from "@/lib/fdr/auth";
+  authorizeFdrAccess,
+  resolveVerifiedIdentity,
+} from "@/lib/fdr/capabilities";
+import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import {
   assignReviewerToInstrument,
   getAssignmentsForInstrument,
@@ -19,13 +24,9 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ fdrId: string }> }
 ) {
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   const { fdrId } = await params;
   if (!isDatabaseExpectedOnline()) {
@@ -38,7 +39,14 @@ export async function GET(
   try {
     const instrument = await prisma.fdrInstrument.findUnique({
       where: { id: fdrId },
-      select: { id: true, institutionId: true },
+      select: {
+        id: true,
+        institutionId: true,
+        createdByUserId: true,
+        institution: {
+          select: { id: true, regionCode: true, state: true, district: true, verificationStatus: true },
+        },
+      },
     });
 
     if (!instrument) {
@@ -48,15 +56,27 @@ export async function GET(
       );
     }
 
-    // Enforce object-level tenancy authorization (BOLA defense)
-    const access = await authorizeInstitutionAccess(
+    const access = authorizeFdrAccess(
       auth,
-      instrument.institutionId,
-      `fdr:${fdrId}:assignments`
+      {
+        id: instrument.id,
+        institutionId: instrument.institutionId,
+        createdByUserId: instrument.createdByUserId,
+        institution: instrument.institution,
+      },
+      "READ"
     );
     if (!access.allowed) {
+      await recordSecurityAuditEvent({
+        eventType: access.code === "JURISDICTION_DENIED" ? "JURISDICTION_DENIED" : "CROSS_TENANT_DENIED",
+        severity: "WARNING",
+        userId: auth.userId,
+        actorRole: auth.userRole,
+        targetResource: `fdr:${fdrId}:assignments`,
+        details: { denialCode: access.code, reason: access.reason },
+      });
       return NextResponse.json(
-        { error: "Forbidden", message: access.reason || "Access denied." },
+        { error: "Forbidden", code: access.code, message: access.reason || "Access denied." },
         { status: 403 }
       );
     }
@@ -89,25 +109,69 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ fdrId: string }> }
 ) {
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   const { fdrId } = await params;
 
-  const privCheck = await authorizeRegulatoryPrivilege(
-    auth,
-    CENTRAL_REGULATORY_ROLES,
-    `fdr:${fdrId}:assignments`
-  );
-  if (!privCheck.allowed) {
+  const actorIdentity = resolveVerifiedIdentity(auth);
+  if (
+    !actorIdentity.valid ||
+    actorIdentity.role === "applicant" ||
+    (actorIdentity.designation !== "SCRUTINY_OFFICER" &&
+      actorIdentity.designation !== "REGIONAL_DIRECTOR" &&
+      actorIdentity.designation !== "SYSTEM_ADMIN")
+  ) {
+    await recordSecurityAuditEvent({
+      eventType: "PRIVILEGE_ESCALATION_DENIED",
+      severity: "CRITICAL",
+      userId: auth.userId,
+      actorRole: auth.userRole,
+      targetResource: `fdr:${fdrId}:assignments`,
+      details: {
+        denialCode: actorIdentity.code ?? "CAPABILITY_DENIED",
+        reason:
+          actorIdentity.reason ||
+          `Role '${auth.userRole}' (${actorIdentity.designation || "NO_DESIGNATION"}) cannot assign FDR reviewers.`,
+      },
+    });
     return NextResponse.json(
-      { error: "Forbidden", message: privCheck.reason },
+      {
+        error: "Forbidden",
+        code: actorIdentity.code ?? "CAPABILITY_DENIED",
+        message:
+          actorIdentity.reason ||
+          "Only active SCRUTINY_OFFICER, REGIONAL_DIRECTOR, or SYSTEM_ADMIN accounts may assign reviewers.",
+      },
       { status: 403 }
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { error: "Bad Request", message: "Invalid JSON payload." },
+      { status: 400 }
+    );
+  }
+
+  const officerId = typeof body.officerId === "string" ? body.officerId : undefined;
+  const reviewerUserId =
+    typeof body.reviewerUserId === "string" ? body.reviewerUserId : undefined;
+  const officerName =
+    typeof body.officerName === "string" ? body.officerName : undefined;
+  const officerRole =
+    typeof body.officerRole === "string" ? body.officerRole : undefined;
+  const notes = typeof body.notes === "string" ? body.notes : undefined;
+  const targetReviewerId = reviewerUserId || officerId;
+
+  if (!targetReviewerId || !officerName || !officerRole) {
+    return NextResponse.json(
+      { error: "Bad Request", message: "Missing required officer identification fields." },
+      { status: 400 }
     );
   }
 
@@ -119,30 +183,76 @@ export async function POST(
   }
 
   try {
-    const body = await req.json();
-    const { officerId, officerName, officerRole, notes } = body;
+    const instrument = await prisma.fdrInstrument.findUnique({
+      where: { id: fdrId },
+      select: {
+        id: true,
+        institutionId: true,
+        createdByUserId: true,
+        institution: {
+          select: { id: true, regionCode: true, state: true, district: true, verificationStatus: true },
+        },
+      },
+    });
 
-    if (!officerId || !officerName || !officerRole) {
+    if (!instrument) {
       return NextResponse.json(
-        { error: "Bad Request", message: "Missing required officer identification fields." },
-        { status: 400 }
+        {
+          error: "FDR_NOT_FOUND",
+          code: "FDR_NOT_FOUND",
+          message: `FDR instrument '${fdrId}' does not exist.`,
+        },
+        { status: 404 }
+      );
+    }
+
+    const assignDecision = authorizeFdrAccess(
+      auth,
+      {
+        id: instrument.id,
+        institutionId: instrument.institutionId,
+        createdByUserId: instrument.createdByUserId,
+        institution: instrument.institution,
+      },
+      "ASSIGN_REVIEWER"
+    );
+    if (!assignDecision.allowed) {
+      await recordSecurityAuditEvent({
+        eventType:
+          assignDecision.code === "JURISDICTION_DENIED"
+            ? "JURISDICTION_DENIED"
+            : "PRIVILEGE_ESCALATION_DENIED",
+        severity: "CRITICAL",
+        userId: auth.userId,
+        actorRole: auth.userRole,
+        targetResource: `fdr:${fdrId}:assignments`,
+        details: { denialCode: assignDecision.code, reason: assignDecision.reason },
+      });
+      return NextResponse.json(
+        { error: "Forbidden", code: assignDecision.code, message: assignDecision.reason },
+        { status: 403 }
       );
     }
 
     const res = await assignReviewerToInstrument({
       fdrId,
-      officerId,
+      officerId: targetReviewerId,
+      reviewerUserId: targetReviewerId,
       officerName,
       officerRole,
       notes,
       actor: auth,
     });
 
+    invalidateSyncCache();
     return NextResponse.json(res, { status: 201 });
   } catch (err: unknown) {
     const error = err as Error;
 
-    const errorCode = typeof err === "object" && err !== null && "code" in err ? String((err as { code: unknown }).code) : undefined;
+    const errorCode =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code: unknown }).code)
+        : undefined;
 
     if (
       error instanceof AssignmentConflictError ||
@@ -162,8 +272,10 @@ export async function POST(
     if (
       error instanceof DatabaseUnavailableError ||
       errorCode === "DATABASE_UNAVAILABLE" ||
+      isAuthDatabaseConnectivityError(err) ||
       !isDatabaseExpectedOnline()
     ) {
+      markDatabaseUnreachable();
       return NextResponse.json(
         {
           error: "DATABASE_UNAVAILABLE",
@@ -190,11 +302,15 @@ export async function POST(
     }
 
     const isUnauthorized =
-      error.message.includes("Unauthorized") || error.message.includes("Permission Denied");
+      error.message.includes("Unauthorized") ||
+      error.message.includes("Permission Denied") ||
+      error.message.includes("Conflict of interest") ||
+      error.message.includes("Separation of Duties") ||
+      error.message.includes("Jurisdiction Denied");
 
     return NextResponse.json(
       { error: isUnauthorized ? "Forbidden" : "Internal Server Error", message: error.message },
-      { status: isUnauthorized ? 403 : 500 }
+      { status: isUnauthorized ? 403 : 400 }
     );
   }
 }

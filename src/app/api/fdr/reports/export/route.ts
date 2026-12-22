@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import prisma, { isDatabaseExpectedOnline } from "@/lib/db";
 import {
-  authorizeInstitutionAccess,
-  INSTITUTIONAL_USER_ROLES,
-  REGULATORY_SCRUTINY_WRITE_ROLES,
-  resolveAuthContextAsync,
+  requireApiAuth,
+  resolveAuthorizedCommandCenterScope,
 } from "@/lib/fdr/auth";
+import { resolveVerifiedIdentity } from "@/lib/fdr/capabilities";
 import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
 import { recordFdrAuditLogTx } from "@/lib/fdr/auditLog";
 import { DatabaseUnavailableError, getCommandCenterData } from "@/lib/fdr/service";
@@ -18,77 +17,32 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function resolveScopedInstitution(
-  auth: NonNullable<Awaited<ReturnType<typeof resolveAuthContextAsync>>>,
-  requestedInstitutionId: string | null
-): { allowed: true; scope: string | string[] | undefined; auditInstitutionId: string | null } | { allowed: false; reason: string } {
-  if (auth.isRegulatoryOfficer) {
-    const trimmed = requestedInstitutionId?.trim() || undefined;
-    return {
-      allowed: true,
-      scope: trimmed,
-      auditInstitutionId: trimmed ?? null,
-    };
-  }
-
-  const ownedIds =
-    auth.institutionIds && auth.institutionIds.length > 0
-      ? auth.institutionIds
-      : auth.institutionId
-      ? [auth.institutionId]
-      : [];
-
-  if (ownedIds.length === 0) {
-    return {
-      allowed: false,
-      reason: "User account lacks institutional affiliation. Report export denied.",
-    };
-  }
-
-  if (requestedInstitutionId) {
-    return {
-      allowed: true,
-      scope: requestedInstitutionId,
-      auditInstitutionId: requestedInstitutionId,
-    };
-  }
-
-  return {
-    allowed: true,
-    scope: ownedIds.length === 1 ? ownedIds[0] : ownedIds,
-    auditInstitutionId: ownedIds.length === 1 ? ownedIds[0] : null,
-  };
-}
-
 /**
  * GET /api/fdr/reports/export?type=portfolio_digest|maturity_schedule&format=csv|pdf&institutionId=...
- * Generates bounded, institution-scoped, formula-injection-safe CSV or PDF regulatory exports.
+ * Generates bounded, institution/jurisdiction/assignment-scoped, formula-injection-safe CSV/PDF exports.
  */
 export async function GET(req: Request) {
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required to export regulatory reports." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Authentication required to export regulatory reports."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
-  const hasReadRole =
-    REGULATORY_SCRUTINY_WRITE_ROLES.has(auth.userRole) ||
-    INSTITUTIONAL_USER_ROLES.has(auth.userRole);
-
-  if (!hasReadRole) {
+  const identity = resolveVerifiedIdentity(auth);
+  if (!identity.valid || !identity.role) {
     await recordSecurityAuditEvent({
       eventType: "PRIVILEGE_ESCALATION_DENIED",
       severity: "WARNING",
       userId: auth.userId,
       actorRole: auth.userRole,
       targetResource: "/api/fdr/reports/export",
+      details: { code: identity.code, reason: identity.reason },
     });
     return NextResponse.json(
       {
         error: "Forbidden",
-        message: `Role '${auth.userRole}' is not authorized to export FDR reports.`,
+        message: identity.reason || `Role '${auth.userRole}' is not authorized to export FDR reports.`,
       },
       { status: 403 }
     );
@@ -122,26 +76,16 @@ export async function GET(req: Request) {
   const reportType: ReportExportType = rawType;
   const format: ReportExportFormat = rawFormat;
 
-  const scopeResolution = resolveScopedInstitution(auth, requestedInstitutionId);
-  if (!scopeResolution.allowed) {
+  const scope = await resolveAuthorizedCommandCenterScope(
+    auth,
+    requestedInstitutionId,
+    `report:export:${reportType}`
+  );
+  if (!scope.allowed) {
     return NextResponse.json(
-      { error: "Forbidden", message: scopeResolution.reason },
-      { status: 403 }
+      { error: scope.error, code: scope.code, message: scope.message },
+      { status: scope.status }
     );
-  }
-
-  if (!auth.isRegulatoryOfficer && requestedInstitutionId) {
-    const access = await authorizeInstitutionAccess(
-      auth,
-      requestedInstitutionId,
-      `report:export:${reportType}`
-    );
-    if (!access.allowed) {
-      return NextResponse.json(
-        { error: "Forbidden", message: access.reason || "Cross-institution report export denied." },
-        { status: 403 }
-      );
-    }
   }
 
   if (!isDatabaseExpectedOnline() && process.env.ENABLE_SYNTHETIC_DEMO_MODE !== "true") {
@@ -156,7 +100,16 @@ export async function GET(req: Request) {
   }
 
   try {
-    const payload = await getCommandCenterData(scopeResolution.scope);
+    const payload = await getCommandCenterData(
+      scope.institutionFilter,
+      auth.userRole,
+      {
+        mode: scope.mode,
+        institutionFilter: scope.institutionFilter,
+        assignedFdrIds: scope.assignedFdrIds,
+        institutionWhereClause: scope.institutionWhereClause,
+      }
+    );
     const now = new Date();
     const dateStamp = now.toISOString().slice(0, 10);
     const baseFilename =
@@ -177,7 +130,7 @@ export async function GET(req: Request) {
         try {
           await recordFdrAuditLogTx(prisma, {
             fdrId: null,
-            institutionId: scopeResolution.auditInstitutionId,
+            institutionId: scope.auditInstitutionId,
             actorId: auth.userId,
             actorName: auth.userName,
             actorRole: auth.userRole,
@@ -223,7 +176,7 @@ export async function GET(req: Request) {
       try {
         await recordFdrAuditLogTx(prisma, {
           fdrId: null,
-          institutionId: scopeResolution.auditInstitutionId,
+          institutionId: scope.auditInstitutionId,
           actorId: auth.userId,
           actorName: auth.userName,
           actorRole: auth.userRole,

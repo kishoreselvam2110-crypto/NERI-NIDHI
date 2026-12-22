@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import {
-  authorizeInstitutionAccess,
-  authorizeRegulatoryPrivilege,
-  CENTRAL_REGULATORY_ROLES,
-  resolveAuthContextAsync,
-} from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
+import { authorizeForensicAccess } from "@/lib/fdr/capabilities";
+import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import { resolveRiskFinding, calculateCompositeFdrRisk } from "@/lib/fdr/riskEngine";
 import type { RiskFindingDto, RiskFindingCategory, RiskFindingSourceAnalysis, RiskFindingResolutionState } from "@/lib/fdr/types";
 
 /**
  * PATCH /api/fdr/[fdrId]/findings/[findingId]
- * Allows authorized scrutiny officers to resolve or dismiss a risk finding with mandatory justification.
+ * Allows authorized scrutiny/audit/liaison officers within jurisdiction to resolve a risk finding with mandatory justification.
  */
 export async function PATCH(
   req: Request,
@@ -19,27 +17,24 @@ export async function PATCH(
 ) {
   const { fdrId, findingId } = await context.params;
 
-  // 1. Authenticate user
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required to resolve risk findings." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Authentication required to resolve risk findings."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
-  // 2. Query finding and FDR for institutional boundary & cross-FDR IDOR check
-  let fdrInstitutionId: string | null = null;
-  let findingFdrId: string | null = null;
+  // 2. Query finding and FDR for boundary, SoD, and cross-FDR IDOR check
+  let findingDb = null;
   try {
-    const finding = await prisma.fdrRiskFinding.findUnique({
+    findingDb = await prisma.fdrRiskFinding.findUnique({
       where: { id: findingId },
-      include: { fdr: true },
+      include: {
+        fdr: {
+          include: { institution: true },
+        },
+      },
     });
-    if (finding) {
-      fdrInstitutionId = finding.fdr.institutionId;
-      findingFdrId = finding.fdrId;
-    }
   } catch {
     markDatabaseUnreachable();
     return NextResponse.json(
@@ -52,33 +47,40 @@ export async function PATCH(
     );
   }
 
-  if (!fdrInstitutionId || findingFdrId !== fdrId) {
+  if (!findingDb || findingDb.fdrId !== fdrId) {
     return NextResponse.json(
       { error: "Not Found", code: "FINDING_NOT_FOUND", message: `Risk finding '${findingId}' or associated FDR was not found.` },
       { status: 404 }
     );
   }
 
-  const authCheck = await authorizeInstitutionAccess(
+  const decisionAuth = authorizeForensicAccess(
     auth,
-    fdrInstitutionId,
-    `fdr:${fdrId}:finding:${findingId}`
+    {
+      id: fdrId,
+      institutionId: findingDb.fdr.institutionId,
+      createdByUserId: findingDb.fdr.createdByUserId,
+      institution: findingDb.fdr.institution,
+    },
+    "RESOLVE_FINDING",
+    { findingRiskCode: findingDb.riskCode }
   );
-  if (!authCheck.allowed) {
+  if (!decisionAuth.allowed) {
+    await recordSecurityAuditEvent({
+      eventType:
+        decisionAuth.code === "SOD_VIOLATION"
+          ? "SOD_VIOLATION"
+          : decisionAuth.code === "JURISDICTION_DENIED"
+          ? "JURISDICTION_DENIED"
+          : "PRIVILEGE_ESCALATION_DENIED",
+      severity: decisionAuth.code === "SOD_VIOLATION" ? "CRITICAL" : "WARNING",
+      userId: auth.userId,
+      actorRole: auth.userRole,
+      targetResource: `fdr:${fdrId}:finding:${findingId}`,
+      details: { denialCode: decisionAuth.code, reason: decisionAuth.reason },
+    });
     return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
-  }
-
-  const privCheck = await authorizeRegulatoryPrivilege(
-    auth,
-    CENTRAL_REGULATORY_ROLES,
-    `fdr:${fdrId}:finding:${findingId}`
-  );
-  if (!privCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: privCheck.reason },
+      { error: "Forbidden", code: decisionAuth.code, message: decisionAuth.reason },
       { status: 403 }
     );
   }
@@ -128,15 +130,27 @@ export async function PATCH(
     officerId: auth.userId,
     officerName: auth.userName,
     officerRole: auth.userRole,
+    actor: auth,
+    institutionId: findingDb.fdr.institutionId,
+    institution: findingDb.fdr.institution,
+    fdrCreatedByUserId: findingDb.fdr.createdByUserId,
+    findingRiskCode: findingDb.riskCode,
   });
 
   if (!result.success) {
-    const status = result.error?.includes("authorized") ? 403 : 400;
+    const status =
+      result.error?.includes("authorized") ||
+      result.error?.includes("Separation of Duties") ||
+      result.error?.includes("Jurisdiction")
+        ? 403
+        : 400;
     return NextResponse.json(
       { error: "Resolution Failed", message: result.error },
       { status }
     );
   }
+
+  invalidateSyncCache();
 
   // 5. Query updated findings list to compute updated composite risk score
   let updatedScore;

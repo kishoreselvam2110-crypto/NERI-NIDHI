@@ -7,9 +7,33 @@ import type {
 } from "../../generated/prisma/client.ts";
 import prisma from "../db.ts";
 import { recordFdrAuditLogTx } from "./auditLog.ts";
-import { CENTRAL_REGULATORY_ROLES, type AuthContext } from "./auth.ts";
+import type { AuthContext } from "./auth.ts";
+import {
+  authorizeFdrAccess,
+  authorizeInstitutionAccess,
+  authorizeReleaseAction,
+  authorizeVerificationAction,
+  resolveVerifiedIdentity,
+  type AuthorizationDecision,
+  type FdrTarget,
+  type VerificationAction,
+} from "./capabilities.ts";
 import { ConcurrencyConflictError } from "./errors.ts";
 import { assertInrCurrency, toInrDecimal, toPaise } from "./money.ts";
+
+function buildLifecycleAuthError(decision: AuthorizationDecision): Error {
+  const prefix =
+    decision.code === "SOD_VIOLATION" || decision.code === "COMMITTEE_EXCEPTION_INVALID"
+      ? "Separation of Duties violation"
+      : "Permission Denied";
+  const msg = decision.reason?.startsWith(prefix)
+    ? decision.reason
+    : `${prefix}: ${decision.reason || "Unauthorized lifecycle operation."}`;
+  const err = new Error(msg) as Error & { code?: string; statusCode?: number };
+  err.code = decision.code;
+  err.statusCode = decision.statusCode;
+  return err;
+}
 
 export { ConcurrencyConflictError };
 
@@ -66,17 +90,20 @@ export const RENEWAL_STATE_TRANSITIONS: Record<
 };
 
 export const HUMAN_VERIFICATION_APPROVAL_ROLES = new Set([
-  ...CENTRAL_REGULATORY_ROLES,
-  "Scrutiny Officer",
   "SCRUTINY_OFFICER",
-  "ADMIN",
+  "REGIONAL_DIRECTOR",
+  "Regulatory Scrutiny Officer",
+  "Scrutiny Officer",
+  "AICTE Regional Director",
 ]);
 
 export const PRIVILEGED_RELEASE_ROLES = new Set([
+  "REGIONAL_DIRECTOR",
+  "CENTRAL_AUDIT_INSPECTOR",
+  "FINANCE_BANK_LIAISON",
   "AICTE Regional Director",
   "Central Audit Inspector",
   "Finance & Bank Liaison Desk",
-  "admin",
 ]);
 
 export class StateTransitionError extends Error {
@@ -136,6 +163,8 @@ export function isValidRenewalTransition(
 export interface VerifiedRegisterEligibilityInput {
   instrument: {
     id: string;
+    institutionId?: string;
+    createdByUserId?: string | null;
     verificationState: FdrVerificationState;
     administrativeState: FdrAdministrativeState;
     renewalState: FdrRenewalState;
@@ -191,12 +220,26 @@ export function evaluateVerifiedRegisterEligibility(
     );
   }
 
-  const humanApprovalAuthorized =
-    Boolean(input.actor?.userId && input.actor?.userRole) &&
-    HUMAN_VERIFICATION_APPROVAL_ROLES.has(input.actor.userRole);
-  if (!humanApprovalAuthorized) {
+  const actorIdentity = resolveVerifiedIdentity(input.actor);
+  const designationAllowed =
+    actorIdentity.valid &&
+    actorIdentity.role === "scrutiny_officer" &&
+    (actorIdentity.designation === "SCRUTINY_OFFICER" ||
+      actorIdentity.designation === "REGIONAL_DIRECTOR");
+  const creatorConflict =
+    Boolean(input.instrument.createdByUserId) &&
+    input.instrument.createdByUserId === input.actor?.userId;
+
+  const humanApprovalAuthorized = Boolean(designationAllowed && !creatorConflict);
+  if (!designationAllowed) {
     failedConditions.push(
-      `Actor role '${input.actor?.userRole || "UNKNOWN"}' lacks human regulatory scrutiny approval authority.`
+      actorIdentity.reason ||
+        `Actor '${input.actor?.userRole || "UNKNOWN"}' (${actorIdentity.designation || "NO_DESIGNATION"}) lacks human regulatory scrutiny approval authority.`
+    );
+  }
+  if (creatorConflict) {
+    failedConditions.push(
+      "Separation of Duties violation: The officer who created/registered an FDR record cannot verify the same instrument."
     );
   }
 
@@ -291,6 +334,15 @@ export async function executeVerificationTransition(params: {
     const inst = await tx.fdrInstrument.findUnique({
       where: { id: params.fdrId },
       include: {
+        institution: {
+          select: {
+            id: true,
+            regionCode: true,
+            state: true,
+            district: true,
+            verificationStatus: true,
+          },
+        },
         documents: {
           select: { id: true, documentType: true, storageKey: true, sha256Checksum: true },
         },
@@ -311,18 +363,40 @@ export async function executeVerificationTransition(params: {
       throw new Error(`FDR instrument '${params.fdrId}' not found.`);
     }
 
+    const verificationAction: VerificationAction =
+      params.targetState === "VERIFIED"
+        ? "HUMAN_VERIFY"
+        : params.targetState === "DEFICIENT"
+        ? "MARK_DEFICIENT"
+        : params.targetState === "REJECTED"
+        ? "REJECT"
+        : "SCRUTINY_REVIEW";
+
+    const fdrTarget: FdrTarget = {
+      id: inst.id,
+      institutionId: inst.institutionId,
+      createdByUserId: inst.createdByUserId,
+      verificationState: inst.verificationState,
+      administrativeState: inst.administrativeState,
+      renewalState: inst.renewalState,
+      institution: inst.institution,
+    };
+
+    const authz = authorizeVerificationAction(
+      params.actor,
+      fdrTarget,
+      verificationAction
+    );
+    if (!authz.allowed) {
+      throw buildLifecycleAuthError(authz);
+    }
+
     if (
       typeof params.expectedVersion === "number" &&
       inst.version !== params.expectedVersion
     ) {
       throw new ConcurrencyConflictError(
         `Concurrent modification detected on FDR '${inst.fdrNumber}' (expected v${params.expectedVersion}, actual v${inst.version}).`
-      );
-    }
-
-    if (!HUMAN_VERIFICATION_APPROVAL_ROLES.has(params.actor.userRole)) {
-      throw new Error(
-        `Permission Denied: Role '${params.actor.userRole}' is not authorized to change FDR verification state.`
       );
     }
 
@@ -430,10 +504,48 @@ export async function executeAdministrativeTransition(params: {
   return prisma.$transaction(async (tx) => {
     const inst = await tx.fdrInstrument.findUnique({
       where: { id: params.fdrId },
+      include: {
+        institution: {
+          select: {
+            id: true,
+            regionCode: true,
+            state: true,
+            district: true,
+            verificationStatus: true,
+          },
+        },
+      },
     });
 
     if (!inst) {
       throw new Error(`FDR instrument '${params.fdrId}' not found.`);
+    }
+
+    const identity = resolveVerifiedIdentity(params.actor);
+    const fdrAuthz = authorizeFdrAccess(
+      params.actor,
+      {
+        id: inst.id,
+        institutionId: inst.institutionId,
+        createdByUserId: inst.createdByUserId,
+        verificationState: inst.verificationState,
+        administrativeState: inst.administrativeState,
+        renewalState: inst.renewalState,
+        institution: inst.institution,
+      },
+      "READ"
+    );
+    if (!fdrAuthz.allowed) {
+      throw buildLifecycleAuthError(fdrAuthz);
+    }
+    if (
+      !identity.valid ||
+      identity.role !== "scrutiny_officer" ||
+      identity.designation === "ASSIGNED_REVIEWER"
+    ) {
+      throw new Error(
+        `Permission Denied: Role '${params.actor.userRole}' (${identity.designation || "NO_DESIGNATION"}) cannot perform administrative FDR state transitions.`
+      );
     }
 
     if (
@@ -457,11 +569,16 @@ export async function executeAdministrativeTransition(params: {
       );
     }
 
-    // Privileged terminal states require strict authorization and prerequisite proof
+    const canExecuteTerminalRelease =
+      identity.designation === "REGIONAL_DIRECTOR" ||
+      identity.designation === "CENTRAL_AUDIT_INSPECTOR" ||
+      identity.designation === "FINANCE_BANK_LIAISON";
+
+    // Privileged terminal states require strict authorization, designation SoD, and prerequisite proof
     if (params.targetState === "RELEASED") {
-      if (!PRIVILEGED_RELEASE_ROLES.has(params.actor.userRole)) {
+      if (!canExecuteTerminalRelease) {
         throw new Error(
-          `Permission Denied: Role '${params.actor.userRole}' lacks terminal RELEASED authorization.`
+          `Permission Denied: Designation '${identity.designation}' lacks terminal RELEASED authorization.`
         );
       }
 
@@ -484,12 +601,18 @@ export async function executeAdministrativeTransition(params: {
           `Release Prerequisite Violation: Release request '${params.releaseRequestId}' must be APPROVED or DISBURSED for this FDR.`
         );
       }
+
+      if (relReq.submittedByUserId && relReq.submittedByUserId === params.actor.userId) {
+        throw new Error(
+          "Separation of Duties violation: Release petition submitter cannot transition the FDR to RELEASED."
+        );
+      }
     }
 
     if (params.targetState === "FORFEITED_ENCASHED") {
-      if (!PRIVILEGED_RELEASE_ROLES.has(params.actor.userRole)) {
+      if (!canExecuteTerminalRelease) {
         throw new Error(
-          `Permission Denied: Role '${params.actor.userRole}' lacks statutory forfeiture/encashment authorization.`
+          `Permission Denied: Designation '${identity.designation}' lacks statutory forfeiture/encashment authorization.`
         );
       }
     }
@@ -617,11 +740,39 @@ export async function executeFdrRenewalReplacement(params: {
 
     const predecessor = await tx.fdrInstrument.findUnique({
       where: { id: params.predecessorId },
-      include: { replacements: { select: { id: true, fdrNumber: true } } },
+      include: {
+        replacements: { select: { id: true, fdrNumber: true } },
+        institution: {
+          select: {
+            id: true,
+            regionCode: true,
+            state: true,
+            district: true,
+            verificationStatus: true,
+          },
+        },
+      },
     });
 
     if (!predecessor) {
       throw new Error(`Predecessor FDR instrument '${params.predecessorId}' not found.`);
+    }
+
+    const renewalAuthz = authorizeFdrAccess(
+      params.actor,
+      {
+        id: predecessor.id,
+        institutionId: predecessor.institutionId,
+        createdByUserId: predecessor.createdByUserId,
+        verificationState: predecessor.verificationState,
+        administrativeState: predecessor.administrativeState,
+        renewalState: predecessor.renewalState,
+        institution: predecessor.institution,
+      },
+      "SUBMIT_RENEWAL"
+    );
+    if (!renewalAuthz.allowed) {
+      throw buildLifecycleAuthError(renewalAuthz);
     }
 
     if (predecessor.administrativeState === "RELEASED" || predecessor.administrativeState === "FORFEITED_ENCASHED") {
@@ -661,6 +812,7 @@ export async function executeFdrRenewalReplacement(params: {
         administrativeState: "PLEDGED_ACTIVE",
         renewalState: "RENEWED_ACTIVE",
         predecessorId: predecessor.id,
+        createdByUserId: params.actor.userId,
       },
     });
 
@@ -738,6 +890,7 @@ export async function executeFdrRenewalReplacement(params: {
       afterState: {
         fdrNumber: replacement.fdrNumber,
         predecessorId: predecessor.id,
+        createdByUserId: params.actor.userId,
         amount: normalizedAmount.toFixed(2),
         verificationState: replacement.verificationState,
         administrativeState: replacement.administrativeState,
@@ -782,9 +935,38 @@ export async function createReleaseRequestAtomic(params: {
 
     const fdr = await tx.fdrInstrument.findUnique({
       where: { id: params.fdrId },
+      include: {
+        institution: {
+          select: {
+            id: true,
+            regionCode: true,
+            state: true,
+            district: true,
+            verificationStatus: true,
+          },
+        },
+      },
     });
     if (!fdr) {
       throw new Error(`FDR instrument '${params.fdrId}' not found.`);
+    }
+
+    const submitAuthz = authorizeReleaseAction(
+      params.actor,
+      null,
+      {
+        id: fdr.id,
+        institutionId: fdr.institutionId,
+        createdByUserId: fdr.createdByUserId,
+        verificationState: fdr.verificationState,
+        administrativeState: fdr.administrativeState,
+        renewalState: fdr.renewalState,
+        institution: fdr.institution,
+      },
+      "SUBMIT"
+    );
+    if (!submitAuthz.allowed) {
+      throw buildLifecycleAuthError(submitAuthz);
     }
 
     if (fdr.renewalState === "REPLACED_SUPERSEDED") {
@@ -816,6 +998,8 @@ export async function createReleaseRequestAtomic(params: {
         statutoryTenureCompleted: params.statutoryTenureCompleted,
         nocIssued: params.nocIssued,
         status: "SUBMITTED",
+        submittedByUserId: params.actor.userId,
+        governanceVersion: 2,
         idempotencyKey: params.idempotencyKey || null,
       },
     });
@@ -850,11 +1034,118 @@ export async function createReleaseRequestAtomic(params: {
       afterState: {
         administrativeState: "RELEASE_PENDING",
         releaseRequestStatus: "SUBMITTED",
+        submittedByUserId: params.actor.userId,
+        governanceVersion: 2,
         requestedAmount: normalizedReqAmount.toFixed(2),
       },
     });
 
     return { idempotentReplay: false, releaseRequest };
+  });
+}
+
+// =========================================================================
+// AUTHORIZED PRIMARY FDR CREATION WITH ACTOR PROVENANCE
+// =========================================================================
+
+export async function createFdrInstrumentAtomic(params: {
+  institutionId: string;
+  fdrNumber: string;
+  bankName: string;
+  branchName: string;
+  ifscCode: string;
+  amount: Prisma.Decimal | string | number;
+  currency?: string;
+  issueDate: Date;
+  maturityDate: Date;
+  tenureMonths: number;
+  interestRate: Prisma.Decimal | string | number;
+  jointHolderName: string;
+  actor: AuthContext;
+  reason?: string;
+  correlationId?: string;
+}) {
+  assertInrCurrency(params.currency);
+  const normalizedAmount = toInrDecimal(params.amount);
+  const normalizedRate = toInrDecimal(params.interestRate, { allowZero: true });
+  if (!Number.isInteger(params.tenureMonths) || params.tenureMonths <= 0) {
+    throw new Error("tenureMonths must be a positive integer.");
+  }
+  if (params.maturityDate <= params.issueDate) {
+    throw new Error("maturityDate must be strictly later than issueDate.");
+  }
+
+  const correlationId = params.correlationId || crypto.randomUUID();
+
+  return prisma.$transaction(async (tx) => {
+    const institution = await tx.institution.findUnique({
+      where: { id: params.institutionId },
+      select: {
+        id: true,
+        regionCode: true,
+        state: true,
+        district: true,
+        verificationStatus: true,
+      },
+    });
+    if (!institution) {
+      throw new Error(`Institution '${params.institutionId}' not found.`);
+    }
+
+    const createAuthz = authorizeInstitutionAccess(
+      params.actor,
+      institution,
+      "CREATE_FDR"
+    );
+    if (!createAuthz.allowed) {
+      throw buildLifecycleAuthError(createAuthz);
+    }
+
+    const created = await tx.fdrInstrument.create({
+      data: {
+        institutionId: institution.id,
+        fdrNumber: params.fdrNumber.trim(),
+        bankName: params.bankName.trim(),
+        branchName: params.branchName.trim(),
+        ifscCode: params.ifscCode.trim().toUpperCase(),
+        currency: "INR",
+        amount: normalizedAmount,
+        issueDate: params.issueDate,
+        maturityDate: params.maturityDate,
+        tenureMonths: params.tenureMonths,
+        interestRate: normalizedRate,
+        jointHolderName: params.jointHolderName.trim(),
+        isLienMarked: false,
+        verificationState: "PENDING",
+        administrativeState: "PLEDGED_ACTIVE",
+        renewalState: "ORIGINAL",
+        createdByUserId: params.actor.userId,
+      },
+    });
+
+    await recordFdrAuditLogTx(tx, {
+      fdrId: created.id,
+      institutionId: created.institutionId,
+      actorId: params.actor.userId,
+      actorName: params.actor.userName,
+      actorRole: params.actor.userRole,
+      action: "FDR_REGISTERED",
+      entityType: "FDR_INSTRUMENT",
+      entityId: created.id,
+      correlationId,
+      reason: (params.reason || "Primary statutory FDR registration").trim(),
+      beforeState: null,
+      afterState: {
+        fdrNumber: created.fdrNumber,
+        institutionId: created.institutionId,
+        createdByUserId: params.actor.userId,
+        amount: normalizedAmount.toFixed(2),
+        verificationState: created.verificationState,
+        administrativeState: created.administrativeState,
+      },
+    });
+
+    return created;
   });
 }
 

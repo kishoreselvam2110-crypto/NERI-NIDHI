@@ -711,7 +711,8 @@ describe("FDR Guardian AI - Phase 2.5 Stage 3: BLK-24-04 Assignment Concurrency 
       "New assignment creation must use tx"
     );
     assert.strictEqual(
-      serviceSource.includes("await tx.fdrAuditLog.create"),
+      serviceSource.includes("await tx.fdrAuditLog.create") ||
+        serviceSource.includes("await recordFdrAuditLogTx(tx,"),
       true,
       "Audit log creation must use tx"
     );

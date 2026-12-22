@@ -45,13 +45,45 @@ export {
   AI_RELEASE_DECISION_SAFEGUARD,
 } from "./types.ts";
 import type { AuthContext } from "./auth.ts";
+import { isAuthDatabaseConnectivityError } from "../auth/dbConnectivityError.ts";
+import { recordSecurityAuditEvent } from "../auth/securityAudit.ts";
+import {
+  authorizeFdrAccess,
+  authorizeReleaseAction,
+  resolveVerifiedIdentity,
+  validateRoleDesignationConsistency,
+  type AuthorizationDecision,
+  type FdrTarget,
+  type ReleaseAction,
+  type ReleaseTarget,
+} from "./capabilities.ts";
+import { recordFdrAuditLogTx } from "./auditLog.ts";
 import { calculateDaysDifference } from "./calculations.ts";
+import { invalidateSyncCache } from "./syncCache.ts";
 export {
   inMemoryAssignmentsVault,
   evaluateMaturityFollowUpTasks,
   compareEvidenceFields,
 } from "./lifecycleCalculators.ts";
-export const inMemoryReleaseRequestsVault = new Map<string, ReleaseRequestDto>();
+
+class GovernanceAuthorizationError extends Error {
+  code: string;
+  statusCode: number;
+
+  constructor(decision: AuthorizationDecision) {
+    const prefix =
+      decision.code === "SOD_VIOLATION" || decision.code === "COMMITTEE_EXCEPTION_INVALID"
+        ? "Separation of Duties violation"
+        : "Permission Denied";
+    const message = decision.reason?.startsWith(prefix)
+      ? decision.reason
+      : `${prefix}: ${decision.reason || "Unauthorized operation."}`;
+    super(message);
+    this.name = "GovernanceAuthorizationError";
+    this.code = decision.code;
+    this.statusCode = decision.statusCode;
+  }
+}
 
 // In-memory store starts empty under strict real-data-only policy
 
@@ -80,34 +112,177 @@ export async function assignReviewerToInstrument(params: {
   officerRole: string;
   actor: AuthContext;
   notes?: string;
+  reviewerUserId?: string;
 }): Promise<{ success: boolean; message: string; assignment: ReviewerAssignmentRecord }> {
-  if (!params.actor.isRegulatoryOfficer && params.actor.userRole !== "admin") {
-    throw new Error("Unauthorized: Only regulatory scrutiny officers and administrators may assign review tasks.");
+  const targetReviewerUserId = (params.reviewerUserId || params.officerId || "").trim();
+  if (!targetReviewerUserId || !params.officerName?.trim() || !params.officerRole?.trim()) {
+    throw new Error("Invalid reviewer information: officerId, officerName, and officerRole are required.");
   }
 
-  if (!params.officerId?.trim() || !params.officerName?.trim() || !params.officerRole?.trim()) {
-    throw new Error("Invalid reviewer information: officerId, officerName, and officerRole are required.");
+  const actorIdentity = resolveVerifiedIdentity(params.actor);
+  if (
+    !actorIdentity.valid ||
+    actorIdentity.role === "applicant" ||
+    (actorIdentity.designation !== "SCRUTINY_OFFICER" &&
+      actorIdentity.designation !== "REGIONAL_DIRECTOR" &&
+      actorIdentity.designation !== "SYSTEM_ADMIN")
+  ) {
+    throw new Error(
+      `Unauthorized: Only regulatory scrutiny officers and administrators may assign review tasks (${actorIdentity.reason || actorIdentity.designation || "INVALID_IDENTITY"}).`
+    );
   }
 
   if (!isDatabaseExpectedOnline()) {
     throw new DatabaseUnavailableError("Database connection failed: cannot assign reviewer while database is offline.");
   }
 
+  const correlationId = `asg_${params.fdrId}_${Date.now()}`;
+
   try {
-    return await prisma.$transaction(async (tx) => {
-      // 1. Verify that the FDR instrument exists within transaction
+    const result = await prisma.$transaction(async (tx) => {
+      // 1. Verify that the FDR instrument exists within transaction (with institution geo & creator provenance)
       const instrument = await tx.fdrInstrument.findUnique({
         where: { id: params.fdrId },
-        select: { id: true, institutionId: true, fdrNumber: true },
+        select: {
+          id: true,
+          institutionId: true,
+          fdrNumber: true,
+          createdByUserId: true,
+          institution: {
+            select: {
+              id: true,
+              regionCode: true,
+              state: true,
+              district: true,
+              verificationStatus: true,
+            },
+          },
+        },
       });
 
       if (!instrument) {
         throw new DocumentNotFoundError(`FDR instrument '${params.fdrId}' does not exist in database.`);
       }
 
+      const authz = authorizeFdrAccess(
+        params.actor,
+        {
+          id: instrument.id,
+          institutionId: instrument.institutionId,
+          createdByUserId: instrument.createdByUserId,
+          institution: instrument.institution,
+        },
+        "ASSIGN_REVIEWER"
+      );
+      if (!authz.allowed) {
+        throw new GovernanceAuthorizationError(authz);
+      }
+
+      // 2. Verify target reviewer user record in PostgreSQL when User delegate exists
+      let persistedReviewerUserId: string | null = null;
+      const txAny = tx as unknown as {
+        user?: {
+          findUnique: (args: unknown) => Promise<{
+            id: string;
+            role: string;
+            accountStatus: string;
+            regulatoryDesignation: string | null;
+          } | null>;
+        };
+        userInstitutionMembership?: {
+          findFirst: (args: unknown) => Promise<{ id: string } | null>;
+        };
+        institution?: {
+          findFirst: (args: unknown) => Promise<{ id: string } | null>;
+        };
+      };
+
+      if (txAny.user?.findUnique) {
+        const targetUser = await txAny.user.findUnique({
+          where: { id: targetReviewerUserId },
+          select: {
+            id: true,
+            role: true,
+            accountStatus: true,
+            regulatoryDesignation: true,
+          },
+        });
+        if (!targetUser) {
+          const err = new Error(
+            `Invalid reviewer: Target reviewer user '${targetReviewerUserId}' does not exist.`
+          ) as Error & { code?: string; statusCode?: number };
+          err.code = "ASSIGNMENT_SCOPE_DENIED";
+          err.statusCode = 400;
+          throw err;
+        }
+        if (targetUser.accountStatus !== "ACTIVE") {
+          const err = new Error(
+            `Invalid reviewer: Target reviewer account status '${targetUser.accountStatus}' is not ACTIVE.`
+          ) as Error & { code?: string; statusCode?: number };
+          err.code = "ACCOUNT_NOT_ACTIVE";
+          err.statusCode = 403;
+          throw err;
+        }
+        if (
+          targetUser.role === "applicant" ||
+          !validateRoleDesignationConsistency(targetUser.role, targetUser.regulatoryDesignation).valid
+        ) {
+          const err = new Error(
+            `Unauthorized: Target account '${targetReviewerUserId}' cannot serve as an external regulatory FDR reviewer.`
+          ) as Error & { code?: string; statusCode?: number };
+          err.code = "CAPABILITY_DENIED";
+          err.statusCode = 403;
+          throw err;
+        }
+        if (instrument.createdByUserId && instrument.createdByUserId === targetUser.id) {
+          const err = new Error(
+            "Separation of Duties violation: Cannot assign the FDR instrument creator as its scrutiny reviewer."
+          ) as Error & { code?: string; statusCode?: number };
+          err.code = "SOD_VIOLATION";
+          err.statusCode = 403;
+          throw err;
+        }
+        if (txAny.userInstitutionMembership?.findFirst) {
+          const conflictMembership = await txAny.userInstitutionMembership.findFirst({
+            where: {
+              userId: targetUser.id,
+              institutionId: instrument.institutionId,
+              status: "ACTIVE",
+            },
+            select: { id: true },
+          });
+          if (conflictMembership) {
+            const err = new Error(
+              "Separation of Duties violation: Target reviewer holds an active membership on this instrument's institution."
+            ) as Error & { code?: string; statusCode?: number };
+            err.code = "SOD_VIOLATION";
+            err.statusCode = 403;
+            throw err;
+          }
+        }
+        if (txAny.institution?.findFirst) {
+          const conflictOwner = await txAny.institution.findFirst({
+            where: {
+              id: instrument.institutionId,
+              userId: targetUser.id,
+            },
+            select: { id: true },
+          });
+          if (conflictOwner) {
+            const err = new Error(
+              "Separation of Duties violation: Target reviewer is registered as owner of this instrument's institution."
+            ) as Error & { code?: string; statusCode?: number };
+            err.code = "SOD_VIOLATION";
+            err.statusCode = 403;
+            throw err;
+          }
+        }
+        persistedReviewerUserId = targetUser.id;
+      }
+
       const assignedAt = new Date();
 
-      // 2. Concurrency-safe: Close previous active assignment(s) for this FDR
+      // 3. Concurrency-safe: Close previous active assignment(s) for this FDR
       await tx.fdrAssignment.updateMany({
         where: {
           fdrId: params.fdrId,
@@ -119,11 +294,12 @@ export async function assignReviewerToInstrument(params: {
         },
       });
 
-      // 3. Create durable assignment record in PostgreSQL
+      // 4. Create durable assignment record in PostgreSQL (dual-populated reviewerUserId + reviewerId)
       const created = await tx.fdrAssignment.create({
         data: {
           fdrId: instrument.id,
-          reviewerId: params.officerId.trim(),
+          reviewerId: targetReviewerUserId,
+          reviewerUserId: persistedReviewerUserId ?? targetReviewerUserId,
           reviewerName: params.officerName.trim(),
           reviewerRole: params.officerRole.trim(),
           assignedBy: params.actor.userName || params.actor.userId,
@@ -133,26 +309,30 @@ export async function assignReviewerToInstrument(params: {
         },
       });
 
-      // 4. Create REVIEWER_ASSIGNED audit event using the SAME transaction client
-      await tx.fdrAuditLog.create({
-        data: {
-          fdrId: instrument.id,
-          institutionId: instrument.institutionId,
-          actorId: params.actor.userId,
-          actorName: params.actor.userName,
-          actorRole: params.actor.userRole,
-          action: "REVIEWER_ASSIGNED",
-          entityType: "FDR_INSTRUMENT",
-          entityId: instrument.id,
-          detailsJson: JSON.stringify({
-            assignmentId: created.id,
-            assignedOfficerId: created.reviewerId,
-            assignedOfficerName: created.reviewerName,
-            assignedOfficerRole: created.reviewerRole,
-            assignedAt: created.assignedAt.toISOString(),
-            assignedBy: created.assignedBy,
-            notes: created.notes,
-          }),
+      // 5. Create chained REVIEWER_ASSIGNED audit event using the SAME transaction client
+      await recordFdrAuditLogTx(tx, {
+        fdrId: instrument.id,
+        institutionId: instrument.institutionId,
+        actorId: params.actor.userId,
+        actorName: params.actor.userName,
+        actorRole: params.actor.userRole,
+        action: "REVIEWER_ASSIGNED",
+        entityType: "FDR_INSTRUMENT",
+        entityId: instrument.id,
+        correlationId,
+        reason: params.notes?.trim() || `Assigned reviewer ${params.officerName.trim()}`,
+        beforeState: null,
+        afterState: {
+          assignmentId: created.id,
+          assignedOfficerId: created.reviewerId,
+          assignedReviewerUserId: created.reviewerUserId,
+          assignedOfficerName: created.reviewerName,
+          assignedOfficerRole: created.reviewerRole,
+          assignedAt: created.assignedAt.toISOString(),
+          assignedBy: created.assignedBy,
+        },
+        details: {
+          notes: created.notes,
         },
       });
 
@@ -175,15 +355,31 @@ export async function assignReviewerToInstrument(params: {
         assignment: assignmentRecord,
       };
     });
+
+    invalidateSyncCache();
+    return result;
   } catch (err: unknown) {
-    if (err instanceof DocumentNotFoundError) {
+    if (
+      err instanceof DocumentNotFoundError ||
+      err instanceof GovernanceAuthorizationError ||
+      err instanceof AssignmentConflictError
+    ) {
       throw err;
     }
-    const error = err as Error;
-    if (error.message?.includes("does not exist")) {
+    const error = err as Error & { code?: string };
+    if (error.message?.includes("does not exist") && !isAuthDatabaseConnectivityError(err)) {
       throw new DocumentNotFoundError(`FDR instrument '${params.fdrId}' does not exist in database.`);
     }
-    if (error.message?.includes("Unauthorized") || error.message?.includes("Invalid reviewer")) {
+    if (
+      error.code === "ASSIGNMENT_SCOPE_DENIED" ||
+      error.code === "ACCOUNT_NOT_ACTIVE" ||
+      error.code === "CAPABILITY_DENIED" ||
+      error.code === "SOD_VIOLATION" ||
+      error.message?.includes("Unauthorized") ||
+      error.message?.includes("Invalid reviewer") ||
+      error.message?.includes("Separation of Duties") ||
+      error.message?.includes("Permission Denied")
+    ) {
       throw err;
     }
     if (isActiveAssignmentConflict(err)) {
@@ -1039,28 +1235,52 @@ export function evaluateReleaseReadiness(
 
 /**
  * Server Action / API Handler: Transition Release Request through Workflow State Machine
+ * Enforces fail-closed PostgreSQL provenance, pairwise Separation of Duties,
+ * formal committee-exception governance, and atomic optimistic concurrency.
  */
 export async function transitionReleaseRequest(params: {
   requestId: string;
   newStatus: ReleaseRequestStatus;
   actor: AuthContext;
   remarks: string;
+  expectedVersion?: number;
+  committeeException?: boolean;
+  committeeExceptionJustification?: string | null;
+  committeeReference?: string | null;
+  committeeQuorumIds?: string[] | null;
   releaseRequest?: ReleaseRequestDto;
   instrument?: FdrInstrumentDto;
   findings?: RiskFindingDto[];
 }): Promise<{ success: boolean; evaluation: ReleaseReadinessEvaluationDto; message: string }> {
-  // 1. Fetch current request state
+  // 1. Fetch authoritative release request state (fail-closed if DB unavailable)
   let currentReq: ReleaseRequestDto | undefined = params.releaseRequest;
+  let hydratedInstitutionGeo: {
+    id: string;
+    regionCode?: string | null;
+    state?: string | null;
+    district?: string | null;
+    verificationStatus?: string | null;
+  } | null = null;
+  let hydratedCreatedByUserId: string | null = null;
+
   if (!currentReq) {
-    currentReq = inMemoryReleaseRequestsVault.get(params.requestId);
-  }
-  if (!currentReq) {
+    if (!isDatabaseExpectedOnline()) {
+      throw new DatabaseUnavailableError("Database connection unavailable while loading release petition.");
+    }
     try {
       const dbReq = await prisma.fdrReleaseRequest.findUnique({
         where: { id: params.requestId },
         include: { fdr: true, institution: true },
       });
       if (dbReq) {
+        hydratedInstitutionGeo = {
+          id: dbReq.institution.id,
+          regionCode: dbReq.institution.regionCode,
+          state: dbReq.institution.state,
+          district: dbReq.institution.district,
+          verificationStatus: dbReq.institution.verificationStatus,
+        };
+        hydratedCreatedByUserId = dbReq.fdr.createdByUserId ?? null;
         currentReq = {
           id: dbReq.id,
           fdrId: dbReq.fdrId,
@@ -1074,26 +1294,52 @@ export async function transitionReleaseRequest(params: {
           submissionDate: dbReq.submissionDate.toISOString(),
           committeeDecisionDate: dbReq.committeeDecisionDate?.toISOString() || null,
           committeeRemarks: dbReq.committeeRemarks,
+          governanceVersion: dbReq.governanceVersion,
+          submittedByUserId: dbReq.submittedByUserId,
+          scrutinizedByUserId: dbReq.scrutinizedByUserId,
+          scrutinizedAt: dbReq.scrutinizedAt?.toISOString() || null,
+          approvedByUserId: dbReq.approvedByUserId,
+          approvedAt: dbReq.approvedAt?.toISOString() || null,
+          rejectedByUserId: dbReq.rejectedByUserId,
+          rejectedAt: dbReq.rejectedAt?.toISOString() || null,
+          disbursedByUserId: dbReq.disbursedByUserId,
+          disbursedAt: dbReq.disbursedAt?.toISOString() || null,
         };
       }
-    } catch {
-      // In-memory fallback
+    } catch (err) {
+      markDatabaseUnreachable();
+      throw new DatabaseUnavailableError(
+        `Database unavailable while fetching release request '${params.requestId}': ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err }
+      );
     }
   }
 
   if (!currentReq) {
-    throw new Error(`Release request not found: ${params.requestId}`);
+    throw new DocumentNotFoundError(`Release request not found: ${params.requestId}`);
   }
 
-  // 2. Fetch instrument for dependency evaluation
+  // 2. Fetch instrument for dependency & jurisdiction evaluation (fail-closed)
   let inst = params.instrument;
   if (!inst) {
+    if (!isDatabaseExpectedOnline()) {
+      throw new DatabaseUnavailableError("Database connection unavailable while loading FDR instrument.");
+    }
     try {
       const dbInst = await prisma.fdrInstrument.findUnique({
-        where: { id: currentReq!.fdrId },
+        where: { id: currentReq.fdrId },
         include: { institution: true, documents: true, alerts: true },
       });
       if (dbInst) {
+        hydratedInstitutionGeo = hydratedInstitutionGeo || {
+          id: dbInst.institution.id,
+          regionCode: dbInst.institution.regionCode,
+          state: dbInst.institution.state,
+          district: dbInst.institution.district,
+          verificationStatus: dbInst.institution.verificationStatus,
+        };
+        hydratedCreatedByUserId = hydratedCreatedByUserId ?? dbInst.createdByUserId ?? null;
+
         const daysToMaturity = calculateDaysDifference(dbInst.maturityDate, new Date());
         let maturityStatus: FdrInstrumentDto["maturityStatus"] = "NORMAL";
         if (daysToMaturity <= 0) maturityStatus = "EXPIRED";
@@ -1128,20 +1374,28 @@ export async function transitionReleaseRequest(params: {
           updatedAt: dbInst.updatedAt.toISOString(),
         };
       }
-    } catch {
-      // Database offline
+    } catch (err) {
+      markDatabaseUnreachable();
+      throw new DatabaseUnavailableError(
+        `Database unavailable while fetching FDR '${currentReq.fdrId}': ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err }
+      );
     }
   }
 
   if (!inst) {
-    throw new Error(`FDR instrument '${currentReq!.fdrId}' not found in database.`);
+    throw new DocumentNotFoundError(`FDR instrument '${currentReq.fdrId}' not found in database.`);
   }
 
+  // 3. Fetch open/resolved risk findings (fail-closed: NEVER swallow DB error to [])
   let findings = params.findings;
   if (!findings) {
+    if (!isDatabaseExpectedOnline()) {
+      throw new DatabaseUnavailableError("Database connection unavailable while loading FDR risk findings.");
+    }
     try {
       const dbFindings = await prisma.fdrRiskFinding.findMany({
-        where: { fdrId: currentReq!.fdrId },
+        where: { fdrId: currentReq.fdrId },
       });
       findings = dbFindings.map((f) => ({
         id: f.id,
@@ -1160,88 +1414,278 @@ export async function transitionReleaseRequest(params: {
         createdAt: f.createdAt.toISOString(),
         updatedAt: f.updatedAt.toISOString(),
       }));
-    } catch {
-      findings = [];
+    } catch (err) {
+      markDatabaseUnreachable();
+      throw new DatabaseUnavailableError(
+        `Database unavailable while verifying release risk findings for FDR '${currentReq.fdrId}': ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err }
+      );
     }
   }
 
-  // 3. Evaluate Readiness
+  // 4. Evaluate Readiness & Validate Permitted Workflow State Machine Transition FIRST
   const readiness = evaluateReleaseReadiness(currentReq, inst, findings);
 
-  // 4. Validate Permitted Transition in Workflow State Machine
   if (!readiness.allowedTransitions.includes(params.newStatus)) {
     throw new Error(
       `Prohibited Workflow Transition: Cannot transition release petition from '${currentReq.status}' to '${params.newStatus}'. Allowed next states: [${readiness.allowedTransitions.join(", ")}].`
     );
   }
 
-  // 5. Server-side Role Authorization Validation
-  const role = params.actor.userRole;
-  const isRegulatoryOfficer = params.actor.isRegulatoryOfficer;
+  // 5. Server-side Capability, Jurisdiction & Pairwise Separation-of-Duties Authorization
+  const releaseTarget: ReleaseTarget = {
+    id: currentReq.id,
+    fdrId: currentReq.fdrId,
+    institutionId: currentReq.institutionId,
+    status: currentReq.status,
+    governanceVersion: currentReq.governanceVersion,
+    submittedByUserId: currentReq.submittedByUserId,
+    scrutinizedByUserId: currentReq.scrutinizedByUserId,
+    approvedByUserId: currentReq.approvedByUserId,
+    rejectedByUserId: currentReq.rejectedByUserId,
+    disbursedByUserId: currentReq.disbursedByUserId,
+  };
+  const fdrTarget: FdrTarget = {
+    id: inst.id,
+    institutionId: inst.institutionId,
+    createdByUserId: hydratedCreatedByUserId,
+    verificationState: inst.verificationState,
+    administrativeState: inst.administrativeState,
+    renewalState: inst.renewalState,
+    institution: hydratedInstitutionGeo ?? { id: inst.institutionId },
+  };
 
-  if (params.newStatus === "UNDER_SCRUTINY") {
-    if (!isRegulatoryOfficer && role !== "admin") {
-      throw new Error(`Permission Denied: Role '${role}' is not authorized to initiate scrutiny.`);
-    }
-  } else if (params.newStatus === "COMMITTEE_REVIEW") {
-    if (!isRegulatoryOfficer && role !== "admin") {
-      throw new Error(`Permission Denied: Role '${role}' cannot forward petitions to committee review.`);
-    }
-  } else if (params.newStatus === "APPROVED") {
-    // Only Senior Regulatory Officers, Regional Directors, or Admin can approve
-    const canApprove = ["AICTE Regional Director", "Central Audit Inspector", "admin"].includes(role);
-    if (!canApprove) {
-      throw new Error(`Permission Denied: Role '${role}' lacks statutory authority to authorize deposit release approval. Requires AICTE Regional Director or Central Admin.`);
-    }
+  const requestedAction: ReleaseAction =
+    params.newStatus === "SUBMITTED" ? "SUBMIT" : params.newStatus;
 
-    // Dependency check: Cannot approve if blocked dependencies exist
-    if (readiness.readinessState === "BLOCKED_DEPENDENCY") {
-      throw new Error(
-        `Approval Blocked: Cannot approve release while blocked dependencies exist (${readiness.blockedDependencies.join("; ")}).`
-      );
+  const preAuthz = authorizeReleaseAction(
+    params.actor,
+    releaseTarget,
+    fdrTarget,
+    requestedAction,
+    {
+      committeeException: params.committeeException,
+      committeeExceptionJustification: params.committeeExceptionJustification,
+      committeeReference: params.committeeReference,
+      committeeQuorumIds: params.committeeQuorumIds,
+      remarks: params.remarks,
     }
-  } else if (params.newStatus === "DISBURSED") {
-    const canDisburse = ["Finance & Bank Liaison Desk", "admin"].includes(role);
-    if (!canDisburse) {
-      throw new Error(`Permission Denied: Role '${role}' lacks banking disbursement authorization.`);
-    }
-  } else if (params.newStatus === "REJECTED") {
-    if (!isRegulatoryOfficer && role !== "admin") {
-      throw new Error(`Permission Denied: Role '${role}' cannot reject statutory petitions.`);
-    }
+  );
+  if (!preAuthz.allowed) {
+    throw new GovernanceAuthorizationError(preAuthz);
+  }
+
+  // 6. Statutory Prerequisite & Justification Checks
+  if (params.newStatus === "APPROVED" && readiness.readinessState === "BLOCKED_DEPENDENCY") {
+    throw new Error(
+      `Approval Blocked: Cannot approve release while blocked dependencies exist (${readiness.blockedDependencies.join("; ")}).`
+    );
+  }
+
+  if (params.newStatus === "REJECTED") {
     if (!params.remarks || params.remarks.trim().length < 10) {
-      throw new Error("Mandatory Justification: A rejection remark (minimum 10 characters) is legally required.");
+      throw new Error(
+        "Mandatory Justification: A rejection remark (minimum 10 characters) is legally required."
+      );
     }
   }
 
-  // 6. Update state
+  const nowDate = new Date();
+  const nowIso = nowDate.toISOString();
+
+  // Optimistically build next DTO (completed with authoritative DB provenance inside tx)
   const updatedReq: ReleaseRequestDto = {
     ...currentReq,
     status: params.newStatus,
     committeeRemarks: params.remarks,
     committeeDecisionDate:
-      params.newStatus === "APPROVED" || params.newStatus === "REJECTED" || params.newStatus === "DISBURSED"
-        ? new Date().toISOString()
+      params.newStatus === "APPROVED" ||
+      params.newStatus === "REJECTED" ||
+      params.newStatus === "DISBURSED"
+        ? nowIso
         : currentReq.committeeDecisionDate,
+    governanceVersion: 2,
   };
 
-  // Commit release petition + synced instrument administrativeState + chained audit log atomically
   const correlationId = `rel_${updatedReq.id}_${Date.now()}`;
+  let committeeExceptionApplied = Boolean(preAuthz.committeeExceptionApplied);
+
+  if (!isDatabaseExpectedOnline()) {
+    throw new DatabaseUnavailableError(
+      "Database connection unavailable: release petition transition cannot be persisted."
+    );
+  }
+
   try {
     await prisma.$transaction(async (tx) => {
       const dbCurrent = await tx.fdrReleaseRequest.findUnique({
         where: { id: updatedReq.id },
-        select: { id: true, status: true, version: true },
+        select: {
+          id: true,
+          fdrId: true,
+          institutionId: true,
+          status: true,
+          version: true,
+          governanceVersion: true,
+          submittedByUserId: true,
+          scrutinizedByUserId: true,
+          scrutinizedAt: true,
+          approvedByUserId: true,
+          approvedAt: true,
+          rejectedByUserId: true,
+          rejectedAt: true,
+          disbursedByUserId: true,
+          disbursedAt: true,
+        },
       });
 
       if (!dbCurrent) {
-        throw new Error(`Release request '${updatedReq.id}' not found in database.`);
+        throw new DocumentNotFoundError(`Release request '${updatedReq.id}' not found in database.`);
+      }
+
+      if (
+        typeof params.expectedVersion === "number" &&
+        dbCurrent.version !== params.expectedVersion
+      ) {
+        throw new ConcurrencyConflictError(
+          `Concurrent release modification conflict: expected v${params.expectedVersion}, actual v${dbCurrent.version}.`
+        );
       }
 
       if (dbCurrent.status !== currentReq.status) {
         throw new ConcurrencyConflictError(
           `Concurrent release transition conflict: expected '${currentReq.status}', actual '${dbCurrent.status}'.`
         );
+      }
+
+      const dbInst = await tx.fdrInstrument.findUnique({
+        where: { id: updatedReq.fdrId },
+        select: {
+          id: true,
+          institutionId: true,
+          administrativeState: true,
+          verificationState: true,
+          renewalState: true,
+          version: true,
+          createdByUserId: true,
+          institution: {
+            select: {
+              id: true,
+              regionCode: true,
+              state: true,
+              district: true,
+              verificationStatus: true,
+            },
+          },
+        },
+      });
+
+      if (!dbInst) {
+        throw new DocumentNotFoundError(`FDR instrument '${updatedReq.fdrId}' not found in database.`);
+      }
+
+      // Re-verify SoD & jurisdiction against authoritative live DB provenance inside transaction
+      const txAuthz = authorizeReleaseAction(
+        params.actor,
+        {
+          id: dbCurrent.id,
+          fdrId: dbCurrent.fdrId,
+          institutionId: dbCurrent.institutionId,
+          status: dbCurrent.status,
+          governanceVersion: dbCurrent.governanceVersion,
+          submittedByUserId: dbCurrent.submittedByUserId,
+          scrutinizedByUserId: dbCurrent.scrutinizedByUserId,
+          approvedByUserId: dbCurrent.approvedByUserId,
+          rejectedByUserId: dbCurrent.rejectedByUserId,
+          disbursedByUserId: dbCurrent.disbursedByUserId,
+        },
+        {
+          id: dbInst.id,
+          institutionId: dbInst.institutionId,
+          createdByUserId: dbInst.createdByUserId,
+          verificationState: dbInst.verificationState,
+          administrativeState: dbInst.administrativeState,
+          renewalState: dbInst.renewalState,
+          institution: dbInst.institution,
+        },
+        requestedAction,
+        {
+          committeeException: params.committeeException,
+          committeeExceptionJustification: params.committeeExceptionJustification,
+          committeeReference: params.committeeReference,
+          committeeQuorumIds: params.committeeQuorumIds,
+          remarks: params.remarks,
+        }
+      );
+
+      if (!txAuthz.allowed) {
+        throw new GovernanceAuthorizationError(txAuthz);
+      }
+
+      committeeExceptionApplied = Boolean(txAuthz.committeeExceptionApplied);
+
+      // Verify required prior-stage v2 provenance columns inside transaction
+      const govVer = dbCurrent.governanceVersion ?? 2;
+      if (params.newStatus === "APPROVED" && govVer >= 2) {
+        if (!dbCurrent.scrutinizedByUserId || !dbCurrent.scrutinizedAt) {
+          const err = new Error(
+            "Permission Denied: Release approval under governance v2 requires recorded scrutiny provenance (scrutinizedByUserId and scrutinizedAt)."
+          ) as Error & { code?: string; statusCode?: number };
+          err.code = "SOD_VIOLATION";
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+
+      if (params.newStatus === "DISBURSED") {
+        if (govVer >= 2 && (!dbCurrent.approvedByUserId || !dbCurrent.approvedAt)) {
+          const err = new Error(
+            "Permission Denied: Treasury disbursement requires recorded approval provenance (approvedByUserId and approvedAt)."
+          ) as Error & { code?: string; statusCode?: number };
+          err.code = "SOD_VIOLATION";
+          err.statusCode = 403;
+          throw err;
+        }
+        if (dbCurrent.approvedByUserId && dbCurrent.approvedByUserId === params.actor.userId) {
+          const err = new Error(
+            "Separation of Duties violation: Release approver cannot execute treasury disbursement (approvedByUserId !== disbursedByUserId)."
+          ) as Error & { code?: string; statusCode?: number };
+          err.code = "SOD_VIOLATION";
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+
+      const provenancePatch: Record<string, unknown> = {
+        governanceVersion: 2,
+      };
+      if (params.newStatus === "UNDER_SCRUTINY") {
+        provenancePatch.scrutinizedByUserId = params.actor.userId;
+        provenancePatch.scrutinizedAt = nowDate;
+        updatedReq.scrutinizedByUserId = params.actor.userId;
+        updatedReq.scrutinizedAt = nowIso;
+      } else if (params.newStatus === "COMMITTEE_REVIEW") {
+        if (!dbCurrent.scrutinizedByUserId) {
+          provenancePatch.scrutinizedByUserId = params.actor.userId;
+          provenancePatch.scrutinizedAt = nowDate;
+          updatedReq.scrutinizedByUserId = params.actor.userId;
+          updatedReq.scrutinizedAt = nowIso;
+        }
+      } else if (params.newStatus === "APPROVED") {
+        provenancePatch.approvedByUserId = params.actor.userId;
+        provenancePatch.approvedAt = nowDate;
+        updatedReq.approvedByUserId = params.actor.userId;
+        updatedReq.approvedAt = nowIso;
+      } else if (params.newStatus === "REJECTED") {
+        provenancePatch.rejectedByUserId = params.actor.userId;
+        provenancePatch.rejectedAt = nowDate;
+        updatedReq.rejectedByUserId = params.actor.userId;
+        updatedReq.rejectedAt = nowIso;
+      } else if (params.newStatus === "DISBURSED") {
+        provenancePatch.disbursedByUserId = params.actor.userId;
+        provenancePatch.disbursedAt = nowDate;
+        updatedReq.disbursedByUserId = params.actor.userId;
+        updatedReq.disbursedAt = nowIso;
       }
 
       const relUpd = await tx.fdrReleaseRequest.updateMany({
@@ -1256,6 +1700,7 @@ export async function transitionReleaseRequest(params: {
           committeeDecisionDate: updatedReq.committeeDecisionDate
             ? new Date(updatedReq.committeeDecisionDate)
             : null,
+          ...provenancePatch,
           version: { increment: 1 },
         },
       });
@@ -1276,12 +1721,7 @@ export async function transitionReleaseRequest(params: {
             : "PLEDGED_ACTIVE"
           : "RELEASE_PENDING";
 
-      const dbInst = await tx.fdrInstrument.findUnique({
-        where: { id: updatedReq.fdrId },
-        select: { id: true, administrativeState: true, version: true },
-      });
-
-      if (dbInst && dbInst.administrativeState !== targetAdminState) {
+      if (dbInst.administrativeState !== targetAdminState) {
         const instUpd = await tx.fdrInstrument.updateMany({
           where: { id: dbInst.id, version: dbInst.version },
           data: {
@@ -1296,7 +1736,40 @@ export async function transitionReleaseRequest(params: {
         }
       }
 
-      const { recordFdrAuditLogTx } = await import("./auditLog.ts");
+      if (committeeExceptionApplied) {
+        await recordFdrAuditLogTx(tx, {
+          fdrId: updatedReq.fdrId,
+          institutionId: updatedReq.institutionId,
+          actorId: params.actor.userId,
+          actorName: params.actor.userName,
+          actorRole: params.actor.userRole,
+          action: "RELEASE_COMMITTEE_EXCEPTION_APPROVED",
+          entityType: "RELEASE_REQUEST",
+          entityId: updatedReq.id,
+          correlationId,
+          reason:
+            params.committeeExceptionJustification?.trim() ||
+            "Formal regulatory committee exception approved scrutinizer-approver overlap.",
+          beforeState: {
+            releaseStatus: dbCurrent.status,
+            scrutinizedByUserId: dbCurrent.scrutinizedByUserId,
+          },
+          afterState: {
+            releaseStatus: "APPROVED",
+            approvedByUserId: params.actor.userId,
+            committeeException: true,
+          },
+          details: {
+            committeeReference: params.committeeReference?.trim() || null,
+            committeeQuorumIds: params.committeeQuorumIds || [],
+            committeeExceptionJustification: params.committeeExceptionJustification?.trim() || null,
+            scrutinizedByUserId: dbCurrent.scrutinizedByUserId,
+            approvedByUserId: params.actor.userId,
+            evaluatedAt: nowIso,
+          },
+        });
+      }
+
       await recordFdrAuditLogTx(tx, {
         fdrId: updatedReq.fdrId,
         institutionId: updatedReq.institutionId,
@@ -1309,24 +1782,47 @@ export async function transitionReleaseRequest(params: {
         correlationId,
         reason: params.remarks || `Transitioned release request to ${params.newStatus}`,
         beforeState: {
-          releaseStatus: currentReq.status,
-          administrativeState: dbInst?.administrativeState ?? inst.administrativeState,
+          releaseStatus: dbCurrent.status,
+          administrativeState: dbInst.administrativeState,
         },
         afterState: {
           releaseStatus: params.newStatus,
           administrativeState: targetAdminState,
+          governanceVersion: 2,
+          scrutinizedByUserId: updatedReq.scrutinizedByUserId ?? dbCurrent.scrutinizedByUserId ?? null,
+          approvedByUserId: updatedReq.approvedByUserId ?? dbCurrent.approvedByUserId ?? null,
+          rejectedByUserId: updatedReq.rejectedByUserId ?? dbCurrent.rejectedByUserId ?? null,
+          disbursedByUserId: updatedReq.disbursedByUserId ?? dbCurrent.disbursedByUserId ?? null,
+          committeeExceptionApplied,
         },
         details: {
-          previousStatus: currentReq.status,
+          previousStatus: dbCurrent.status,
           newStatus: params.newStatus,
           remarks: params.remarks,
           readinessState: readiness.readinessState,
-          transitionedAt: new Date().toISOString(),
+          committeeExceptionApplied,
+          committeeReference: params.committeeReference?.trim() || null,
+          transitionedAt: nowIso,
         },
       });
     });
   } catch (err: unknown) {
-    if (err instanceof ConcurrencyConflictError) {
+    if (
+      err instanceof ConcurrencyConflictError ||
+      err instanceof DocumentNotFoundError ||
+      err instanceof GovernanceAuthorizationError
+    ) {
+      throw err;
+    }
+    const errObj = err as Error & { code?: string };
+    if (
+      errObj.code === "SOD_VIOLATION" ||
+      errObj.code === "COMMITTEE_EXCEPTION_INVALID" ||
+      errObj.code === "P0001" ||
+      errObj.code === "23514" ||
+      errObj.message?.includes("Separation of Duties") ||
+      errObj.message?.includes("Permission Denied")
+    ) {
       throw err;
     }
     markDatabaseUnreachable();
@@ -1336,7 +1832,24 @@ export async function transitionReleaseRequest(params: {
     );
   }
 
-  inMemoryReleaseRequestsVault.set(updatedReq.id, updatedReq);
+  if (committeeExceptionApplied) {
+    await recordSecurityAuditEvent({
+      eventType: "COMMITTEE_EXCEPTION_APPROVED",
+      severity: "WARNING",
+      userId: params.actor.userId,
+      actorRole: params.actor.userRole,
+      targetResource: `release_request:${updatedReq.id}`,
+      details: {
+        fdrId: updatedReq.fdrId,
+        institutionId: updatedReq.institutionId,
+        committeeReference: params.committeeReference?.trim() || null,
+        committeeQuorumIds: params.committeeQuorumIds || [],
+        justification: params.committeeExceptionJustification?.trim() || null,
+      },
+    });
+  }
+
+  invalidateSyncCache();
 
   const updatedReadiness = evaluateReleaseReadiness(updatedReq, inst, findings);
 

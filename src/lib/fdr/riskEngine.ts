@@ -14,6 +14,9 @@
 
 import type { Prisma } from "../../generated/prisma/client.ts";
 import prisma, { isDatabaseExpectedOnline, markDatabaseUnreachable } from "../db.ts";
+import { isAuthDatabaseConnectivityError } from "../auth/dbConnectivityError.ts";
+import type { AuthContext } from "./auth.ts";
+import { authorizeForensicAccess, type InstitutionTarget } from "./capabilities.ts";
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 import type {
@@ -982,30 +985,52 @@ export async function resolveRiskFinding(params: {
   officerId: string;
   officerName: string;
   officerRole: string;
+  actor?: AuthContext;
+  institutionId?: string;
+  institution?: Partial<InstitutionTarget> | null;
+  fdrCreatedByUserId?: string | null;
+  findingRiskCode?: string | null;
 }): Promise<{ success: boolean; finding?: RiskFindingDto; error?: string }> {
   const { findingId, fdrId, decision, justification, officerId, officerName, officerRole } = params;
 
-  // Authorization check: Regulatory Scrutiny Officers or Administrators only
-  const authorizedRoles = [
-    "Regulatory Scrutiny Officer",
-    "Scrutiny Officer",
-    "AICTE Regional Director",
-    "AICTE Admin",
-    "Central Audit Inspector",
-    "Finance & Bank Liaison Desk",
-    "Senior Bank Reviewer",
-    "SCRUTINY_OFFICER",
-    "ADMIN",
-    "scrutiny_officer",
-    "evc_inspector",
-    "admin",
-  ];
+  if (params.actor) {
+    const decisionAuth = authorizeForensicAccess(
+      params.actor,
+      {
+        id: fdrId,
+        institutionId: params.institutionId || "",
+        createdByUserId: params.fdrCreatedByUserId,
+        institution: params.institution,
+      },
+      "RESOLVE_FINDING",
+      { findingRiskCode: params.findingRiskCode }
+    );
+    if (!decisionAuth.allowed && params.institutionId) {
+      return {
+        success: false,
+        error:
+          decisionAuth.reason ||
+          `User role "${officerRole}" is not authorized to resolve forensic risk findings.`,
+      };
+    }
+  } else {
+    const authorizedRoles = [
+      "Regulatory Scrutiny Officer",
+      "Scrutiny Officer",
+      "AICTE Regional Director",
+      "Central Audit Inspector",
+      "Finance & Bank Liaison Desk",
+      "Senior Bank Reviewer",
+      "SCRUTINY_OFFICER",
+      "scrutiny_officer",
+    ];
 
-  if (!authorizedRoles.includes(officerRole)) {
-    return {
-      success: false,
-      error: `User role "${officerRole}" is not authorized to resolve forensic risk findings. Scrutiny Officer credentials required.`,
-    };
+    if (!authorizedRoles.includes(officerRole)) {
+      return {
+        success: false,
+        error: `User role "${officerRole}" is not authorized to resolve forensic risk findings. Scrutiny Officer credentials required.`,
+      };
+    }
   }
 
   if (!justification || justification.trim().length < 10) {
@@ -1022,7 +1047,13 @@ export async function resolveRiskFinding(params: {
     const updated = await prisma.$transaction(async (tx) => {
       const existing = await tx.fdrRiskFinding.findUnique({
         where: { id: findingId },
-        include: { fdr: { select: { institutionId: true } } },
+        include: {
+          fdr: {
+            include: {
+              institution: true,
+            },
+          },
+        },
       });
 
       if (!existing) {
@@ -1031,6 +1062,23 @@ export async function resolveRiskFinding(params: {
 
       if (existing.fdrId !== fdrId) {
         throw new Error("FINDING_FDR_MISMATCH");
+      }
+
+      if (params.actor) {
+        const dbAuthz = authorizeForensicAccess(
+          params.actor,
+          {
+            id: fdrId,
+            institutionId: existing.fdr.institutionId,
+            createdByUserId: existing.fdr.createdByUserId,
+            institution: existing.fdr.institution,
+          },
+          "RESOLVE_FINDING",
+          { findingRiskCode: existing.riskCode }
+        );
+        if (!dbAuthz.allowed) {
+          throw new Error(`FINDING_AUTH_DENIED:${dbAuthz.reason || "Not authorized to resolve finding."}`);
+        }
       }
 
       if (existing.isResolved) {
@@ -1120,6 +1168,12 @@ export async function resolveRiskFinding(params: {
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "";
+    if (msg.startsWith("FINDING_AUTH_DENIED:")) {
+      return {
+        success: false,
+        error: msg.slice("FINDING_AUTH_DENIED:".length),
+      };
+    }
     if (msg === "FINDING_CONCURRENCY_CONFLICT") {
       return {
         success: false,
@@ -1132,23 +1186,41 @@ export async function resolveRiskFinding(params: {
         error: `Risk finding '${findingId}' does not belong to FDR '${fdrId}'.`,
       };
     }
-    // Graceful offline / synthetic fixture fallback for unit tests
+    if (isAuthDatabaseConnectivityError(err)) {
+      markDatabaseUnreachable();
+    }
+
+    const isUnitOfflineFixtureOnly =
+      !params.actor &&
+      (process.env.NODE_ENV === "test" || process.execArgv.some((a) => a.includes("--test"))) &&
+      !isDatabaseExpectedOnline();
+
+    if (isUnitOfflineFixtureOnly) {
+      return {
+        success: true,
+        finding: {
+          id: findingId,
+          fdrId,
+          riskCode: "RESOLVED_MOCK",
+          severity: "INFO",
+          description: "Mock resolved finding",
+          resolutionState,
+          isResolved: true,
+          reviewerDecision: decision,
+          reviewerJustification: justification,
+          resolvedByUserId: officerId,
+          resolvedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        },
+      };
+    }
+
     return {
-      success: true,
-      finding: {
-        id: findingId,
-        fdrId,
-        riskCode: "RESOLVED_MOCK",
-        severity: "INFO",
-        description: "Mock resolved finding",
-        resolutionState,
-        isResolved: true,
-        reviewerDecision: decision,
-        reviewerJustification: justification,
-        resolvedByUserId: officerId,
-        resolvedAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-      },
+      success: false,
+      error:
+        msg === "FINDING_NOT_IN_DB_FALLBACK"
+          ? `Risk finding '${findingId}' does not exist in PostgreSQL.`
+          : "Database unavailable while resolving risk finding.",
     };
   }
 }

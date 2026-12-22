@@ -66,7 +66,7 @@ export function AppShell({
 }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [currentRole, setCurrentRole] = useState(initialRole || "Regulatory Scrutiny Officer");
+  const currentRole = initialRole || "Unauthenticated Visitor";
 
   useEffect(() => {
     try {
@@ -105,7 +105,6 @@ export function AppShell({
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           currentRole={currentRole}
-          onRoleChange={setCurrentRole}
           portfolioMetrics={portfolioMetrics}
           isCollapsed={isCollapsed}
           onToggleCollapse={handleToggleCollapse}

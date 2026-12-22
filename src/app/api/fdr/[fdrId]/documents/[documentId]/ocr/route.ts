@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -37,13 +37,12 @@ export async function GET(
   const { fdrId, documentId } = await context.params;
 
   // 1. Authenticate user
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Valid authentication is required to inspect OCR extractions." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Valid authentication is required to inspect OCR extractions."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   // 2. Query document and extraction
   let institutionId: string | null = null;
@@ -235,13 +234,12 @@ export async function POST(
   const { fdrId, documentId } = await context.params;
 
   // 1. Authenticate user
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Valid authentication is required to trigger OCR reprocessing." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Valid authentication is required to trigger OCR reprocessing."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   let institutionId: string | null = null;
   let documentFdrId = fdrId;
@@ -297,7 +295,7 @@ export async function POST(
     documentId,
     documentFdrId,
     institutionId,
-    operation: "forensic",
+    operation: "run_pipeline",
   });
   if (!postAuthz.allowed) {
     return authorizationFailureResponse(postAuthz);

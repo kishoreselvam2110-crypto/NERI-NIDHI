@@ -48,6 +48,8 @@ interface FdrControlRoomProps {
     userId: string;
     userName: string;
     userRole: string;
+    regulatoryDesignation?: string | null;
+    accountStatus?: string;
     isRegulatoryOfficer: boolean;
   } | null;
   syntheticDemoMode?: boolean;
@@ -104,8 +106,11 @@ export function FdrControlRoom({
   const isDatabaseOffline =
     connectivityStatus === "UNAVAILABLE" || syncState === "OFFLINE";
 
-  const activeUserRole =
-    currentUser?.userRole || data.scope.role || "Authenticated Operator";
+  const activeUserRole = currentUser
+    ? currentUser.regulatoryDesignation
+      ? `${currentUser.userRole} (${currentUser.regulatoryDesignation})`
+      : currentUser.userRole
+    : data.scope.role || "Unauthenticated Visitor";
 
   const [searchQuery, setSearchQuery] = useState(searchParams.get("query") || "");
   const [statusFilter, setStatusFilter] = useState<string>(searchParams.get("filter") || "ALL");
@@ -217,8 +222,8 @@ export function FdrControlRoom({
   }>({
     isOpen: false,
     fdrId: "",
-    officerId: "usr-officer-01",
-    officerName: "Dr. R. Ramanathan",
+    officerId: "",
+    officerName: "",
     officerRole: "Regulatory Scrutiny Officer",
     isSubmitting: false,
   });
@@ -278,9 +283,6 @@ export function FdrControlRoom({
         fdrId: resolveFindingModal.finding!.fdrId,
         decision: resolveFindingModal.decision,
         justification: resolveFindingModal.justification,
-        officerId: "usr-officer",
-        officerName: "Regulatory Scrutiny Officer",
-        officerRole: "Regulatory Scrutiny Officer",
       });
 
       if (res.success) {
@@ -349,10 +351,6 @@ export function FdrControlRoom({
           amount: inst.amount,
           bankName: inst.bankName,
           ifscCode: inst.ifscCode,
-          officerUserId: "usr-officer",
-          officerName: "Regulatory Scrutiny Officer",
-          officerRole: "Regulatory Scrutiny Officer",
-          
         });
 
         setBankVerifyModal((prev) => ({
@@ -1375,8 +1373,8 @@ export function FdrControlRoom({
               setAssignReviewerModal({
                 isOpen: true,
                 fdrId,
-                officerId: "usr-officer-01",
-                officerName: "Dr. R. Ramanathan",
+                officerId: "",
+                officerName: "",
                 officerRole: "Regulatory Scrutiny Officer",
                 isSubmitting: false,
               })
@@ -2520,42 +2518,74 @@ export function FdrControlRoom({
         </div>
       </Dialog>
 
-      {/* ASSIGN REVIEWER MODAL (PHASE 5.A) */}
+      {/* ASSIGN REVIEWER MODAL (PHASE 5.A / GOVERNANCE 1.5B.3) */}
       <Dialog
         isOpen={assignReviewerModal.isOpen}
         onClose={() => setAssignReviewerModal((prev) => ({ ...prev, isOpen: false }))}
         title="Assign Regulatory Scrutiny Officer"
-        description="Assign responsible scrutiny officer for maturity follow-up and forensic review."
+        description="Assign an active verified regulatory user account to conduct FDR scrutiny. Server enforces role/designation, jurisdiction, and institution conflict checks."
         maxWidth="md"
       >
         <form onSubmit={handleAssignReviewerSubmit} className="space-y-4">
           <div>
+            <label htmlFor="assign-officer-id" className="block text-xs font-medium text-slate-700 dark:text-[#A5B5CA] mb-1">
+              Reviewer User ID (Registry Account ID):
+            </label>
+            <input
+              id="assign-officer-id"
+              type="text"
+              required
+              value={assignReviewerModal.officerId}
+              onChange={(e) =>
+                setAssignReviewerModal((prev) => ({
+                  ...prev,
+                  officerId: e.target.value,
+                }))
+              }
+              placeholder="Enter active regulatory User ID (non-institutional account)"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#26364C] bg-white dark:bg-[#0B1423] text-slate-900 dark:text-[#F0F5FF] font-mono focus:border-[#538BFF] focus:outline-none focus:ring-1 focus:ring-[#538BFF]"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="assign-officer-name" className="block text-xs font-medium text-slate-700 dark:text-[#A5B5CA] mb-1">
+              Reviewer Display Name:
+            </label>
+            <input
+              id="assign-officer-name"
+              type="text"
+              required
+              value={assignReviewerModal.officerName}
+              onChange={(e) =>
+                setAssignReviewerModal((prev) => ({
+                  ...prev,
+                  officerName: e.target.value,
+                }))
+              }
+              placeholder="Officer display name"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#26364C] bg-white dark:bg-[#0B1423] text-slate-900 dark:text-[#F0F5FF] font-medium focus:border-[#538BFF] focus:outline-none focus:ring-1 focus:ring-[#538BFF]"
+            />
+          </div>
+
+          <div>
             <label htmlFor="assign-officer-select" className="block text-xs font-medium text-slate-700 dark:text-[#A5B5CA] mb-1">
-              Assign Officer:
+              Reviewer Statutory Designation:
             </label>
             <select
               id="assign-officer-select"
-              value={assignReviewerModal.officerId}
-              onChange={(e) => {
-                const id = e.target.value;
-                const officers: Record<string, { name: string; role: string }> = {
-                  "usr-officer-01": { name: "Dr. R. Ramanathan", role: "Regulatory Scrutiny Officer" },
-                  "usr-officer-02": { name: "S. Kulkarni", role: "Finance Committee Member" },
-                  "usr-officer-03": { name: "A. Sengupta", role: "Central Audit Inspector" },
-                };
-                const selected = officers[id] || officers["usr-officer-01"];
+              value={assignReviewerModal.officerRole}
+              onChange={(e) =>
                 setAssignReviewerModal((prev) => ({
                   ...prev,
-                  officerId: id,
-                  officerName: selected.name,
-                  officerRole: selected.role,
-                }));
-              }}
+                  officerRole: e.target.value,
+                }))
+              }
               className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-[#26364C] bg-white dark:bg-[#0B1423] text-slate-900 dark:text-[#F0F5FF] font-medium focus:border-[#538BFF] focus:outline-none focus:ring-1 focus:ring-[#538BFF]"
             >
-              <option value="usr-officer-01" className="dark:bg-[#101A2B]">Dr. R. Ramanathan (Regulatory Scrutiny Officer)</option>
-              <option value="usr-officer-02" className="dark:bg-[#101A2B]">S. Kulkarni (Finance Committee Member)</option>
-              <option value="usr-officer-03" className="dark:bg-[#101A2B]">A. Sengupta (Central Audit Inspector)</option>
+              <option value="Regulatory Scrutiny Officer" className="dark:bg-[#101A2B]">Regulatory Scrutiny Officer (SCRUTINY_OFFICER)</option>
+              <option value="Central Audit Inspector" className="dark:bg-[#101A2B]">Central Audit Inspector (CENTRAL_AUDIT_INSPECTOR)</option>
+              <option value="AICTE Regional Director" className="dark:bg-[#101A2B]">AICTE Regional Director (REGIONAL_DIRECTOR)</option>
+              <option value="Assigned Scrutiny Reviewer" className="dark:bg-[#101A2B]">Assigned Scrutiny Reviewer (ASSIGNED_REVIEWER)</option>
             </select>
           </div>
 

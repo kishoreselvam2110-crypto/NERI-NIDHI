@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -23,14 +23,13 @@ export async function GET(
 ) {
   const { fdrId, documentId } = await context.params;
 
-  // 1. Authenticate user
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Valid authentication is required to download documents." },
-      { status: 401 }
-    );
-  }
+  // 1. Authenticate user (fail-closed 401/503)
+  const authResult = await requireApiAuth(
+    req,
+    "Valid authentication is required to download documents."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   // 2. Query document record
   let docRecord: {

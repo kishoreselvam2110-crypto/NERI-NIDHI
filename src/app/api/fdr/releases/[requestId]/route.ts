@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
-import {
-  authorizeInstitutionAccess,
-  resolveAuthContextAsync,
-} from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
+import { authorizeReleaseAction, type ReleaseAction } from "@/lib/fdr/capabilities";
 import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
 import {
   ConcurrencyConflictError,
@@ -10,6 +8,7 @@ import {
   evaluateReleaseReadiness,
 } from "@/lib/fdr/lifecycleService";
 import { calculateDaysDifference } from "@/lib/fdr/calculations";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import prisma from "@/lib/db";
 import type {
   ReleaseRequestStatus,
@@ -25,13 +24,9 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ requestId: string }> }
 ) {
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   const { requestId } = await params;
 
@@ -66,14 +61,44 @@ export async function GET(
     );
   }
 
-  const access = await authorizeInstitutionAccess(
+  const readAuthz = authorizeReleaseAction(
     auth,
-    dbReq.institutionId,
-    `release_request:${requestId}`
+    {
+      id: dbReq.id,
+      fdrId: dbReq.fdrId,
+      institutionId: dbReq.institutionId,
+      status: dbReq.status,
+      governanceVersion: dbReq.governanceVersion,
+      submittedByUserId: dbReq.submittedByUserId,
+      scrutinizedByUserId: dbReq.scrutinizedByUserId,
+      approvedByUserId: dbReq.approvedByUserId,
+      rejectedByUserId: dbReq.rejectedByUserId,
+      disbursedByUserId: dbReq.disbursedByUserId,
+    },
+    {
+      id: dbReq.fdrId,
+      institutionId: dbReq.institutionId,
+      createdByUserId: dbReq.fdr.createdByUserId,
+      institution: dbReq.institution,
+    },
+    "READ"
   );
-  if (!access.allowed) {
+  if (!readAuthz.allowed) {
+    await recordSecurityAuditEvent({
+      eventType:
+        readAuthz.code === "JURISDICTION_DENIED"
+          ? "JURISDICTION_DENIED"
+          : readAuthz.code === "ASSIGNMENT_SCOPE_DENIED"
+          ? "ASSIGNMENT_SCOPE_DENIED"
+          : "CROSS_TENANT_DENIED",
+      severity: "WARNING",
+      userId: auth.userId,
+      actorRole: auth.userRole,
+      targetResource: `release_request:${requestId}`,
+      details: { denialCode: readAuthz.code, reason: readAuthz.reason },
+    });
     return NextResponse.json(
-      { error: "Forbidden", message: access.reason || "Access denied." },
+      { error: "Forbidden", code: readAuthz.code, message: readAuthz.reason || "Access denied." },
       { status: 403 }
     );
   }
@@ -88,6 +113,16 @@ export async function GET(
     statutoryTenureCompleted: dbReq.statutoryTenureCompleted,
     nocIssued: dbReq.nocIssued,
     status: dbReq.status,
+    governanceVersion: dbReq.governanceVersion,
+    submittedByUserId: dbReq.submittedByUserId,
+    scrutinizedByUserId: dbReq.scrutinizedByUserId,
+    scrutinizedAt: dbReq.scrutinizedAt?.toISOString() || null,
+    approvedByUserId: dbReq.approvedByUserId,
+    approvedAt: dbReq.approvedAt?.toISOString() || null,
+    rejectedByUserId: dbReq.rejectedByUserId,
+    rejectedAt: dbReq.rejectedAt?.toISOString() || null,
+    disbursedByUserId: dbReq.disbursedByUserId,
+    disbursedAt: dbReq.disbursedAt?.toISOString() || null,
     submissionDate: dbReq.submissionDate.toISOString(),
     committeeDecisionDate: dbReq.committeeDecisionDate?.toISOString() || null,
     committeeRemarks: dbReq.committeeRemarks,
@@ -157,20 +192,19 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ requestId: string }> }
 ) {
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   const { requestId } = await params;
 
   try {
     const dbReq = await prisma.fdrReleaseRequest.findUnique({
       where: { id: requestId },
-      select: { id: true, institutionId: true },
+      include: {
+        institution: true,
+        fdr: { select: { id: true, institutionId: true, createdByUserId: true } },
+      },
     });
 
     if (!dbReq) {
@@ -180,20 +214,15 @@ export async function POST(
       );
     }
 
-    const access = await authorizeInstitutionAccess(
-      auth,
-      dbReq.institutionId,
-      `release_request:${requestId}`
-    );
-    if (!access.allowed) {
-      return NextResponse.json(
-        { error: "Forbidden", message: access.reason || "Access denied." },
-        { status: 403 }
-      );
-    }
-
     const body = await req.json();
-    const { newStatus, remarks } = body;
+    const {
+      newStatus,
+      remarks,
+      committeeException,
+      committeeExceptionJustification,
+      committeeReference,
+      committeeQuorumIds,
+    } = body;
 
     if (!newStatus) {
       return NextResponse.json(
@@ -202,13 +231,77 @@ export async function POST(
       );
     }
 
+    const actionDecision = authorizeReleaseAction(
+      auth,
+      {
+        id: dbReq.id,
+        fdrId: dbReq.fdrId,
+        institutionId: dbReq.institutionId,
+        status: dbReq.status,
+        governanceVersion: dbReq.governanceVersion,
+        submittedByUserId: dbReq.submittedByUserId,
+        scrutinizedByUserId: dbReq.scrutinizedByUserId,
+        approvedByUserId: dbReq.approvedByUserId,
+        rejectedByUserId: dbReq.rejectedByUserId,
+        disbursedByUserId: dbReq.disbursedByUserId,
+      },
+      {
+        id: dbReq.fdrId,
+        institutionId: dbReq.institutionId,
+        createdByUserId: dbReq.fdr.createdByUserId,
+        institution: dbReq.institution,
+      },
+      newStatus === "SUBMITTED" ? "SUBMIT" : (newStatus as ReleaseAction),
+      {
+        committeeException: committeeException === true,
+        committeeExceptionJustification,
+        committeeReference,
+        committeeQuorumIds,
+        remarks,
+      }
+    );
+
+    if (!actionDecision.allowed) {
+      await recordSecurityAuditEvent({
+        eventType:
+          actionDecision.code === "SOD_VIOLATION" ||
+          actionDecision.code === "COMMITTEE_EXCEPTION_INVALID"
+            ? "SOD_VIOLATION"
+            : actionDecision.code === "JURISDICTION_DENIED"
+            ? "JURISDICTION_DENIED"
+            : "UNAUTHORIZED_RELEASE_DECISION",
+        severity: "CRITICAL",
+        userId: auth.userId,
+        actorRole: auth.userRole,
+        targetResource: `release_request:${requestId}`,
+        details: {
+          newStatus,
+          denialCode: actionDecision.code,
+          reason: actionDecision.reason,
+        },
+      });
+      return NextResponse.json(
+        {
+          error: "Forbidden",
+          code: actionDecision.code,
+          message: actionDecision.reason || "Access denied.",
+        },
+        { status: 403 }
+      );
+    }
+
     const result = await transitionReleaseRequest({
       requestId,
       newStatus: newStatus as ReleaseRequestStatus,
       actor: auth,
       remarks: remarks || "",
+      committeeException: committeeException === true,
+      committeeExceptionJustification,
+      committeeReference,
+      committeeQuorumIds,
     });
 
+    invalidateSyncCache();
     return NextResponse.json({
       success: true,
       data: result.evaluation,
@@ -222,7 +315,14 @@ export async function POST(
       );
     }
     const error = err as Error;
-    const isPermissionDenied = error.message.includes("Permission Denied");
+    const isPermissionDenied =
+      error.message.includes("Permission Denied") ||
+      error.message.includes("Separation of Duties") ||
+      error.message.includes("Jurisdiction Denied") ||
+      error.message.includes("Committee Exception") ||
+      error.message.includes("lacks statutory authority") ||
+      error.message.includes("lacks authority");
+
     if (isPermissionDenied) {
       await recordSecurityAuditEvent({
         eventType: "UNAUTHORIZED_RELEASE_DECISION",

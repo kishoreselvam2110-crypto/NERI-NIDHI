@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import {
-  authorizeInstitutionAccess,
-  resolveAuthContextAsync,
-} from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
+import { authorizeFdrAccess } from "@/lib/fdr/capabilities";
+import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
 import { calculateCompositeFdrRisk } from "@/lib/fdr/riskEngine";
 import type { RiskFindingDto, RiskFindingCategory, RiskFindingSourceAnalysis, RiskFindingResolutionState } from "@/lib/fdr/types";
 
@@ -17,26 +16,23 @@ export async function GET(
 ) {
   const { fdrId } = await context.params;
 
-  // 1. Authenticate user
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required to view FDR risk findings." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Authentication required to view FDR risk findings."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
-  // 2. Query FDR for institution boundary check
-  let fdrInstitutionId: string | null = null;
+  // 2. Query FDR for institution/jurisdiction/assignment boundary check
+  let fdrDb = null;
   let fdrInstrument: { id: string; fdrNumber: string; amount: number; bankName: string } | null = null;
 
   try {
-    const fdrDb = await prisma.fdrInstrument.findUnique({
+    fdrDb = await prisma.fdrInstrument.findUnique({
       where: { id: fdrId },
       include: { institution: true },
     });
     if (fdrDb) {
-      fdrInstitutionId = fdrDb.institutionId;
       fdrInstrument = {
         id: fdrDb.id,
         fdrNumber: fdrDb.fdrNumber,
@@ -56,21 +52,39 @@ export async function GET(
     );
   }
 
-  if (!fdrInstitutionId || !fdrInstrument) {
+  if (!fdrDb || !fdrInstrument) {
     return NextResponse.json(
       { error: "Not Found", code: "FDR_NOT_FOUND", message: `FDR instrument '${fdrId}' does not exist.` },
       { status: 404 }
     );
   }
 
-  const authCheck = await authorizeInstitutionAccess(
+  const decision = authorizeFdrAccess(
     auth,
-    fdrInstitutionId,
-    `fdr:${fdrId}:findings`
+    {
+      id: fdrDb.id,
+      institutionId: fdrDb.institutionId,
+      createdByUserId: fdrDb.createdByUserId,
+      institution: fdrDb.institution,
+    },
+    "READ"
   );
-  if (!authCheck.allowed) {
+  if (!decision.allowed) {
+    await recordSecurityAuditEvent({
+      eventType:
+        decision.code === "JURISDICTION_DENIED"
+          ? "JURISDICTION_DENIED"
+          : decision.code === "ASSIGNMENT_SCOPE_DENIED"
+          ? "ASSIGNMENT_SCOPE_DENIED"
+          : "CROSS_TENANT_DENIED",
+      severity: "WARNING",
+      userId: auth.userId,
+      actorRole: auth.userRole,
+      targetResource: `fdr:${fdrId}:findings`,
+      details: { denialCode: decision.code, reason: decision.reason },
+    });
     return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
+      { error: "Forbidden", code: decision.code, message: decision.reason },
       { status: 403 }
     );
   }

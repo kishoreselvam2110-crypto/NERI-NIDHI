@@ -1309,6 +1309,16 @@ export interface ReleaseRequestDto {
   statutoryTenureCompleted: boolean;
   nocIssued: boolean;
   status: ReleaseRequestStatus;
+  governanceVersion?: number;
+  submittedByUserId?: string | null;
+  scrutinizedByUserId?: string | null;
+  scrutinizedAt?: string | null;
+  approvedByUserId?: string | null;
+  approvedAt?: string | null;
+  rejectedByUserId?: string | null;
+  rejectedAt?: string | null;
+  disbursedByUserId?: string | null;
+  disbursedAt?: string | null;
   submissionDate: string;
   committeeDecisionDate?: string | null;
   committeeRemarks?: string | null;

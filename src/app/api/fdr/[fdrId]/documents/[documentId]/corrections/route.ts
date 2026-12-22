@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -18,14 +19,13 @@ export async function POST(
 ) {
   const { fdrId, documentId } = await context.params;
 
-  // 1. Authenticate reviewer
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Valid authentication is required to submit field corrections." },
-      { status: 401 }
-    );
-  }
+  // 1. Authenticate reviewer (fail-closed 401/503)
+  const authResult = await requireApiAuth(
+    req,
+    "Valid authentication is required to submit field corrections."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   // 2. Parse request body
   let body: {
@@ -125,6 +125,8 @@ export async function POST(
     },
     justification.trim()
   );
+
+  invalidateSyncCache();
 
   return NextResponse.json({
     success: true,

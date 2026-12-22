@@ -246,9 +246,6 @@ export function FdrForensicWorkbench({
         fdrId: resolveModal.finding!.fdrId,
         decision: resolveModal.decision,
         justification: resolveModal.justification,
-        officerId: "usr-officer-01",
-        officerName: "Dr. R. Ramanathan",
-        officerRole: currentRole,
       });
 
       if (res.success) {
@@ -298,9 +295,6 @@ export function FdrForensicWorkbench({
         fieldName: correctionModal.fieldName,
         correctedValue: correctionModal.correctedValue,
         justification: correctionModal.justification,
-        officerId: "usr-officer-01",
-        officerName: "Dr. R. Ramanathan",
-        officerRole: currentRole,
       });
 
       if (res.success) {
@@ -345,9 +339,6 @@ export function FdrForensicWorkbench({
         ifscCode: selectedInstrument.ifscCode,
         issueDate: selectedInstrument.issueDate,
         maturityDate: selectedInstrument.maturityDate,
-        officerUserId: "usr-officer-01",
-        officerName: "Dr. R. Ramanathan",
-        officerRole: currentRole,
         simulationScenario: bankSimModal.scenario,
       });
 

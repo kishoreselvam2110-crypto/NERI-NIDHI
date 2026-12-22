@@ -176,9 +176,6 @@ export function EvidenceDiscrepancyWorkbench({
         fieldName: correctionModal.field.fieldKey,
         correctedValue: correctionModal.correctedValue,
         justification: correctionModal.justification,
-        officerId: "usr-officer-01",
-        officerName: "Dr. R. Ramanathan",
-        officerRole: currentRole || "Regulatory Scrutiny Officer",
       });
 
       showToast({

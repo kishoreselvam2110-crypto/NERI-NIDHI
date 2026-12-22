@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -31,13 +31,12 @@ export async function GET(
   const { fdrId, documentId } = await context.params;
 
   // 1. Authenticate user
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Valid authentication is required to view document metadata." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Valid authentication is required to view document metadata."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   // 2. Query document and metadata
   let docRecord: {
@@ -214,13 +213,12 @@ export async function POST(
 ) {
   const { fdrId, documentId } = await context.params;
 
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Valid authentication is required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Valid authentication is required."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   // Locate document storage key
   let storageKey: string | null = null;
@@ -274,7 +272,7 @@ export async function POST(
     documentId,
     documentFdrId,
     institutionId: fdrInstitutionId,
-    operation: "forensic",
+    operation: "run_pipeline",
   });
   if (!postAuthz.allowed) {
     return authorizationFailureResponse(postAuthz);

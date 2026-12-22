@@ -28,7 +28,9 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
-import { PrismaClient, Prisma } from '@prisma/client';
+import { PrismaClient, Prisma } from '../../../generated/prisma/client.ts';
+import { Pool } from 'pg';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { isActiveAssignmentConflict } from '../errors.ts';
 import { markDatabaseReachable } from '../../db.ts';
 
@@ -69,10 +71,9 @@ if (parsed.hostname !== '127.0.0.1' || parsed.port !== '5434' || parsed.pathname
 // Set process.env.DATABASE_URL for all imported modules
 process.env.DATABASE_URL = isolatedDbUrl;
 
+const isolatedPool = new Pool({ connectionString: isolatedDbUrl });
 const prisma = new PrismaClient({
-  datasources: {
-    db: { url: isolatedDbUrl },
-  },
+  adapter: new PrismaPg(isolatedPool),
 });
 
 describe('FDR Guardian AI - Phase 2.6 Stage 2D: PostgreSQL Runtime Behavior Tests', () => {
@@ -100,6 +101,7 @@ describe('FDR Guardian AI - Phase 2.6 Stage 2D: PostgreSQL Runtime Behavior Test
   after(async () => {
     await cleanupFixtures();
     await prisma.$disconnect();
+    await isolatedPool.end().catch(() => {});
   });
 
   test('2D.1: Target connection strictly verified as isolated PostgreSQL instance', async () => {

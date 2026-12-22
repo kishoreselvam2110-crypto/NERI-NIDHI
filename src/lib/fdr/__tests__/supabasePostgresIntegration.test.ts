@@ -10,7 +10,9 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "../../../generated/prisma/client.ts";
+import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 function ensureDatabaseUrlFromEnvFile(): string {
   if (!process.env.DATABASE_URL) {
@@ -52,10 +54,12 @@ describe("Phase 01 — Live PostgreSQL / Supabase Integration & Persistence", ()
   };
 
   let prismaSession1: PrismaClient;
+  let poolSession1: Pool;
 
   before(async () => {
+    poolSession1 = new Pool({ connectionString: databaseUrl });
     prismaSession1 = new PrismaClient({
-      datasources: { db: { url: databaseUrl } },
+      adapter: new PrismaPg(poolSession1),
     });
     await prismaSession1.$connect();
   });
@@ -70,6 +74,7 @@ describe("Phase 01 — Live PostgreSQL / Supabase Integration & Persistence", ()
       });
     } finally {
       await prismaSession1.$disconnect();
+      await poolSession1.end().catch(() => {});
     }
   });
 
@@ -237,8 +242,9 @@ describe("Phase 01 — Live PostgreSQL / Supabase Integration & Persistence", ()
   });
 
   it("4. Retrieves persisted records cleanly from a fresh PrismaClient session", async () => {
+    const poolSession2 = new Pool({ connectionString: databaseUrl });
     const prismaSession2 = new PrismaClient({
-      datasources: { db: { url: databaseUrl } },
+      adapter: new PrismaPg(poolSession2),
     });
     try {
       const institution = await prismaSession2.institution.findUnique({
@@ -269,6 +275,7 @@ describe("Phase 01 — Live PostgreSQL / Supabase Integration & Persistence", ()
       assert.strictEqual(instFdr.assignments.length, 1);
     } finally {
       await prismaSession2.$disconnect();
+      await poolSession2.end().catch(() => {});
     }
   });
 });

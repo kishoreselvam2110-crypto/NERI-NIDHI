@@ -53,6 +53,7 @@ const MOCKED_SERVICE_TESTS = [
   "src/lib/fdr/__tests__/reactiveSync.test.ts",
   "src/lib/fdr/__tests__/realDataContainment.test.ts",
   "src/lib/fdr/__tests__/riskEngine.test.ts",
+  "src/lib/fdr/__tests__/runtimeGovernanceAndSod.test.ts",
   "src/lib/fdr/__tests__/serviceConfidenceStatus.test.ts",
   "src/lib/fdr/__tests__/stage2StorageRecovery.test.ts",
   "src/lib/fdr/__tests__/stage4HttpIntegration.test.ts",

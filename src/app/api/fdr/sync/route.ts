@@ -2,84 +2,52 @@ import { NextResponse } from "next/server";
 import prisma, { isDatabaseExpectedOnline } from "@/lib/db";
 import {
   authorizeInstitutionAccess,
-  INSTITUTIONAL_USER_ROLES,
-  REGULATORY_SCRUTINY_WRITE_ROLES,
-  resolveAuthContextAsync,
+  requireApiAuth,
+  resolveAuthorizedCommandCenterScope,
 } from "@/lib/fdr/auth";
+import { authorizeForensicAccess, resolveVerifiedIdentity } from "@/lib/fdr/capabilities";
 import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
 import { getCommandCenterData } from "@/lib/fdr/service";
 import { DatabaseUnavailableError } from "@/lib/fdr/errors";
 import { syncPersistentAlerts, resolveAlert, resolveAllAlerts } from "@/lib/fdr/alertEngine";
-import {
-  getCachedSyncResponse,
-  setCachedSyncResponse,
-  invalidateSyncCache,
-} from "@/lib/fdr/syncCache";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import type { FdrSyncResponseDto } from "@/lib/fdr/types";
 
 export const dynamic = "force-dynamic";
 
+const NOTICE_OR_ALERT_DESIGNATIONS = new Set([
+  "SCRUTINY_OFFICER",
+  "REGIONAL_DIRECTOR",
+  "CENTRAL_AUDIT_INSPECTOR",
+  "FINANCE_BANK_LIAISON",
+]);
+
 /**
  * GET /api/fdr/sync
  * Protected Next.js Route Handler for live controlled polling (default 30s interval).
- * Reuses server-side authentication and institutional authorization scoping.
+ * Shared sync micro-cache is disabled to guarantee zero cross-principal payload leakage.
  */
 export async function GET(req: Request) {
-  // 1. Authenticate actor (multi-instance DB session & revocation checked)
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required to query live FDR operations." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Authentication required to query live FDR operations."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
-  // 2. Extract and authorize query scope (never trust user-supplied institutionId alone)
   const { searchParams } = new URL(req.url);
   const requestedInstitutionId = searchParams.get("institutionId") || undefined;
-  let effectiveScope: string | string[] | undefined = requestedInstitutionId;
 
-  if (!auth.isRegulatoryOfficer) {
-    const ownedIds =
-      auth.institutionIds && auth.institutionIds.length > 0
-        ? auth.institutionIds
-        : auth.institutionId
-        ? [auth.institutionId]
-        : [];
-    if (ownedIds.length === 0) {
-      return NextResponse.json(
-        { error: "Forbidden", message: "User account lacks institutional affiliation." },
-        { status: 403 }
-      );
-    }
-    if (requestedInstitutionId) {
-      const check = await authorizeInstitutionAccess(
-        auth,
-        requestedInstitutionId,
-        `/api/fdr/sync?institutionId=${requestedInstitutionId}`
-      );
-      if (!check.allowed) {
-        return NextResponse.json(
-          { error: "Forbidden", message: check.reason || "Cross-institution access denied." },
-          { status: 403 }
-        );
-      }
-      effectiveScope = requestedInstitutionId;
-    } else {
-      effectiveScope = ownedIds.length === 1 ? ownedIds[0] : ownedIds;
-    }
-  } else if (requestedInstitutionId) {
-    const access = await authorizeInstitutionAccess(
-      auth,
-      requestedInstitutionId,
-      `/api/fdr/sync?institutionId=${requestedInstitutionId}`
+  const scope = await resolveAuthorizedCommandCenterScope(
+    auth,
+    requestedInstitutionId,
+    `/api/fdr/sync${requestedInstitutionId ? `?institutionId=${requestedInstitutionId}` : ""}`
+  );
+  if (!scope.allowed) {
+    return NextResponse.json(
+      { error: scope.error, code: scope.code, message: scope.message },
+      { status: scope.status }
     );
-    if (!access.allowed) {
-      return NextResponse.json(
-        { error: "Forbidden", message: access.reason || "Access denied." },
-        { status: 403 }
-      );
-    }
   }
 
   // Check database availability before performing live synchronization
@@ -95,41 +63,28 @@ export async function GET(req: Request) {
     );
   }
 
-  // Check high-speed micro-cache for rapid repeated queries (e.g. tab switches, concurrent tabs)
-  const cacheKey = Array.isArray(effectiveScope)
-    ? effectiveScope.slice().sort().join(",")
-    : effectiveScope || "__ALL__";
-  const cachedPayload = getCachedSyncResponse(cacheKey);
-  if (cachedPayload) {
-    const refreshedPayload = {
-      ...cachedPayload,
-      serverTimestamp: new Date().toISOString(),
-    };
-    return NextResponse.json(refreshedPayload, {
-      headers: {
-        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
-        "X-Sync-Interval": "30",
-        "X-Cache": "HIT",
-        "X-Server-Time": refreshedPayload.serverTimestamp,
-      },
-    });
-  }
-
   try {
-    // 3. Fetch latest metrics snapshot
-    const metrics = await getCommandCenterData(effectiveScope, auth.userRole);
+    // 3. Fetch latest metrics snapshot strictly scoped to active memberships / assignments / jurisdiction
+    const metrics = await getCommandCenterData(
+      scope.institutionFilter,
+      auth.userRole,
+      {
+        mode: scope.mode,
+        institutionFilter: scope.institutionFilter,
+        assignedFdrIds: scope.assignedFdrIds,
+        institutionWhereClause: scope.institutionWhereClause,
+      }
+    );
 
     // 4. Synchronize persistent database-backed alerts with idempotent deduplication
     const alertSync = await syncPersistentAlerts(
       metrics.instruments,
       metrics.unresolvedDiscrepancies,
-      effectiveScope
+      scope.institutionFilter
     );
 
     const activeAlerts = alertSync.activeAlerts;
     const criticalAlertsCount = activeAlerts.filter((a) => a.severity === "CRITICAL").length;
-
-    // Use server's exact timestamp, not client animation timing
     const serverTimestamp = new Date().toISOString();
 
     const responsePayload: FdrSyncResponseDto = {
@@ -149,20 +104,20 @@ export async function GET(req: Request) {
       recentAuditEvents: metrics.recentAuditEvents,
     };
 
-    // Store in micro-cache with 3-second TTL
-    setCachedSyncResponse(cacheKey, responsePayload, 3000);
-
     return NextResponse.json(responsePayload, {
       headers: {
         "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
         "X-Sync-Interval": "30",
-        "X-Cache": "MISS",
+        "X-Cache": "DISABLED",
         "X-Server-Time": serverTimestamp,
       },
     });
   } catch (err: unknown) {
     const error = err as Error;
-    const errorCode = typeof err === "object" && err !== null && "code" in err ? String((err as { code: unknown }).code) : undefined;
+    const errorCode =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code: unknown }).code)
+        : undefined;
     if (
       error instanceof DatabaseUnavailableError ||
       errorCode === "DATABASE_UNAVAILABLE" ||
@@ -193,30 +148,42 @@ export async function GET(req: Request) {
 
 /**
  * POST /api/fdr/sync
- * Performs live state actions (e.g. resolve alert, dismiss notice).
+ * Performs authorized state actions (notice issuance, alert resolution) with strict jurisdiction & SoD enforcement.
  */
 export async function POST(req: Request) {
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
+
+  const identity = resolveVerifiedIdentity(auth);
+  if (!identity.valid || !identity.role) {
     return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
+      { error: "Forbidden", message: identity.reason || "Invalid principal authority." },
+      { status: 403 }
     );
   }
 
   if (
-    !REGULATORY_SCRUTINY_WRITE_ROLES.has(auth.userRole) &&
-    !INSTITUTIONAL_USER_ROLES.has(auth.userRole)
+    identity.role === "applicant" ||
+    !identity.designation ||
+    !NOTICE_OR_ALERT_DESIGNATIONS.has(identity.designation)
   ) {
     await recordSecurityAuditEvent({
-      eventType: "PRIVILEGE_ESCALATION_DENIED",
+      eventType:
+        identity.designation === "SYSTEM_ADMIN"
+          ? "SOD_VIOLATION"
+          : "PRIVILEGE_ESCALATION_DENIED",
       severity: "WARNING",
       userId: auth.userId,
       actorRole: auth.userRole,
       targetResource: "/api/fdr/sync",
+      details: { designation: identity.designation },
     });
     return NextResponse.json(
-      { error: "Forbidden", message: `Role '${auth.userRole}' is not authorized to mutate alerts.` },
+      {
+        error: "Forbidden",
+        message: `Role '${auth.userRole}' (${identity.designation ?? "institutional"}) is not authorized to mutate alerts or issue statutory notices.`,
+      },
       { status: 403 }
     );
   }
@@ -235,7 +202,17 @@ export async function POST(req: Request) {
 
       const existingAlert = await prisma.fdrAlert.findUnique({
         where: { id: alertId },
-        select: { id: true, institutionId: true, fdrId: true, title: true, severity: true },
+        include: {
+          institution: {
+            select: {
+              id: true,
+              regionCode: true,
+              state: true,
+              district: true,
+              verificationStatus: true,
+            },
+          },
+        },
       });
 
       if (!existingAlert) {
@@ -247,8 +224,9 @@ export async function POST(req: Request) {
 
       const access = await authorizeInstitutionAccess(
         auth,
-        existingAlert.institutionId,
-        `alert:notice:${alertId}`
+        existingAlert.institution,
+        `alert:notice:${alertId}`,
+        "READ"
       );
       if (!access.allowed) {
         return NextResponse.json(
@@ -267,7 +245,10 @@ export async function POST(req: Request) {
         action: "STATUTORY_NOTICE_ISSUED",
         entityType: "FDR_ALERT",
         entityId: existingAlert.id,
-        reason: typeof note === "string" && note.trim() ? note.trim() : `Formal escalation notice dispatched for '${existingAlert.title}'.`,
+        reason:
+          typeof note === "string" && note.trim()
+            ? note.trim()
+            : `Formal escalation notice dispatched for '${existingAlert.title}'.`,
         details: {
           alertId: existingAlert.id,
           alertTitle: existingAlert.title,
@@ -292,7 +273,20 @@ export async function POST(req: Request) {
 
       const existingAlert = await prisma.fdrAlert.findUnique({
         where: { id: alertId },
-        select: { id: true, institutionId: true },
+        include: {
+          fdr: {
+            select: { id: true, institutionId: true, createdByUserId: true },
+          },
+          institution: {
+            select: {
+              id: true,
+              regionCode: true,
+              state: true,
+              district: true,
+              verificationStatus: true,
+            },
+          },
+        },
       });
 
       if (!existingAlert) {
@@ -302,14 +296,20 @@ export async function POST(req: Request) {
         );
       }
 
-      const access = await authorizeInstitutionAccess(
+      const decision = authorizeForensicAccess(
         auth,
-        existingAlert.institutionId,
-        `alert:${alertId}`
+        {
+          id: existingAlert.fdrId || existingAlert.id,
+          institutionId: existingAlert.institutionId,
+          createdByUserId: existingAlert.fdr?.createdByUserId,
+          institution: existingAlert.institution,
+        },
+        "RESOLVE_FINDING",
+        { findingRiskCode: existingAlert.alertType }
       );
-      if (!access.allowed) {
+      if (!decision.allowed) {
         return NextResponse.json(
-          { error: "Forbidden", message: access.reason || "Cross-institution alert mutation denied." },
+          { error: "Forbidden", message: decision.reason || "Jurisdiction or SoD check failed." },
           { status: 403 }
         );
       }
@@ -331,37 +331,48 @@ export async function POST(req: Request) {
     }
 
     if (action === "RESOLVE_ALL_ALERTS") {
-      let targetScope: string | string[] | undefined = institutionId;
-      if (!auth.isRegulatoryOfficer) {
-        const ownedIds =
-          auth.institutionIds && auth.institutionIds.length > 0
-            ? auth.institutionIds
-            : auth.institutionId
-            ? [auth.institutionId]
-            : [];
-        if (ownedIds.length === 0) {
-          return NextResponse.json(
-            { error: "Forbidden", message: "User account lacks institutional affiliation." },
-            { status: 403 }
-          );
-        }
-        if (institutionId) {
-          const access = await authorizeInstitutionAccess(
-            auth,
-            institutionId,
-            `alerts:resolve-all:${institutionId}`
-          );
-          if (!access.allowed) {
-            return NextResponse.json(
-              { error: "Forbidden", message: access.reason || "Cross-institution alert mutation denied." },
-              { status: 403 }
-            );
-          }
-          targetScope = institutionId;
-        } else {
-          targetScope = ownedIds.length === 1 ? ownedIds[0] : ownedIds;
+      if (
+        identity.designation !== "SCRUTINY_OFFICER" &&
+        identity.designation !== "REGIONAL_DIRECTOR" &&
+        identity.designation !== "CENTRAL_AUDIT_INSPECTOR"
+      ) {
+        return NextResponse.json(
+          {
+            error: "Forbidden",
+            message: `Designation '${identity.designation}' lacks batch alert resolution authority.`,
+          },
+          { status: 403 }
+        );
+      }
+
+      const scope = await resolveAuthorizedCommandCenterScope(
+        auth,
+        institutionId,
+        `alerts:resolve-all:${institutionId || "scoped"}`
+      );
+      if (!scope.allowed) {
+        return NextResponse.json(
+          { error: scope.error, message: scope.message },
+          { status: scope.status }
+        );
+      }
+
+      let targetScope: string | string[] | undefined = scope.institutionFilter;
+      if (scope.mode === "JURISDICTION") {
+        const scopedInsts = await prisma.institution.findMany({
+          where: scope.institutionWhereClause,
+          select: { id: true },
+        });
+        targetScope = scopedInsts.map((i) => i.id);
+        if (targetScope.length === 0) {
+          return NextResponse.json({
+            success: true,
+            message: "Resolved 0 alerts in scope.",
+            resolvedCount: 0,
+          });
         }
       }
+
       const res = await resolveAllAlerts(targetScope);
       invalidateSyncCache();
       return NextResponse.json({

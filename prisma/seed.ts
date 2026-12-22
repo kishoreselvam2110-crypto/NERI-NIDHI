@@ -1,18 +1,41 @@
-import { PrismaClient } from "@prisma/client";
+import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client.ts";
 
-const prisma = new PrismaClient();
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error("DATABASE_URL is required to execute prisma/seed.ts.");
+}
+
+const pool = new Pool({ connectionString });
+const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
 async function main() {
   console.log("🌱 Starting FDR Guardian database seed...");
 
-  // 1. Create System Admin & Officer Users
+  // 1. Create Officer & Institutional Users with explicit governance metadata
   const officerUser = await prisma.user.upsert({
     where: { email: "officer@regulatory.gov.in" },
     update: {},
     create: {
       email: "officer@regulatory.gov.in",
+      displayName: "Dr. R. Ramanathan",
       password_hash: "argon2id$mock_hash_for_officer_demo_only",
       role: "scrutiny_officer",
+      accountStatus: "ACTIVE",
+      regulatoryDesignation: "SCRUTINY_OFFICER",
+    },
+  });
+
+  await prisma.regulatoryJurisdictionScope.upsert({
+    where: { id: "scope-seed-officer-global" },
+    update: {},
+    create: {
+      id: "scope-seed-officer-global",
+      userId: officerUser.id,
+      scopeType: "GLOBAL",
+      status: "ACTIVE",
+      grantReason: "Seeded regulatory oversight scope for synthetic demonstration fixtures",
     },
   });
 
@@ -21,8 +44,11 @@ async function main() {
     update: {},
     create: {
       email: "trustee@vidya.edu.in",
+      displayName: "Institutional Trustee",
       password_hash: "argon2id$mock_hash_for_applicant_demo_only",
       role: "applicant",
+      accountStatus: "ACTIVE",
+      regulatoryDesignation: null,
     },
   });
 
@@ -36,6 +62,8 @@ async function main() {
       name: "Apex Institute of Technology [Synthetic]",
       trustName: "Vidya Educational Trust [Synthetic]",
       landAreaAcres: 12.5,
+      verificationStatus: "VERIFIED",
+      registrationProvenance: "ADMIN_PROVISIONED",
     },
   });
 
@@ -48,10 +76,38 @@ async function main() {
       name: "Bharat College of Research [Synthetic]",
       trustName: "Bharat Rural Education Society [Synthetic]",
       landAreaAcres: 6.8,
+      verificationStatus: "VERIFIED",
+      registrationProvenance: "ADMIN_PROVISIONED",
     },
   });
 
-  // 3. Seed FDR Instruments
+  await prisma.userInstitutionMembership.upsert({
+    where: { id: "memb-seed-apex" },
+    update: {},
+    create: {
+      id: "memb-seed-apex",
+      userId: applicantUser.id,
+      institutionId: apexInst.id,
+      membershipRole: "INSTITUTION_ADMIN",
+      status: "ACTIVE",
+      isPrimary: true,
+    },
+  });
+
+  await prisma.userInstitutionMembership.upsert({
+    where: { id: "memb-seed-bharat" },
+    update: {},
+    create: {
+      id: "memb-seed-bharat",
+      userId: applicantUser.id,
+      institutionId: bharatInst.id,
+      membershipRole: "INSTITUTION_NODAL_OFFICER",
+      status: "ACTIVE",
+      isPrimary: false,
+    },
+  });
+
+  // 3. Seed FDR Instruments with creator provenance
   const now = new Date();
   const fdr1Mat = new Date(now);
   fdr1Mat.setDate(now.getDate() + 14); // Maturing in 14 days
@@ -65,6 +121,7 @@ async function main() {
     create: {
       id: "fdr-synth-101",
       institutionId: apexInst.id,
+      createdByUserId: applicantUser.id,
       fdrNumber: "FDR-2021-SBI-88210",
       bankName: "State Bank of India",
       branchName: "Industrial Finance Branch, Bengaluru",

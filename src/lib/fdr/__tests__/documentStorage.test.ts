@@ -185,20 +185,41 @@ describe("FDR Private Storage Vault - Isolation & Integrity", () => {
 });
 
 describe("FDR Authorization - Institutional Scoping & Regulatory Roles", () => {
-  it("should grant central regulatory officers universal institution access", () => {
+  it("should grant central regulatory officers oversight only when holding active jurisdiction scope", () => {
     for (const role of CENTRAL_REGULATORY_ROLES) {
-      const officer = {
+      const scopedOfficer = {
         userId: "usr-reg-01",
         userName: "Officer Test",
         userRole: role,
+        regulatoryDesignation:
+          role === "admin"
+            ? ("SYSTEM_ADMIN" as const)
+            : role === "scrutiny_officer"
+            ? ("SCRUTINY_OFFICER" as const)
+            : role === "evc_inspector"
+            ? ("EVC_FIELD_INSPECTOR" as const)
+            : undefined,
+        jurisdictionScopes: [
+          {
+            scopeType: "GLOBAL" as const,
+            status: "ACTIVE" as const,
+            effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+          },
+        ],
         isRegulatoryOfficer: true,
       };
 
-      const checkA = verifyFdrAccess(officer, "inst-apex-01");
+      const checkA = verifyFdrAccess(scopedOfficer, "inst-apex-01");
       assert.strictEqual(checkA.allowed, true);
 
-      const checkB = verifyFdrAccess(officer, "inst-bharat-02");
+      const checkB = verifyFdrAccess(scopedOfficer, "inst-bharat-02");
       assert.strictEqual(checkB.allowed, true);
+
+      const unscopedOfficer = {
+        ...scopedOfficer,
+        jurisdictionScopes: [],
+      };
+      assert.strictEqual(verifyFdrAccess(unscopedOfficer, "inst-apex-01").allowed, false);
     }
   });
 

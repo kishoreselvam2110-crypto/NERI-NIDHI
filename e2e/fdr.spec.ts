@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient } from "../src/generated/prisma/client";
+import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { hashPassword } from "../src/lib/auth/password";
 
@@ -53,6 +55,7 @@ const WORKSPACE_TABS = [
 ];
 
 let prisma: PrismaClient | null = null;
+let pool: Pool | null = null;
 
 async function cleanupFixtures() {
   if (!prisma) return;
@@ -76,6 +79,12 @@ async function cleanupFixtures() {
   await prisma.fdrInstrument.deleteMany({ where: { id: { in: fdrIds } } }).catch(() => {});
   await prisma.authSession.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
   await prisma.revokedSession.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
+  await prisma.regulatoryJurisdictionScope
+    .deleteMany({ where: { userId: { in: userIds } } })
+    .catch(() => {});
+  await prisma.userInstitutionMembership
+    .deleteMany({ where: { userId: { in: userIds } } })
+    .catch(() => {});
   await prisma.institution.deleteMany({ where: { id: { in: instIds } } }).catch(() => {});
   await prisma.user.deleteMany({ where: { id: { in: userIds } } }).catch(() => {});
 }
@@ -83,7 +92,8 @@ async function cleanupFixtures() {
 test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () => {
   test.beforeAll(async () => {
     if (!hasDisposableDb) return;
-    prisma = new PrismaClient({ datasources: { db: { url: disposableDbUrl } } });
+    pool = new Pool({ connectionString: disposableDbUrl });
+    prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
     await cleanupFixtures();
 
     const passwordHash = await hashPassword(TEST_IDS.password);
@@ -94,20 +104,35 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
           email: TEST_IDS.officerEmail,
           password_hash: passwordHash,
           role: "scrutiny_officer",
+          regulatoryDesignation: "SCRUTINY_OFFICER",
+          accountStatus: "ACTIVE",
         },
         {
           id: TEST_IDS.userAlpha,
           email: TEST_IDS.alphaEmail,
           password_hash: passwordHash,
           role: "applicant",
+          accountStatus: "ACTIVE",
         },
         {
           id: TEST_IDS.userBeta,
           email: TEST_IDS.betaEmail,
           password_hash: passwordHash,
           role: "applicant",
+          accountStatus: "ACTIVE",
         },
       ],
+    });
+
+    await prisma.regulatoryJurisdictionScope.create({
+      data: {
+        userId: TEST_IDS.userOfficer,
+        scopeType: "GLOBAL",
+        status: "ACTIVE",
+        effectiveFrom: new Date("2025-01-01T00:00:00Z"),
+        grantedByUserId: TEST_IDS.userOfficer,
+        grantReason: "Playwright E2E officer scope",
+      },
     });
 
     await prisma.institution.createMany({
@@ -169,6 +194,9 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
     await cleanupFixtures();
     if (prisma) {
       await prisma.$disconnect();
+    }
+    if (pool) {
+      await pool.end().catch(() => {});
     }
   });
 

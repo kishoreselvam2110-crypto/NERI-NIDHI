@@ -79,7 +79,7 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
       {
         headers: {
           "x-user-id": "usr-applicant",
-          "x-user-role": "College Applicant",
+          "x-user-role": "applicant",
           "x-user-name": "Applicant User",
         },
         params: { fdrId: "fdr-test-inst-01" },
@@ -106,7 +106,9 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
       {
         headers: {
           "x-user-id": "usr-officer-01",
-          "x-user-role": "Regulatory Scrutiny Officer",
+          "x-user-role": "scrutiny_officer",
+          "x-regulatory-designation": "SCRUTINY_OFFICER",
+          "x-jurisdiction-scopes": "GLOBAL",
         },
         params: { fdrId: "fdr-test-inst-01" },
       }
@@ -132,7 +134,9 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
       {
         headers: {
           "x-user-id": "usr-officer-01",
-          "x-user-role": "Regulatory Scrutiny Officer",
+          "x-user-role": "scrutiny_officer",
+          "x-regulatory-designation": "SCRUTINY_OFFICER",
+          "x-jurisdiction-scopes": "GLOBAL",
         },
         params: { fdrId: "fdr-test-inst-01" },
       }
@@ -159,7 +163,9 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
       {
         headers: {
           "x-user-id": "usr-officer-01",
-          "x-user-role": "Regulatory Scrutiny Officer",
+          "x-user-role": "scrutiny_officer",
+          "x-regulatory-designation": "SCRUTINY_OFFICER",
+          "x-jurisdiction-scopes": "GLOBAL",
         },
         params: { fdrId: "fdr-test-inst-01" },
       }
@@ -181,7 +187,9 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
       {
         headers: {
           "x-user-id": "usr-officer-01",
-          "x-user-role": "Regulatory Scrutiny Officer",
+          "x-user-role": "scrutiny_officer",
+          "x-regulatory-designation": "SCRUTINY_OFFICER",
+          "x-jurisdiction-scopes": "GLOBAL",
         },
       }
     );
@@ -202,7 +210,9 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
       {
         headers: {
           "x-user-id": "usr-officer-01",
-          "x-user-role": "Regulatory Scrutiny Officer",
+          "x-user-role": "scrutiny_officer",
+          "x-regulatory-designation": "SCRUTINY_OFFICER",
+          "x-jurisdiction-scopes": "GLOBAL",
         },
       }
     );
@@ -220,7 +230,9 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
       {
         headers: {
           "x-user-id": "usr-officer-01",
-          "x-user-role": "Regulatory Scrutiny Officer",
+          "x-user-role": "scrutiny_officer",
+          "x-regulatory-designation": "SCRUTINY_OFFICER",
+          "x-jurisdiction-scopes": "GLOBAL",
         },
         params: { fdrId: "fdr-test-inst-01" },
       }
@@ -242,7 +254,9 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
       {
         headers: {
           "x-user-id": "usr-officer-01",
-          "x-user-role": "Regulatory Scrutiny Officer",
+          "x-user-role": "scrutiny_officer",
+          "x-regulatory-designation": "SCRUTINY_OFFICER",
+          "x-jurisdiction-scopes": "GLOBAL",
         },
       }
     );
@@ -287,7 +301,9 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
       {
         headers: {
           "x-user-id": "usr-officer-01",
-          "x-user-role": "Regulatory Scrutiny Officer",
+          "x-user-role": "scrutiny_officer",
+          "x-regulatory-designation": "SCRUTINY_OFFICER",
+          "x-jurisdiction-scopes": "GLOBAL",
         },
         params: { fdrId: "fdr-nonexistent" },
       }
@@ -327,14 +343,28 @@ describe("FDR Guardian AI - Phase 2.5 Stage 4: BLK-24-05 HTTP Integration Test S
     assert.strictEqual(denial.allowed, false, "Applicant must be denied access to a different institution's FDR");
     assert.ok(denial.reason?.includes("not authorized"), "Denial reason must document unauthorized tenant access");
 
-    // Regulatory officer oversight check
+    // Regulatory officer oversight check (requires active jurisdiction scope)
     const officerActor = {
       userId: "usr-reg-officer",
       userName: "Scrutiny Officer",
       userRole: "scrutiny_officer",
+      regulatoryDesignation: "SCRUTINY_OFFICER" as const,
+      jurisdictionScopes: [
+        {
+          scopeType: "GLOBAL" as const,
+          status: "ACTIVE" as const,
+          effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+        },
+      ],
       isRegulatoryOfficer: true,
     };
     const officerAccess = verifyFdrAccess(officerActor, "inst-beta");
-    assert.strictEqual(officerAccess.allowed, true, "Regulatory officer must have statutory cross-institution oversight");
+    assert.strictEqual(officerAccess.allowed, true, "Scoped regulatory officer must have statutory oversight");
+
+    const unscopedOfficerAccess = verifyFdrAccess(
+      { ...officerActor, jurisdictionScopes: [] },
+      "inst-beta"
+    );
+    assert.strictEqual(unscopedOfficerAccess.allowed, false, "Unscoped regulatory officer must be denied");
   });
 });

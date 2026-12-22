@@ -274,8 +274,17 @@ describe("FDR Guardian AI — Phase 2.7 Stage 1: Core IAM & Authentication Secur
     const { token } = createSession({
       userId: "usr-cookie-officer",
       email: "reg.officer@aicte.gov.in",
-      role: "Regulatory Scrutiny Officer",
+      role: "scrutiny_officer",
+      regulatoryDesignation: "SCRUTINY_OFFICER",
+      accountStatus: "ACTIVE",
       institutionId: undefined,
+      jurisdictionScopes: [
+        {
+          scopeType: "GLOBAL",
+          status: "ACTIVE",
+          effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+        },
+      ],
       isRegulatoryOfficer: true,
     });
 
@@ -288,6 +297,7 @@ describe("FDR Guardian AI — Phase 2.7 Stage 1: Core IAM & Authentication Secur
     const auth = resolveAuthContext(cookieReq);
     assert.ok(auth, "Must resolve valid AuthContext from verified session cookie");
     assert.strictEqual(auth?.userId, "usr-cookie-officer");
+    assert.strictEqual(auth?.regulatoryDesignation, "SCRUTINY_OFFICER");
     assert.strictEqual(auth?.isRegulatoryOfficer, true);
   });
 
@@ -326,16 +336,32 @@ describe("FDR Guardian AI — Phase 2.7 Stage 1: Core IAM & Authentication Secur
   // 5. OBJECT-LEVEL AUTHORIZATION & TENANCY BOUNDARY (RBAC)
   // =========================================================================
 
-  it("5.1: Regulatory officers are permitted cross-institution oversight", () => {
-    const regOfficer = {
+  it("5.1: Regulatory officers require explicit jurisdiction scope for cross-institution oversight", () => {
+    const scopedOfficer = {
       userId: "usr-reg-01",
       userName: "Officer Raman",
-      userRole: "Regulatory Scrutiny Officer",
+      userRole: "scrutiny_officer",
+      regulatoryDesignation: "SCRUTINY_OFFICER" as const,
+      jurisdictionScopes: [
+        {
+          scopeType: "GLOBAL" as const,
+          status: "ACTIVE" as const,
+          effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+        },
+      ],
       isRegulatoryOfficer: true,
     };
 
-    const check = verifyFdrAccess(regOfficer, "inst-target-999");
+    const check = verifyFdrAccess(scopedOfficer, "inst-target-999");
     assert.strictEqual(check.allowed, true);
+
+    const unscopedOfficer = {
+      ...scopedOfficer,
+      jurisdictionScopes: [],
+    };
+    const denied = verifyFdrAccess(unscopedOfficer, "inst-target-999");
+    assert.strictEqual(denied.allowed, false);
+    assert.strictEqual(denied.code, "JURISDICTION_DENIED");
   });
 
   it("5.2: Institutional applicant is permitted access only to their own institution", () => {

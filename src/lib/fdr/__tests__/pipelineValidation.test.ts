@@ -391,17 +391,31 @@ describe("Phase 4: End-to-End Document Pipeline Validation", () => {
     assert.ok(accessCheck.reason?.includes("Access Denied"));
   });
 
-  it("allows central regulatory officers to access documents across institutions for scrutiny", () => {
+  it("allows jurisdiction-scoped regulatory officers to access documents across institutions for scrutiny", () => {
     const officerAuth = {
       userId: "usr-officer-01",
       userName: "Dr. R. Ramanathan",
-      userRole: "Regulatory Scrutiny Officer",
+      userRole: "scrutiny_officer",
+      regulatoryDesignation: "SCRUTINY_OFFICER" as const,
       institutionId: undefined,
+      jurisdictionScopes: [
+        {
+          scopeType: "GLOBAL" as const,
+          status: "ACTIVE" as const,
+          effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+        },
+      ],
       isRegulatoryOfficer: true,
     };
 
     const accessCheck = verifyFdrAccess(officerAuth, "inst-synth-001");
     assert.equal(accessCheck.allowed, true);
+
+    const unscopedCheck = verifyFdrAccess(
+      { ...officerAuth, jurisdictionScopes: [] },
+      "inst-synth-001"
+    );
+    assert.equal(unscopedCheck.allowed, false);
   });
 
   after(async () => {

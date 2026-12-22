@@ -74,7 +74,8 @@ describe("FDR Guardian AI - Phase 2.3 Durable Persistence & Lien Integrity Suite
       "Assignment must be created via transaction client tx"
     );
     assert.strictEqual(
-      content.includes("tx.fdrAuditLog.create({"),
+      content.includes("tx.fdrAuditLog.create({") ||
+        content.includes("recordFdrAuditLogTx(tx,"),
       true,
       "Audit log must be created via transaction client tx"
     );

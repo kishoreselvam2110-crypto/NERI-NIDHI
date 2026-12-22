@@ -19,7 +19,6 @@ import { StatusIndicator, type StatusIndicatorState } from "@/components/ui/Stat
 import { Dialog, DialogFooter } from "@/components/ui/Dialog";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { cn } from "@/lib/utils";
 import {
   getConnectivityDisplayInfo,
   resolveDatabaseConnectivityStatus,
@@ -38,7 +37,6 @@ interface TopHeaderProps {
   syncError?: string | null;
   isSyncing?: boolean;
   onSelectAlertInstrument?: (fdrNumber: string) => void;
-  onOpenRoleModal?: () => void;
   dataSource?: "database" | "synthetic_seed";
   lastSuccessfulSyncTime?: Date | null;
   lastSyncTime?: Date | null;
@@ -61,7 +59,6 @@ export function TopHeader({
   syncError,
   isSyncing = false,
   onSelectAlertInstrument,
-  onOpenRoleModal,
   dataSource = "database",
   lastSuccessfulSyncTime,
   lastSyncTime,
@@ -282,25 +279,20 @@ export function TopHeader({
               ) : null}
             </button>
 
-            {/* Officer Persona Badge */}
+            {/* Verified Session Identity Badge (Read-only, Server-Enforced) */}
             <div
-              onClick={onOpenRoleModal}
-              role={onOpenRoleModal ? "button" : undefined}
-              tabIndex={onOpenRoleModal ? 0 : undefined}
-              className={cn(
-                "flex items-center gap-2 pl-1 sm:border-l sm:border-slate-200 dark:sm:border-[#26364C] sm:pl-3",
-                onOpenRoleModal && "cursor-pointer rounded-lg p-1 hover:bg-slate-100 dark:hover:bg-[#142136] transition-colors"
-              )}
+              className="flex items-center gap-2 pl-1 sm:border-l sm:border-slate-200 dark:sm:border-[#26364C] sm:pl-3"
+              title={`Authenticated Session Role: ${currentRole}`}
             >
               <div className="w-8 h-8 rounded-full bg-blue-700 dark:bg-[#142136] text-white dark:text-[#8FB4FF] font-bold text-xs flex items-center justify-center font-sans shrink-0 border border-transparent dark:border-[#538BFF]/40">
                 {currentRole.charAt(0)}
               </div>
               <div className="hidden xl:block min-w-0">
-                <span className="text-xs font-semibold text-slate-900 dark:text-[#F0F5FF] truncate block leading-tight">
-                  {currentRole.split(" ")[0]}
+                <span className="text-xs font-semibold text-slate-900 dark:text-[#F0F5FF] truncate block leading-tight max-w-[160px]">
+                  {currentRole}
                 </span>
                 <span className="text-[10px] text-blue-700 dark:text-[#91A4BE] font-sans font-medium truncate block">
-                  Scrutiny Desk
+                  Verified Identity
                 </span>
               </div>
             </div>
@@ -322,7 +314,6 @@ export function TopHeader({
       <GlobalSearchModal
         isOpen={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        onOpenRoleModal={onOpenRoleModal}
       />
 
       {/* Keyboard Shortcuts Dialog Modal (?) */}

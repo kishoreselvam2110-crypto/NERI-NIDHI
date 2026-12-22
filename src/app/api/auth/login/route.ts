@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseReachable } from "@/lib/db";
 import { verifyPassword, hashPassword, needsRehash } from "@/lib/auth/password";
-import { createSessionDurable, createSessionCookie } from "@/lib/auth/session";
+import {
+  createSessionDurable,
+  createSessionCookie,
+  hydrateSessionClaimsFromDbUser,
+  SESSION_USER_AUTHORITY_SELECT,
+  type DbAuthorityUserRecord,
+} from "@/lib/auth/session";
+import { validateRoleDesignationConsistency } from "@/lib/fdr/capabilities";
 import {
   checkRateLimitDurable,
   recordFailedAttemptDurable,
@@ -9,7 +16,6 @@ import {
 } from "@/lib/auth/rateLimiter";
 import { buildAuthServiceErrorResponse } from "@/lib/auth/authHttpErrors";
 import { extractClientIp, recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
-import { CENTRAL_REGULATORY_ROLES } from "@/lib/fdr/auth";
 
 export async function POST(req: Request) {
   let body: unknown;
@@ -70,11 +76,14 @@ export async function POST(req: Request) {
       );
     }
 
-    // 2. Query user from PostgreSQL with institutional ownership & security state
-    const user = await prisma.user.findUnique({
+    // 2. Query user from PostgreSQL with memberships, jurisdiction scopes, and assignments
+    const user = (await prisma.user.findUnique({
       where: { email: normalizedEmail },
-      include: { institutions: true },
-    });
+      select: {
+        ...SESSION_USER_AUTHORITY_SELECT,
+        password_hash: true,
+      },
+    })) as (DbAuthorityUserRecord & { password_hash: string }) | null;
     markDatabaseReachable();
 
     // 3. Constant-time password verification
@@ -115,6 +124,57 @@ export async function POST(req: Request) {
       );
     }
 
+    // 3a. Enforce accountStatus and role/designation invariants fail-closed
+    if (user.accountStatus !== "ACTIVE") {
+      await recordSecurityAuditEvent({
+        eventType: "LOGIN_FAILED",
+        severity: "CRITICAL",
+        userId: user.id,
+        email: normalizedEmail,
+        actorRole: user.role,
+        ipAddress: clientIp,
+        targetResource: "/api/auth/login",
+        details: { accountStatus: user.accountStatus, reason: "ACCOUNT_NOT_ACTIVE" },
+      });
+      return NextResponse.json(
+        {
+          error: "Forbidden",
+          code: "ACCOUNT_NOT_ACTIVE",
+          message: `User account is ${user.accountStatus} and cannot establish a session.`,
+        },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const pairCheck = validateRoleDesignationConsistency(
+      user.role,
+      user.regulatoryDesignation
+    );
+    if (!pairCheck.valid) {
+      await recordSecurityAuditEvent({
+        eventType: "PRIVILEGE_ESCALATION_DENIED",
+        severity: "CRITICAL",
+        userId: user.id,
+        email: normalizedEmail,
+        actorRole: user.role,
+        ipAddress: clientIp,
+        targetResource: "/api/auth/login",
+        details: {
+          role: user.role,
+          regulatoryDesignation: user.regulatoryDesignation,
+          reason: pairCheck.reason,
+        },
+      });
+      return NextResponse.json(
+        {
+          error: "Forbidden",
+          code: "ROLE_DESIGNATION_INVALID",
+          message: "Account governance metadata is inconsistent; please contact administrator.",
+        },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
     // 4. Reset rate limiting on successful authentication
     await Promise.all([
       resetRateLimitDurable(ipAccountKey),
@@ -134,18 +194,23 @@ export async function POST(req: Request) {
       }
     }
 
-    // 5. Create durable multi-instance session bound to authoritative DB roles & institutions
-    const institutionIds = (user.institutions || []).map((i) => i.id);
-    const institutionId = institutionIds[0];
-    const isRegulatoryOfficer = CENTRAL_REGULATORY_ROLES.includes(user.role);
+    // 5. Hydrate authoritative scopes & create durable multi-instance session
+    const hydrated = hydrateSessionClaimsFromDbUser(user);
 
     const { token, session } = await createSessionDurable({
       userId: user.id,
       email: user.email,
+      displayName: hydrated.displayName,
       role: user.role,
-      institutionId,
-      institutionIds,
-      isRegulatoryOfficer,
+      accountStatus: hydrated.accountStatus,
+      regulatoryDesignation: hydrated.regulatoryDesignation,
+      institutionId: hydrated.institutionId,
+      institutionIds: hydrated.institutionIds,
+      activeMemberships: hydrated.activeMemberships,
+      hasAnyPersistedMemberships: hydrated.hasAnyPersistedMemberships,
+      jurisdictionScopes: hydrated.jurisdictionScopes,
+      assignedFdrIds: hydrated.assignedFdrIds,
+      isRegulatoryOfficer: hydrated.isRegulatoryOfficer,
       sessionVersion: user.sessionVersion,
       ipAddress: clientIp,
       userAgent: req.headers.get("user-agent") || undefined,
@@ -159,7 +224,13 @@ export async function POST(req: Request) {
       actorRole: user.role,
       ipAddress: clientIp,
       targetResource: "/api/auth/login",
-      details: { sessionIdPrefix: session.sessionId.slice(0, 12), institutionIds },
+      details: {
+        sessionIdPrefix: session.sessionId.slice(0, 12),
+        regulatoryDesignation: hydrated.regulatoryDesignation,
+        institutionIds: hydrated.institutionIds,
+        jurisdictionScopeCount: hydrated.jurisdictionScopes.length,
+        assignedFdrCount: hydrated.assignedFdrIds.length,
+      },
     });
 
     // 6. Return response with HttpOnly, SameSite=Lax (+ Secure over HTTPS / production) cookie
@@ -171,10 +242,16 @@ export async function POST(req: Request) {
       user: {
         id: user.id,
         email: user.email,
+        displayName: hydrated.displayName,
         role: user.role,
-        institutionId,
-        institutionIds,
-        isRegulatoryOfficer,
+        accountStatus: hydrated.accountStatus,
+        regulatoryDesignation: hydrated.regulatoryDesignation,
+        institutionId: hydrated.institutionId || null,
+        institutionIds: hydrated.institutionIds,
+        activeMemberships: hydrated.activeMemberships,
+        jurisdictionScopes: hydrated.jurisdictionScopes,
+        assignedFdrIds: hydrated.assignedFdrIds,
+        isRegulatoryOfficer: hydrated.isRegulatoryOfficer,
       },
       message: "Authentication successful.",
     });

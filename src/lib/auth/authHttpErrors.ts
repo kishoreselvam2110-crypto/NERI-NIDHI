@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse } from "next/server.js";
 import { markDatabaseUnreachable } from "../db.ts";
 import { isAuthDatabaseConnectivityError } from "./dbConnectivityError.ts";
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -19,13 +20,12 @@ export async function PATCH(
   const { fdrId, documentId, regionId } = await context.params;
 
   // 1. Authenticate user
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication is required to review visual regions." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Authentication is required to review visual regions."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   // 2. Query document to verify authorization
   let fdrInstitutionId: string | null = null;
@@ -93,6 +93,7 @@ export async function PATCH(
     remarks: body.remarks || "Verified during regulatory scrutiny.",
     reviewerUserId: auth.userId,
   });
+  invalidateSyncCache();
 
   if (!updated) {
     return NextResponse.json(

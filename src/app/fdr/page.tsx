@@ -5,7 +5,7 @@ import { LoadingState } from "@/components/ui/LoadingState";
 import { ToastProvider } from "@/components/ui/Toast";
 import { getCommandCenterData, compileMetricsPayload, DatabaseUnavailableError } from "@/lib/fdr/service";
 import { isSyntheticDemoModeEnabled } from "@/lib/fdr/demoMode";
-import { resolveServerActionAuth, verifyFdrAccess } from "@/lib/fdr/auth";
+import { resolveAuthorizedCommandCenterScope, resolveServerActionAuth } from "@/lib/fdr/auth";
 
 export const metadata: Metadata = {
   title: "Control Room | FDR Guardian AI",
@@ -31,20 +31,46 @@ export default async function FdrPage({
       ? resolvedParams.institutionId
       : undefined;
 
-  const auth = await resolveServerActionAuth();
+  let auth = null;
+  let initialStatus: CommandCenterInitialStatus = "ONLINE";
+  let initialError: string | null = null;
+  try {
+    auth = await resolveServerActionAuth();
+  } catch (err) {
+    if (err instanceof DatabaseUnavailableError) {
+      initialStatus = "DATABASE_UNAVAILABLE";
+      initialError =
+        err.message ||
+        "PostgreSQL database repository is unreachable. Fail-closed session validation suspended dashboard access.";
+    } else {
+      throw err;
+    }
+  }
+
   const syntheticDemoMode = isSyntheticDemoModeEnabled();
 
   let initialData;
-  let initialStatus: CommandCenterInitialStatus = "ONLINE";
-  let initialError: string | null = null;
   let currentUser: {
     userId: string;
     userName: string;
     userRole: string;
+    regulatoryDesignation?: string | null;
+    accountStatus?: string;
     isRegulatoryOfficer: boolean;
   } | null = null;
 
-  if (!auth) {
+  if (initialStatus === "DATABASE_UNAVAILABLE") {
+    initialData = compileMetricsPayload(
+      [],
+      [],
+      [],
+      [],
+      [],
+      "database",
+      requestedInstitutionId,
+      "System Unavailable"
+    );
+  } else if (!auth) {
     // Unauthenticated SSR visitors must never receive real institutional deposits or audit records
     initialStatus = "UNAUTHENTICATED";
     initialError =
@@ -64,37 +90,21 @@ export default async function FdrPage({
       userId: auth.userId,
       userName: auth.userName,
       userRole: auth.userRole,
+      regulatoryDesignation: auth.regulatoryDesignation ?? null,
+      accountStatus: auth.accountStatus ?? "ACTIVE",
       isRegulatoryOfficer: auth.isRegulatoryOfficer,
     };
 
-    let scopedInstitution: string | string[] | undefined = requestedInstitutionId;
-    let accessDenied = false;
+    const scopeResult = await resolveAuthorizedCommandCenterScope(
+      auth,
+      requestedInstitutionId,
+      "/fdr"
+    );
 
-    if (!auth.isRegulatoryOfficer) {
-      const owned =
-        auth.institutionIds && auth.institutionIds.length > 0
-          ? auth.institutionIds
-          : auth.institutionId
-          ? [auth.institutionId]
-          : [];
-      if (owned.length === 0) {
-        accessDenied = true;
-        initialStatus = "ACCESS_DENIED";
-        initialError = "Access denied: account has no assigned institutional scope.";
-      } else if (requestedInstitutionId) {
-        if (verifyFdrAccess(auth, requestedInstitutionId).allowed) {
-          scopedInstitution = requestedInstitutionId;
-        } else {
-          accessDenied = true;
-          initialStatus = "ACCESS_DENIED";
-          initialError = `Access denied: account is not authorized to view institution '${requestedInstitutionId}'.`;
-        }
-      } else {
-        scopedInstitution = owned.length === 1 ? owned[0] : owned;
-      }
-    }
-
-    if (accessDenied) {
+    if (!scopeResult.allowed) {
+      initialStatus =
+        scopeResult.status === 503 ? "DATABASE_UNAVAILABLE" : "ACCESS_DENIED";
+      initialError = scopeResult.message;
       initialData = compileMetricsPayload(
         [],
         [],
@@ -107,7 +117,16 @@ export default async function FdrPage({
       );
     } else {
       try {
-        initialData = await getCommandCenterData(scopedInstitution, auth.userRole);
+        initialData = await getCommandCenterData(
+          scopeResult.institutionFilter,
+          auth.userRole,
+          {
+            mode: scopeResult.mode,
+            institutionFilter: scopeResult.institutionFilter,
+            assignedFdrIds: scopeResult.assignedFdrIds,
+            institutionWhereClause: scopeResult.institutionWhereClause,
+          }
+        );
       } catch (err) {
         if (err instanceof DatabaseUnavailableError || (err as { code?: string })?.code === "DATABASE_UNAVAILABLE") {
           initialStatus = "DATABASE_UNAVAILABLE";
@@ -122,7 +141,7 @@ export default async function FdrPage({
             [],
             [],
             "database",
-            typeof scopedInstitution === "string" ? scopedInstitution : undefined,
+            requestedInstitutionId,
             auth.userRole
           );
         } else {

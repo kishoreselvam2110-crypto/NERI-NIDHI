@@ -203,7 +203,15 @@ describe("PHASE 7 — Command Center QA & SIH Demonstration Readiness", () => {
     const scrutinyOfficerAuth: AuthContext = {
       userId: "usr-officer-01",
       userName: "Dr. R. Ramanathan",
-      userRole: "Regulatory Scrutiny Officer",
+      userRole: "scrutiny_officer",
+      regulatoryDesignation: "SCRUTINY_OFFICER",
+      jurisdictionScopes: [
+        {
+          scopeType: "GLOBAL",
+          status: "ACTIVE",
+          effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+        },
+      ],
       isRegulatoryOfficer: true,
     };
 

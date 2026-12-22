@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -22,13 +22,9 @@ export async function GET(
   context: { params: Promise<{ fdrId: string; documentId: string }> }
 ) {
   const { fdrId, documentId } = await context.params;
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   try {
     const dbDoc = await prisma.fdrDocument.findUnique({

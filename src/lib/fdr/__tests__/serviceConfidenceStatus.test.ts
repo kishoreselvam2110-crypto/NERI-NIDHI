@@ -40,7 +40,15 @@ describe("Stage I.4.2: Service Response Mapping — Canonical OCR Confidence Sta
   const MOCK_OFFICER_AUTH: AuthContext = {
     userId: "usr-scrutiny-test-01",
     userName: "Scrutiny Officer Sentinel",
-    userRole: "Regulatory Scrutiny Officer",
+    userRole: "scrutiny_officer",
+    regulatoryDesignation: "SCRUTINY_OFFICER",
+    jurisdictionScopes: [
+      {
+        scopeType: "GLOBAL",
+        status: "ACTIVE",
+        effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+      },
+    ],
     isRegulatoryOfficer: true,
   };
 

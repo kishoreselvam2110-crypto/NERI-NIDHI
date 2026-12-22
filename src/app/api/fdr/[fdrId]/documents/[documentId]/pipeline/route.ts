@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -24,13 +25,9 @@ export async function GET(
   context: { params: Promise<{ fdrId: string; documentId: string }> }
 ) {
   const { fdrId, documentId } = await context.params;
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   try {
     await recoverStaleForensicJobs().catch(() => undefined);
@@ -97,13 +94,9 @@ export async function POST(
   context: { params: Promise<{ fdrId: string; documentId: string }> }
 ) {
   const { fdrId, documentId } = await context.params;
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   let body: { mode?: string; idempotencyKey?: string } = {};
   try {
@@ -133,11 +126,12 @@ export async function POST(
       documentId,
       documentFdrId: dbDoc.fdrId,
       institutionId: dbDoc.fdr.institutionId,
-      operation: "forensic",
+      operation: "run_pipeline",
     });
     if (!authz.allowed) {
       return authorizationFailureResponse(authz);
     }
+    invalidateSyncCache();
 
     if (!dbDoc.storageKey || !dbDoc.sha256Checksum) {
       return NextResponse.json(

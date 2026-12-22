@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/db";
-import { resolveAuthContextAsync } from "@/lib/fdr/auth";
+import prisma, { markDatabaseUnreachable } from "@/lib/db";
+import { requireApiAuth } from "@/lib/fdr/auth";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import {
   authorizeFdrDocumentAccess,
   authorizationFailureResponse,
@@ -31,13 +32,12 @@ export async function GET(
   const { fdrId, documentId } = await context.params;
 
   // 1. Authenticate user
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Valid authentication is required to inspect barcode cross-validation data." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Valid authentication is required to inspect barcode cross-validation data."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   // 2. Query document and FDR context
   let institutionId: string | null = null;
@@ -187,14 +187,13 @@ export async function POST(
 ) {
   const { fdrId, documentId } = await context.params;
 
-  // 1. Authenticate user
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Valid authentication is required to trigger barcode re-analysis." },
-      { status: 401 }
-    );
-  }
+  // 1. Authenticate user (fail-closed)
+  const authResult = await requireApiAuth(
+    req,
+    "Valid authentication is required to trigger barcode re-analysis."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   let institutionId: string | null = null;
   let documentFdrId = fdrId;
@@ -203,11 +202,19 @@ export async function POST(
   let mimeType: string = "application/pdf";
   let fdrNumber = fdrId;
   let fdrContext: Partial<FdrInstrumentDto> | null = null;
+  let createdByUserId: string | null = null;
+  let institutionGeo: {
+    id: string;
+    regionCode?: string | null;
+    state?: string | null;
+    district?: string | null;
+    verificationStatus?: string | null;
+  } | undefined;
 
   try {
     const dbDoc = await prisma.fdrDocument.findUnique({
       where: { id: documentId },
-      include: { fdr: true },
+      include: { fdr: { include: { institution: true } } },
     });
 
     if (dbDoc) {
@@ -217,6 +224,16 @@ export async function POST(
       storageKey = dbDoc.storageKey;
       mimeType = dbDoc.mimeType;
       fdrNumber = dbDoc.fdr.fdrNumber;
+      createdByUserId = dbDoc.fdr.createdByUserId ?? null;
+      if (dbDoc.fdr.institution) {
+        institutionGeo = {
+          id: dbDoc.fdr.institution.id,
+          regionCode: dbDoc.fdr.institution.regionCode,
+          state: dbDoc.fdr.institution.state,
+          district: dbDoc.fdr.institution.district,
+          verificationStatus: dbDoc.fdr.institution.verificationStatus,
+        };
+      }
       fdrContext = {
         id: dbDoc.fdr.id,
         fdrNumber: dbDoc.fdr.fdrNumber,
@@ -227,7 +244,11 @@ export async function POST(
       };
     }
   } catch {
-    // Database offline
+    markDatabaseUnreachable();
+    return NextResponse.json(
+      { error: "DATABASE_UNAVAILABLE", message: "Database is unavailable." },
+      { status: 503 }
+    );
   }
 
   if (!institutionId) {
@@ -243,11 +264,14 @@ export async function POST(
     documentId,
     documentFdrId,
     institutionId,
-    operation: "forensic",
+    institution: institutionGeo,
+    createdByUserId,
+    operation: "run_pipeline",
   });
   if (!postAuthz.allowed) {
     return authorizationFailureResponse(postAuthz);
   }
+  invalidateSyncCache();
 
   if (!storageKey) {
     return NextResponse.json(

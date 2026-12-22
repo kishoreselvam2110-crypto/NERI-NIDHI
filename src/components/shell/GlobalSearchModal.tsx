@@ -34,7 +34,6 @@ export interface GlobalSearchModalProps {
   onClose: () => void;
   customItems?: CommandPaletteItem[];
   onToggleTheme?: () => void;
-  onOpenRoleModal?: () => void;
 }
 
 const QUICK_FILTER_COMMANDS: CommandPaletteItem[] = [
@@ -81,7 +80,6 @@ export function GlobalSearchModal({
   onClose,
   customItems = [],
   onToggleTheme,
-  onOpenRoleModal,
 }: GlobalSearchModalProps) {
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -128,17 +126,8 @@ export function GlobalSearchModal({
         action: onToggleTheme,
       });
     }
-    if (onOpenRoleModal) {
-      list.push({
-        id: "cmd-sys-role",
-        title: "Switch Scrutiny Officer Persona",
-        subtitle: "Change role permissions view (Regional Director, Verifier, Auditor)",
-        category: "System Action",
-        action: onOpenRoleModal,
-      });
-    }
     return list;
-  }, [onToggleTheme, onOpenRoleModal]);
+  }, [onToggleTheme]);
 
   const allItems = useMemo(() => {
     return [...navCommands, ...QUICK_FILTER_COMMANDS, ...systemCommands, ...customItems];

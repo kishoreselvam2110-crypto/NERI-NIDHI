@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
 import prisma, { markDatabaseUnreachable } from "@/lib/db";
-import {
-  authorizeInstitutionAccess,
-  authorizeRegulatoryPrivilege,
-  CENTRAL_REGULATORY_ROLES,
-  resolveAuthContextAsync,
-} from "@/lib/fdr/auth";
+import { requireApiAuth } from "@/lib/fdr/auth";
+import { authorizeFdrAccess, authorizeVerificationAction, type InstitutionTarget } from "@/lib/fdr/capabilities";
+import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
+import { invalidateSyncCache } from "@/lib/fdr/syncCache";
 import {
   executeBankVerificationRequest,
   getBankVerificationsForFdr,
@@ -16,7 +14,7 @@ import type { BankVerificationMode } from "@/lib/fdr/types";
 /**
  * POST /api/fdr/[fdrId]/verify-bank
  * Initiates an independent bank verification inquiry through the Bank Verification Provider.
- * Enforces role authorization and records an immutable audit trail.
+ * Enforces jurisdiction, role capability, SoD, and records an immutable audit trail.
  */
 export async function POST(
   req: Request,
@@ -24,40 +22,29 @@ export async function POST(
 ) {
   const { fdrId } = await context.params;
 
-  // 1. Authenticate user (multi-instance DB session + revocation verified)
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required to initiate bank verification." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(
+    req,
+    "Authentication required to initiate bank verification."
+  );
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
-  // 2. Query FDR instrument to verify institutional boundary
-  let fdrInstitutionId: string | null = null;
-  let fdrInstrument: {
+  let dbFdr: {
     id: string;
+    institutionId: string;
+    createdByUserId: string | null;
     fdrNumber: string;
-    amount: number;
+    amount: unknown;
     bankName: string;
     ifscCode: string;
+    institution: Partial<InstitutionTarget>;
   } | null = null;
 
   try {
-    const dbFdr = await prisma.fdrInstrument.findUnique({
+    dbFdr = await prisma.fdrInstrument.findUnique({
       where: { id: fdrId },
       include: { institution: true },
     });
-    if (dbFdr) {
-      fdrInstitutionId = dbFdr.institutionId;
-      fdrInstrument = {
-        id: dbFdr.id,
-        fdrNumber: dbFdr.fdrNumber,
-        amount: Number(dbFdr.amount),
-        bankName: dbFdr.bankName,
-        ifscCode: dbFdr.ifscCode,
-      };
-    }
   } catch {
     markDatabaseUnreachable();
     return NextResponse.json(
@@ -70,33 +57,39 @@ export async function POST(
     );
   }
 
-  if (!fdrInstitutionId || !fdrInstrument) {
+  if (!dbFdr) {
     return NextResponse.json(
       { error: "Not Found", code: "FDR_NOT_FOUND", message: `FDR instrument '${fdrId}' does not exist.` },
       { status: 404 }
     );
   }
 
-  const authCheck = await authorizeInstitutionAccess(
+  const verifyAuthz = authorizeVerificationAction(
     auth,
-    fdrInstitutionId,
-    `fdr:${fdrId}:verify-bank`
+    {
+      id: dbFdr.id,
+      institutionId: dbFdr.institutionId,
+      createdByUserId: dbFdr.createdByUserId,
+      institution: dbFdr.institution,
+    },
+    "BANK_VERIFY"
   );
-  if (!authCheck.allowed) {
+  if (!verifyAuthz.allowed) {
+    await recordSecurityAuditEvent({
+      eventType:
+        verifyAuthz.code === "SOD_VIOLATION"
+          ? "SOD_VIOLATION"
+          : verifyAuthz.code === "JURISDICTION_DENIED"
+          ? "JURISDICTION_DENIED"
+          : "PRIVILEGE_ESCALATION_DENIED",
+      severity: verifyAuthz.code === "SOD_VIOLATION" ? "CRITICAL" : "WARNING",
+      userId: auth.userId,
+      actorRole: auth.userRole,
+      targetResource: `fdr:${fdrId}:verify-bank`,
+      details: { denialCode: verifyAuthz.code, reason: verifyAuthz.reason },
+    });
     return NextResponse.json(
-      { error: "Forbidden", message: authCheck.reason },
-      { status: 403 }
-    );
-  }
-
-  const privCheck = await authorizeRegulatoryPrivilege(
-    auth,
-    CENTRAL_REGULATORY_ROLES,
-    `fdr:${fdrId}:verify-bank`
-  );
-  if (!privCheck.allowed) {
-    return NextResponse.json(
-      { error: "Forbidden", message: privCheck.reason },
+      { error: "Forbidden", code: verifyAuthz.code, message: verifyAuthz.reason },
       { status: 403 }
     );
   }
@@ -124,26 +117,31 @@ export async function POST(
     const provider = getBankVerificationProvider(body.preferMode || "PRODUCTION_LIVE");
     const result = await executeBankVerificationRequest(
       {
-        fdrId: fdrInstrument.id,
-        fdrNumber: fdrInstrument.fdrNumber,
-        amount: fdrInstrument.amount,
-        bankName: fdrInstrument.bankName,
-        ifscCode: fdrInstrument.ifscCode,
+        fdrId: dbFdr.id,
+        fdrNumber: dbFdr.fdrNumber,
+        amount: Number(dbFdr.amount),
+        bankName: dbFdr.bankName,
+        ifscCode: dbFdr.ifscCode,
         officerUserId: auth.userId,
         officerName: auth.userName,
         officerRole: auth.userRole,
         simulationScenario: body.simulationScenario,
+        actor: auth,
+        institutionId: dbFdr.institutionId,
+        institution: dbFdr.institution,
+        createdByUserId: dbFdr.createdByUserId,
       },
       provider
     );
 
+    invalidateSyncCache();
     return NextResponse.json({
       success: true,
       data: result,
     });
   } catch (err: unknown) {
     const error = err as Error;
-    const isAuthError = error.message.includes("authorized");
+    const isAuthError = error.message.includes("authorized") || error.message.includes("Separation of Duties");
     return NextResponse.json(
       {
         error: isAuthError ? "Forbidden" : "Verification Request Failed",
@@ -164,18 +162,14 @@ export async function GET(
 ) {
   const { fdrId } = await context.params;
 
-  const auth = await resolveAuthContextAsync(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized", message: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const authResult = await requireApiAuth(req, "Authentication required.");
+  if (!authResult.ok) return authResult.response;
+  const auth = authResult.auth;
 
   try {
     const dbFdr = await prisma.fdrInstrument.findUnique({
       where: { id: fdrId },
-      select: { id: true, institutionId: true },
+      include: { institution: true },
     });
 
     if (!dbFdr) {
@@ -185,14 +179,32 @@ export async function GET(
       );
     }
 
-    const access = await authorizeInstitutionAccess(
+    const access = authorizeFdrAccess(
       auth,
-      dbFdr.institutionId,
-      `fdr:${fdrId}:verify-bank`
+      {
+        id: dbFdr.id,
+        institutionId: dbFdr.institutionId,
+        createdByUserId: dbFdr.createdByUserId,
+        institution: dbFdr.institution,
+      },
+      "READ"
     );
     if (!access.allowed) {
+      await recordSecurityAuditEvent({
+        eventType:
+          access.code === "JURISDICTION_DENIED"
+            ? "JURISDICTION_DENIED"
+            : access.code === "ASSIGNMENT_SCOPE_DENIED"
+            ? "ASSIGNMENT_SCOPE_DENIED"
+            : "CROSS_TENANT_DENIED",
+        severity: "WARNING",
+        userId: auth.userId,
+        actorRole: auth.userRole,
+        targetResource: `fdr:${fdrId}:verify-bank`,
+        details: { denialCode: access.code, reason: access.reason },
+      });
       return NextResponse.json(
-        { error: "Forbidden", message: access.reason },
+        { error: "Forbidden", code: access.code, message: access.reason },
         { status: 403 }
       );
     }
