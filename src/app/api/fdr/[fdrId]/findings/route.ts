@@ -72,12 +72,14 @@ export async function GET(
   if (!decision.allowed) {
     await recordSecurityAuditEvent({
       eventType:
-        decision.code === "JURISDICTION_DENIED"
+        decision.code === "SOD_VIOLATION"
+          ? "SOD_VIOLATION"
+          : decision.code === "JURISDICTION_DENIED"
           ? "JURISDICTION_DENIED"
           : decision.code === "ASSIGNMENT_SCOPE_DENIED"
           ? "ASSIGNMENT_SCOPE_DENIED"
           : "CROSS_TENANT_DENIED",
-      severity: "WARNING",
+      severity: decision.code === "SOD_VIOLATION" ? "CRITICAL" : "WARNING",
       userId: auth.userId,
       actorRole: auth.userRole,
       targetResource: `fdr:${fdrId}:findings`,

@@ -189,9 +189,10 @@ describe("FDR Guardian AI - Phase 2.1 Critical Containment & Failure Semantics",
           officerName: "Officer Ramanathan",
           officerRole: "Regulatory Scrutiny Officer",
           actor: {
-            userId: "usr-admin",
-            userName: "System Admin",
-            userRole: "admin",
+            userId: "usr-officer",
+            userName: "Scrutiny Officer",
+            userRole: "scrutiny_officer",
+            regulatoryDesignation: "SCRUTINY_OFFICER",
             isRegulatoryOfficer: true,
           },
         });

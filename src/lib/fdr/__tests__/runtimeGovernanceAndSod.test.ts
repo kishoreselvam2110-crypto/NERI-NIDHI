@@ -19,6 +19,7 @@ import {
   authorizeJurisdictionAdministration,
   authorizeMembershipAdministration,
   authorizeReleaseAction,
+  authorizeSystemAdminAction,
   authorizeVerificationAction,
   buildJurisdictionInstitutionWhereClause,
   matchesJurisdictionScope,
@@ -583,10 +584,22 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
       institution: TN_SOUTH_INST,
     };
 
-    // Read & jurisdiction administration allowed appropriately
-    assert.strictEqual(authorizeFdrAccess(sysAdmin, fdrTarget, "READ").allowed, true);
+    // SYSTEM_ADMIN has explicit admin capabilities even with zero jurisdiction scopes,
+    // while strictly isolated from institutional financial/FDR reads & assignments.
+    const unscopedSysAdmin = { ...sysAdmin, jurisdictionScopes: [] };
+    assert.strictEqual(authorizeFdrAccess(sysAdmin, fdrTarget, "READ").allowed, false);
+    assert.strictEqual(authorizeFdrAccess(sysAdmin, fdrTarget, "READ").code, "SOD_VIOLATION");
+    assert.strictEqual(authorizeFdrAccess(sysAdmin, fdrTarget, "ASSIGN_REVIEWER").allowed, false);
     assert.strictEqual(authorizeFdrAccess(evcInspector, fdrTarget, "READ").allowed, true);
-    assert.strictEqual(authorizeJurisdictionAdministration(sysAdmin).allowed, true);
+    assert.strictEqual(authorizeJurisdictionAdministration(unscopedSysAdmin).allowed, true);
+    assert.strictEqual(
+      authorizeSystemAdminAction(unscopedSysAdmin, "MANAGE_ACCOUNTS").allowed,
+      true
+    );
+    assert.strictEqual(
+      authorizeMembershipAdministration(unscopedSysAdmin, TN_SOUTH_INST).allowed,
+      true
+    );
     assert.strictEqual(authorizeJurisdictionAdministration(evcInspector).allowed, false);
 
     // Financial/forensic/verification write mutations blocked by SoD/capability
@@ -708,7 +721,8 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
       true
     );
 
-    // Scrutinizer (even if Regional Director) cannot approve own scrutinized petition without exception
+    // Scrutinizer (even if Regional Director) cannot approve own scrutinized petition;
+    // committee exception path fails closed pending an approved quorum specification.
     const scrutinizedByDirA = {
       ...submittedRel,
       status: "COMMITTEE_REVIEW",
@@ -716,9 +730,9 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
     };
     const selfApproveFail = authorizeReleaseAction(directorA, scrutinizedByDirA, fdrTarget, "APPROVED");
     assert.strictEqual(selfApproveFail.allowed, false);
-    assert.strictEqual(selfApproveFail.code, "COMMITTEE_EXCEPTION_INVALID");
+    assert.strictEqual(selfApproveFail.code, "SOD_VIOLATION");
 
-    // Short justification or missing reference still rejected
+    // Attempting committee exception override (even with reference & >=20 char justification) must fail closed
     const incompleteException = authorizeReleaseAction(
       directorA,
       scrutinizedByDirA,
@@ -733,8 +747,7 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
     assert.strictEqual(incompleteException.allowed, false);
     assert.strictEqual(incompleteException.code, "COMMITTEE_EXCEPTION_INVALID");
 
-    // Complete formal committee exception authorizes approval cleanly
-    const validException = authorizeReleaseAction(
+    const disabledException = authorizeReleaseAction(
       directorA,
       scrutinizedByDirA,
       fdrTarget,
@@ -746,8 +759,8 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
           "Urgent standing committee quorum clearance recorded under minute #AICTE-EC-2026-09.",
       }
     );
-    assert.strictEqual(validException.allowed, true);
-    assert.strictEqual(validException.committeeExceptionApplied, true);
+    assert.strictEqual(disabledException.allowed, false);
+    assert.strictEqual(disabledException.code, "COMMITTEE_EXCEPTION_INVALID");
 
     // Independent director approves cleanly without exception
     const independentApprove = authorizeReleaseAction(directorB, scrutinizedByDirA, fdrTarget, "APPROVED");
@@ -893,7 +906,12 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
         /scrutinizedByUserId/
       );
 
-      // Subcase B: Valid committee exception records dual audit chain entries + SecurityAuditEvent + provenance columns
+      // Subcase B: Disabled committee exception & same-scrutinizer approval BOTH fail closed inside transaction
+      // while independent Regional Director approval records clean provenance & single audit log without exception events.
+      const directorB = makeOfficer({
+        userId: "usr-dir-2",
+        regulatoryDesignation: "REGIONAL_DIRECTOR",
+      });
       prisma.$transaction = (async (fn: (tx: unknown) => Promise<unknown>) =>
         fn({
           fdrReleaseRequest: {
@@ -934,15 +952,47 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
           },
         })) as unknown as typeof prisma.$transaction;
 
+      await assert.rejects(
+        () =>
+          transitionReleaseRequest({
+            requestId: "rel-committee-ok",
+            newStatus: "APPROVED",
+            actor: directorA,
+            remarks: "Attempting disabled committee exception override",
+            committeeException: true,
+            committeeReference: "AICTE-FC-2026-R42",
+            committeeExceptionJustification:
+              "Single-director regional quorum authorized approval after scrutinizing documentary NOC.",
+            releaseRequest: {
+              id: "rel-committee-ok",
+              fdrId: inst.id,
+              fdrNumber: inst.fdrNumber,
+              institutionId: inst.institutionId,
+              institutionName: inst.institutionName,
+              requestedAmount: 1500000,
+              statutoryTenureCompleted: true,
+              nocIssued: true,
+              status: "COMMITTEE_REVIEW",
+              submissionDate: "2026-01-01T00:00:00.000Z",
+              governanceVersion: 2,
+              submittedByUserId: "usr-submitter",
+              scrutinizedByUserId: "usr-dir-1",
+              scrutinizedAt: "2026-05-01T10:00:00.000Z",
+            },
+            instrument: inst,
+            findings: [],
+          }),
+        /Committee governance exception override is disabled/
+      );
+
+      assert.strictEqual(recordedAuditActions.length, 0);
+      assert.strictEqual(secAuditEvents.includes("COMMITTEE_EXCEPTION_APPROVED"), false);
+
       const approved = await transitionReleaseRequest({
         requestId: "rel-committee-ok",
         newStatus: "APPROVED",
-        actor: directorA,
-        remarks: "Approved under recorded standing committee quorum exception",
-        committeeException: true,
-        committeeReference: "AICTE-FC-2026-R42",
-        committeeExceptionJustification:
-          "Single-director regional quorum authorized approval after scrutinizing documentary NOC.",
+        actor: directorB,
+        remarks: "Independent regional director approval after dual-control scrutiny",
         releaseRequest: {
           id: "rel-committee-ok",
           fdrId: inst.id,
@@ -965,13 +1015,10 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
 
       assert.strictEqual(approved.success, true);
       assert.strictEqual(approved.evaluation.currentStatus, "APPROVED");
-      assert.strictEqual((updatedPatch as Record<string, unknown> | null)?.approvedByUserId, "usr-dir-1");
+      assert.strictEqual((updatedPatch as Record<string, unknown> | null)?.approvedByUserId, "usr-dir-2");
       assert.ok((updatedPatch as Record<string, unknown> | null)?.approvedAt instanceof Date);
-      assert.deepStrictEqual(recordedAuditActions, [
-        "RELEASE_COMMITTEE_EXCEPTION_APPROVED",
-        "RELEASE_REQUEST_APPROVED",
-      ]);
-      assert.strictEqual(secAuditEvents.includes("COMMITTEE_EXCEPTION_APPROVED"), true);
+      assert.deepStrictEqual(recordedAuditActions, ["RELEASE_REQUEST_APPROVED"]);
+      assert.strictEqual(secAuditEvents.includes("COMMITTEE_EXCEPTION_APPROVED"), false);
     } finally {
       prisma.$transaction = origTx;
       prisma.securityAuditEvent.create = origSecCreate;
@@ -1283,7 +1330,7 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
       );
       assert.strictEqual(evcSyncPost.status, 403);
 
-      // 5) POST /api/fdr/releases/[requestId] returns HTTP 403 COMMITTEE_EXCEPTION_INVALID when scrutinizedByUserId === approver without exception
+      // 5) POST /api/fdr/releases/[requestId] returns HTTP 403 SOD_VIOLATION for scrutinizer=approver and 403 COMMITTEE_EXCEPTION_INVALID if committeeException requested
       prisma.fdrReleaseRequest.findUnique = (async () => ({
         id: "rel-http-1",
         fdrId: "fdr-http-1",
@@ -1321,6 +1368,33 @@ describe("Priority 1.5B.3 — Runtime Governance, Capabilities, Jurisdiction & S
       assert.strictEqual(missingExceptionRes.status, 403);
       assert.strictEqual(
         (missingExceptionRes.data as { code: string }).code,
+        "SOD_VIOLATION"
+      );
+
+      const disabledCommitteeRes = await dispatchHttpRoute(
+        postReleaseTransition,
+        "POST",
+        "http://127.0.0.1:3000/api/fdr/releases/rel-http-1",
+        {
+          newStatus: "APPROVED",
+          remarks: "Trying disabled committee exception",
+          committeeException: true,
+          committeeReference: "AICTE-FC-2026-99",
+          committeeExceptionJustification: "Attempting disabled committee exception override flow.",
+        },
+        {
+          headers: {
+            "x-user-id": "usr-dir-http",
+            "x-user-role": "scrutiny_officer",
+            "x-regulatory-designation": "REGIONAL_DIRECTOR",
+            "x-jurisdiction-scopes": "GLOBAL",
+          },
+          params: { requestId: "rel-http-1" },
+        }
+      );
+      assert.strictEqual(disabledCommitteeRes.status, 403);
+      assert.strictEqual(
+        (disabledCommitteeRes.data as { code: string }).code,
         "COMMITTEE_EXCEPTION_INVALID"
       );
 

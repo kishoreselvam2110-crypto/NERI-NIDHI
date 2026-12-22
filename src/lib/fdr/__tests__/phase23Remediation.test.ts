@@ -121,9 +121,10 @@ describe("FDR Guardian AI - Phase 2.3 Durable Persistence & Lien Integrity Suite
           officerName: "Officer Sharma",
           officerRole: "scrutiny_officer",
           actor: {
-            userId: "admin-1",
-            userName: "Admin User",
-            userRole: "admin",
+            userId: "officer-1",
+            userName: "Scrutiny Officer",
+            userRole: "scrutiny_officer",
+            regulatoryDesignation: "SCRUTINY_OFFICER",
             institutionId: "inst-1",
             isRegulatoryOfficer: true,
           },

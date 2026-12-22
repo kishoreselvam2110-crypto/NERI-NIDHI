@@ -158,6 +158,23 @@ export type ReleaseAction =
   | "REJECTED"
   | "DISBURSED";
 
+export type AdminCapability =
+  | "MANAGE_ACCOUNTS"
+  | "MANAGE_MEMBERSHIPS"
+  | "MANAGE_JURISDICTIONS"
+  | "MANAGE_SECURITY_SETTINGS"
+  | "VIEW_SECURITY_AUDIT"
+  | "ADMINISTER_INSTITUTION_GOVERNANCE";
+
+export const ADMIN_CAPABILITIES: ReadonlySet<AdminCapability> = new Set<AdminCapability>([
+  "MANAGE_ACCOUNTS",
+  "MANAGE_MEMBERSHIPS",
+  "MANAGE_JURISDICTIONS",
+  "MANAGE_SECURITY_SETTINGS",
+  "VIEW_SECURITY_AUDIT",
+  "ADMINISTER_INSTITUTION_GOVERNANCE",
+]);
+
 export type GovernanceDenialCode =
   | "OK"
   | "UNAUTHENTICATED"
@@ -182,7 +199,8 @@ export interface AuthorizationDecision {
     | "MEMBERSHIP"
     | "LEGACY_OWNERSHIP"
     | "JURISDICTION_SCOPE"
-    | "ASSIGNED_FDR";
+    | "ASSIGNED_FDR"
+    | "SYSTEM_ADMIN";
 }
 
 export interface ReleaseAuthorizationOptions {
@@ -664,12 +682,27 @@ export function authorizeInstitutionAccess(
     return allow(matchedMembership ? "MEMBERSHIP" : "LEGACY_OWNERSHIP");
   }
 
-  // Regulatory tracks: never wildcard; require explicit designation + jurisdiction check
+  // Regulatory & administrative tracks: never wildcard; require explicit designation + strict role isolation
   const designation = identity.designation;
   if (!designation) {
     return deny(
       "ROLE_DESIGNATION_INVALID",
       "Regulatory principal lacks an authoritative regulatoryDesignation."
+    );
+  }
+
+  // SYSTEM_ADMIN uses explicit administrative capabilities ONLY and never receives financial/FDR/export access,
+  // even with a GLOBAL RegulatoryJurisdictionScope row present in DB or test claims.
+  if (designation === "SYSTEM_ADMIN") {
+    if (requiredCapability === "MANAGE_MEMBERSHIPS") {
+      return authorizeSystemAdminAction(actor, "MANAGE_MEMBERSHIPS");
+    }
+    if (requiredCapability === "ADMINISTER_INSTITUTION") {
+      return authorizeSystemAdminAction(actor, "ADMINISTER_INSTITUTION_GOVERNANCE");
+    }
+    return deny(
+      "SOD_VIOLATION",
+      `Separation of Duties violation: SYSTEM_ADMIN is isolated from institutional financial portfolios and cannot perform '${requiredCapability}'.`
     );
   }
 
@@ -693,8 +726,8 @@ export function authorizeInstitutionAccess(
     case "EXPORT_REPORT":
       return allow("JURISDICTION_SCOPE", { matchedScopeId: matchedScope.id ?? null });
     case "CREATE_FDR":
-      // Primary FDR submission belongs to institutions; SYSTEM_ADMIN / SCRUTINY_OFFICER only backfill.
-      return designation === "SYSTEM_ADMIN" || designation === "SCRUTINY_OFFICER"
+      // Primary FDR submission belongs to institutions; SCRUTINY_OFFICER backfill only (SYSTEM_ADMIN segregated).
+      return designation === "SCRUTINY_OFFICER"
         ? allow("JURISDICTION_SCOPE", { matchedScopeId: matchedScope.id ?? null })
         : deny(
             "CAPABILITY_DENIED",
@@ -708,8 +741,7 @@ export function authorizeInstitutionAccess(
             `Designation '${designation}' has read-only document access and cannot upload certificate scans.`
           );
     case "ADMINISTER_INSTITUTION":
-      return designation === "SYSTEM_ADMIN" ||
-        designation === "REGIONAL_DIRECTOR" ||
+      return designation === "REGIONAL_DIRECTOR" ||
         designation === "CENTRAL_AUDIT_INSPECTOR"
         ? allow("JURISDICTION_SCOPE", { matchedScopeId: matchedScope.id ?? null })
         : deny(
@@ -717,7 +749,7 @@ export function authorizeInstitutionAccess(
             `Designation '${designation}' cannot verify or suspend institutional status.`
           );
     case "MANAGE_MEMBERSHIPS":
-      return designation === "SYSTEM_ADMIN" || designation === "REGIONAL_DIRECTOR"
+      return designation === "REGIONAL_DIRECTOR"
         ? allow("JURISDICTION_SCOPE", { matchedScopeId: matchedScope.id ?? null })
         : deny(
             "CAPABILITY_DENIED",
@@ -753,6 +785,13 @@ export function authorizeFdrAccess(
     district: targetFdr.institution?.district,
     verificationStatus: targetFdr.institution?.verificationStatus,
   };
+
+  if (identity.designation === "SYSTEM_ADMIN") {
+    return deny(
+      "SOD_VIOLATION",
+      `Separation of Duties violation: SYSTEM_ADMIN is isolated from FDR instruments and cannot execute '${requiredCapability}' on FDR '${targetFdr.id}'.`
+    );
+  }
 
   if (identity.designation === "ASSIGNED_REVIEWER") {
     if (hasInstitutionAffiliation(actor, targetFdr.institutionId, now)) {
@@ -803,9 +842,7 @@ export function authorizeFdrAccess(
     case "READ":
       return instDecision;
     case "ASSIGN_REVIEWER":
-      return designation === "SCRUTINY_OFFICER" ||
-        designation === "REGIONAL_DIRECTOR" ||
-        designation === "SYSTEM_ADMIN"
+      return designation === "SCRUTINY_OFFICER" || designation === "REGIONAL_DIRECTOR"
         ? instDecision
         : deny(
             "CAPABILITY_DENIED",
@@ -851,6 +888,13 @@ export function authorizeForensicAccess(
     );
   }
 
+  if (identity.designation === "SYSTEM_ADMIN") {
+    return deny(
+      "SOD_VIOLATION",
+      `Separation of Duties violation: SYSTEM_ADMIN is isolated from forensic documents/findings and cannot perform '${action}'.`
+    );
+  }
+
   const baseFdrDecision = authorizeFdrAccess(actor, targetFdr, "READ", now);
   if (!baseFdrDecision.allowed) {
     return baseFdrDecision;
@@ -882,13 +926,6 @@ export function authorizeForensicAccess(
   }
 
   const designation = identity.designation!;
-
-  if (designation === "SYSTEM_ADMIN") {
-    return deny(
-      "SOD_VIOLATION",
-      `Separation of Duties violation: SYSTEM_ADMIN is limited to operational/audit oversight and cannot perform '${action}'.`
-    );
-  }
 
   if (designation === "EVC_FIELD_INSPECTOR") {
     return deny(
@@ -992,17 +1029,17 @@ export function authorizeVerificationAction(
     );
   }
 
-  const baseDecision = authorizeFdrAccess(actor, targetFdr, "READ", now);
-  if (!baseDecision.allowed) return baseDecision;
-
-  const designation = identity.designation!;
-
-  if (designation === "SYSTEM_ADMIN") {
+  if (identity.designation === "SYSTEM_ADMIN") {
     return deny(
       "SOD_VIOLATION",
       "Separation of Duties violation: SYSTEM_ADMIN cannot initiate bank verifications or certify FDRs as VERIFIED."
     );
   }
+
+  const baseDecision = authorizeFdrAccess(actor, targetFdr, "READ", now);
+  if (!baseDecision.allowed) return baseDecision;
+
+  const designation = identity.designation!;
 
   if (designation === "EVC_FIELD_INSPECTOR" || designation === "ASSIGNED_REVIEWER") {
     return deny(
@@ -1080,6 +1117,13 @@ export function authorizeReleaseAction(
     );
   }
 
+  if (identity.designation === "SYSTEM_ADMIN") {
+    return deny(
+      "SOD_VIOLATION",
+      "Separation of Duties violation: SYSTEM_ADMIN cannot view, scrutinize, approve, reject, or disburse release petitions."
+    );
+  }
+
   const baseDecision = authorizeFdrAccess(actor, targetFdr, "READ", now);
   if (!baseDecision.allowed) return baseDecision;
 
@@ -1114,13 +1158,6 @@ export function authorizeReleaseAction(
   }
 
   const designation = identity.designation!;
-
-  if (designation === "SYSTEM_ADMIN") {
-    return deny(
-      "SOD_VIOLATION",
-      "Separation of Duties violation: SYSTEM_ADMIN cannot scrutinize, approve, reject, or disburse release petitions."
-    );
-  }
 
   if (designation === "EVC_FIELD_INSPECTOR" || designation === "ASSIGNED_REVIEWER") {
     return deny(
@@ -1186,31 +1223,30 @@ export function authorizeReleaseAction(
         );
       }
 
+      const hasCommitteeOverrideAttempt =
+        options.committeeException === true ||
+        (typeof options.committeeReference === "string" &&
+          options.committeeReference.trim().length > 0) ||
+        (Array.isArray(options.committeeQuorumIds) &&
+          options.committeeQuorumIds.some(
+            (q) => typeof q === "string" && q.trim().length > 0
+          ));
+
+      if (hasCommitteeOverrideAttempt) {
+        return deny(
+          "COMMITTEE_EXCEPTION_INVALID",
+          "Committee governance exception override is disabled because no committee quorum threshold or participant verification policy is defined in the approved governance specification."
+        );
+      }
+
       if (
         releaseTarget?.scrutinizedByUserId &&
         releaseTarget.scrutinizedByUserId === actor.userId
       ) {
-        const justification = (options.committeeExceptionJustification ?? "").trim();
-        const committeeRef = (options.committeeReference ?? "").trim();
-        const quorumCount = Array.isArray(options.committeeQuorumIds)
-          ? options.committeeQuorumIds.filter((q) => typeof q === "string" && q.trim().length > 0).length
-          : 0;
-
-        if (
-          options.committeeException !== true ||
-          justification.length < 20 ||
-          (committeeRef.length < 3 && quorumCount === 0)
-        ) {
-          return deny(
-            "COMMITTEE_EXCEPTION_INVALID",
-            "Separation of Duties violation: Scrutinizer cannot approve the same release petition without explicit committee exception governance (committeeException=true, committeeReference or committeeQuorumIds, and >=20 character justification)."
-          );
-        }
-
-        return allow(baseDecision.accessVia, {
-          matchedScopeId: baseDecision.matchedScopeId,
-          committeeExceptionApplied: true,
-        });
+        return deny(
+          "SOD_VIOLATION",
+          "Separation of Duties violation: Release scrutinizer cannot approve the same release petition (committee governance exception override is disabled pending approved quorum specification)."
+        );
       }
 
       return baseDecision;
@@ -1249,12 +1285,62 @@ export function authorizeReleaseAction(
   }
 }
 
+/**
+ * Dedicated authorization gate for SYSTEM_ADMIN administrative capabilities
+ * (accounts, memberships, jurisdictions, security/audit governance, institution governance).
+ * Succeeds cleanly with zero RegulatoryJurisdictionScope rows and NEVER grants FDR/financial access.
+ */
+export function authorizeSystemAdminAction(
+  actor: GovernancePrincipal | null | undefined,
+  capability: AdminCapability
+): AuthorizationDecision {
+  const identity = resolveVerifiedIdentity(actor);
+  if (!identity.valid || !actor || !identity.role) {
+    return deny(
+      identity.code ?? "ROLE_DESIGNATION_INVALID",
+      identity.reason ?? "Invalid actor identity."
+    );
+  }
+
+  if (!ADMIN_CAPABILITIES.has(capability)) {
+    return deny(
+      "CAPABILITY_DENIED",
+      `Unsupported administrative capability '${String(capability)}'.`
+    );
+  }
+
+  if (identity.role !== "admin" || identity.designation !== "SYSTEM_ADMIN") {
+    return deny(
+      "CAPABILITY_DENIED",
+      `Only an active SYSTEM_ADMIN may execute administrative capability '${capability}'.`
+    );
+  }
+
+  return allow("SYSTEM_ADMIN");
+}
+
 export function authorizeMembershipAdministration(
   actor: GovernancePrincipal | null | undefined,
   targetInstitution: InstitutionTarget,
   targetSubRoleToGrant?: InstitutionMembershipRole | null,
   now: Date = new Date()
 ): AuthorizationDecision {
+  const identity = resolveVerifiedIdentity(actor);
+  if (!identity.valid || !actor || !identity.role) {
+    return deny(
+      identity.code ?? "ROLE_DESIGNATION_INVALID",
+      identity.reason ?? "Invalid actor identity."
+    );
+  }
+
+  if (!targetInstitution?.id) {
+    return deny("CROSS_TENANT_DENIED", "Target institution identifier is missing.");
+  }
+
+  if (identity.designation === "SYSTEM_ADMIN") {
+    return authorizeSystemAdminAction(actor, "MANAGE_MEMBERSHIPS");
+  }
+
   const decision = authorizeInstitutionAccess(
     actor,
     targetInstitution,
@@ -1279,6 +1365,7 @@ export function authorizeJurisdictionAdministration(
   actor: GovernancePrincipal | null | undefined,
   now: Date = new Date()
 ): AuthorizationDecision {
+  void now;
   const identity = resolveVerifiedIdentity(actor);
   if (!identity.valid || !actor || !identity.role) {
     return deny(
@@ -1294,20 +1381,28 @@ export function authorizeJurisdictionAdministration(
     );
   }
 
-  // Ensure even SYSTEM_ADMIN has valid active status (already verified above). Checking non-empty scopes if desired; bootstrap/global SYSTEM_ADMIN administers jurisdictions.
-  void now;
-  return allow("JURISDICTION_SCOPE");
+  return authorizeSystemAdminAction(actor, "MANAGE_JURISDICTIONS");
 }
 
 /**
  * Helper for database queries: builds a Prisma-compatible institution filter clause
  * strictly matching only the principal's active within-window jurisdictions.
- * Fail-closed: returns `{ id: { in: [] } }` if the principal holds zero valid scopes.
+ * Fail-closed: returns `{ id: { in: [] } }` if the principal holds zero valid scopes or is SYSTEM_ADMIN/ASSIGNED_REVIEWER.
  */
 export function buildJurisdictionInstitutionWhereClause(
   actor: GovernancePrincipal,
   now: Date = new Date()
 ): Record<string, unknown> {
+  const identity = resolveVerifiedIdentity(actor);
+  if (
+    !identity.valid ||
+    identity.role === "admin" ||
+    identity.designation === "SYSTEM_ADMIN" ||
+    identity.designation === "ASSIGNED_REVIEWER"
+  ) {
+    return { id: { in: [] } };
+  }
+
   const activeScopes = (actor.jurisdictionScopes || []).filter((s) =>
     isJurisdictionScopeActive(s, now)
   );

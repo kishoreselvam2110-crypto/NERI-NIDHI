@@ -30,19 +30,29 @@ export async function GET(req: Request) {
   const auth = authResult.auth;
 
   const identity = resolveVerifiedIdentity(auth);
-  if (!identity.valid || !identity.role) {
+  if (!identity.valid || !identity.role || identity.designation === "SYSTEM_ADMIN") {
+    const isSysAdmin = identity.designation === "SYSTEM_ADMIN";
     await recordSecurityAuditEvent({
-      eventType: "PRIVILEGE_ESCALATION_DENIED",
+      eventType: isSysAdmin ? "SOD_VIOLATION" : "PRIVILEGE_ESCALATION_DENIED",
       severity: "WARNING",
       userId: auth.userId,
       actorRole: auth.userRole,
       targetResource: "/api/fdr/reports/export",
-      details: { code: identity.code, reason: identity.reason },
+      details: {
+        code: isSysAdmin ? "SOD_VIOLATION" : identity.code,
+        designation: identity.designation ?? null,
+        reason: isSysAdmin
+          ? "SYSTEM_ADMIN cannot export institutional FDR financial reports."
+          : identity.reason,
+      },
     });
     return NextResponse.json(
       {
         error: "Forbidden",
-        message: identity.reason || `Role '${auth.userRole}' is not authorized to export FDR reports.`,
+        code: isSysAdmin ? "SOD_VIOLATION" : identity.code ?? "CAPABILITY_DENIED",
+        message: isSysAdmin
+          ? "Separation of Duties violation: SYSTEM_ADMIN is isolated from institutional financial portfolios and report exports."
+          : identity.reason || `Role '${auth.userRole}' is not authorized to export FDR reports.`,
       },
       { status: 403 }
     );

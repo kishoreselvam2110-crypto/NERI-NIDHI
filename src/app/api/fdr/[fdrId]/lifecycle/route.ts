@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/fdr/auth";
-import { authorizeFdrAccess } from "@/lib/fdr/capabilities";
+import { authorizeFdrAccess, resolveVerifiedIdentity } from "@/lib/fdr/capabilities";
 import { recordSecurityAuditEvent } from "@/lib/auth/securityAudit";
 import { getInstrumentLifecycleDetail, DatabaseUnavailableError, DocumentNotFoundError } from "@/lib/fdr/lifecycleService";
 import prisma, { isDatabaseExpectedOnline } from "@/lib/db";
@@ -36,36 +36,79 @@ export async function GET(
   }
 
   try {
-    const detail = await getInstrumentLifecycleDetail(fdrId);
-    const dbInst = await prisma.institution.findUnique({
-      where: { id: detail.instrument.institutionId },
+    const actorIdentity = resolveVerifiedIdentity(auth);
+    if (actorIdentity.designation === "SYSTEM_ADMIN") {
+      await recordSecurityAuditEvent({
+        eventType: "SOD_VIOLATION",
+        severity: "WARNING",
+        userId: auth.userId,
+        actorRole: auth.userRole,
+        targetResource: `fdr:${fdrId}:lifecycle`,
+        details: {
+          denialCode: "SOD_VIOLATION",
+          reason: "SYSTEM_ADMIN cannot read or query FDR lifecycle dossiers.",
+        },
+      });
+      return NextResponse.json(
+        {
+          error: "Forbidden",
+          code: "SOD_VIOLATION",
+          message: "Separation of Duties violation: SYSTEM_ADMIN cannot read FDR instrument lifecycles.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const dbFdr = await prisma.fdrInstrument.findUnique({
+      where: { id: fdrId },
       select: {
         id: true,
-        regionCode: true,
-        state: true,
-        district: true,
-        verificationStatus: true,
+        institutionId: true,
+        createdByUserId: true,
+        institution: {
+          select: {
+            id: true,
+            regionCode: true,
+            state: true,
+            district: true,
+            verificationStatus: true,
+          },
+        },
       },
     });
+
+    if (!dbFdr) {
+      return NextResponse.json(
+        {
+          error: "FDR_NOT_FOUND",
+          code: "FDR_NOT_FOUND",
+          message: `FDR instrument '${fdrId}' does not exist in database.`,
+        },
+        { status: 404 }
+      );
+    }
 
     const access = authorizeFdrAccess(
       auth,
       {
-        id: detail.instrument.id,
-        institutionId: detail.instrument.institutionId,
-        institution: dbInst,
+        id: dbFdr.id,
+        institutionId: dbFdr.institutionId,
+        createdByUserId: dbFdr.createdByUserId,
+        institution: dbFdr.institution,
       },
       "READ"
     );
     if (!access.allowed) {
       await recordSecurityAuditEvent({
         eventType:
-          access.code === "JURISDICTION_DENIED"
+          access.code === "SOD_VIOLATION"
+            ? "SOD_VIOLATION"
+            : access.code === "JURISDICTION_DENIED"
             ? "JURISDICTION_DENIED"
             : access.code === "ASSIGNMENT_SCOPE_DENIED"
             ? "ASSIGNMENT_SCOPE_DENIED"
             : "CROSS_TENANT_DENIED",
-        severity: "WARNING",
+        severity: access.code === "SOD_VIOLATION" ? "CRITICAL" : "WARNING",
         userId: auth.userId,
         actorRole: auth.userRole,
         targetResource: `fdr:${fdrId}:lifecycle`,
@@ -76,6 +119,8 @@ export async function GET(
         { status: 403 }
       );
     }
+
+    const detail = await getInstrumentLifecycleDetail(fdrId);
 
     return NextResponse.json({
       success: true,

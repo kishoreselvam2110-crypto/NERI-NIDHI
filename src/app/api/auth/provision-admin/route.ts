@@ -59,7 +59,7 @@ export async function POST(req: Request) {
     // 3. Securely hash password using scrypt before database transaction
     const hashedPassword = await hashPassword(password);
 
-    // 4. Atomic transaction with Serializable isolation: user + SYSTEM_ADMIN + GLOBAL jurisdiction + chained audit
+    // 4. Atomic transaction with Serializable isolation: user + SYSTEM_ADMIN + chained audit (zero automatic regulatory jurisdiction scope)
     const adminUser = await prisma.$transaction(
       async (tx) => {
         const existingAdmin = await tx.user.findFirst({
@@ -85,16 +85,6 @@ export async function POST(req: Request) {
           },
         });
 
-        await tx.regulatoryJurisdictionScope.create({
-          data: {
-            userId: created.id,
-            scopeType: "GLOBAL",
-            status: "ACTIVE",
-            grantedByUserId: created.id,
-            grantReason: "Initial system bootstrap SYSTEM_ADMIN provisioning",
-          },
-        });
-
         await recordFdrAuditLogTx(tx, {
           actorId: created.id,
           actorName: "Initial Provisioning System",
@@ -102,12 +92,13 @@ export async function POST(req: Request) {
           action: "PROVISION_INITIAL_ADMINISTRATOR",
           entityType: "USER",
           entityId: created.id,
-          reason: "Initial SYSTEM_ADMIN bootstrap with explicit GLOBAL jurisdiction scope.",
+          reason:
+            "Initial SYSTEM_ADMIN bootstrap provisioned with system-administration capabilities only (zero automatic regulatory/FDR portfolio jurisdiction scope).",
           details: {
             email: normalizedEmail,
             role: "admin",
             regulatoryDesignation: "SYSTEM_ADMIN",
-            scopeType: "GLOBAL",
+            regulatoryJurisdictionCount: 0,
             timestamp: new Date().toISOString(),
           },
         });
@@ -130,6 +121,7 @@ export async function POST(req: Request) {
       details: {
         action: "PROVISION_INITIAL_ADMINISTRATOR",
         regulatoryDesignation: "SYSTEM_ADMIN",
+        regulatoryJurisdictionCount: 0,
       },
     });
 

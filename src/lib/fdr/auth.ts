@@ -64,7 +64,6 @@ export const CENTRAL_REGULATORY_ROLES = [
   "AICTE Regional Director",
   "Central Audit Inspector",
   "Finance & Bank Liaison Desk",
-  "admin",
   "scrutiny_officer",
   "evc_inspector",
 ];
@@ -73,7 +72,6 @@ export const REGULATORY_SCRUTINY_WRITE_ROLES = new Set([
   ...CENTRAL_REGULATORY_ROLES,
   "Scrutiny Officer",
   "SCRUTINY_OFFICER",
-  "ADMIN",
   "REVIEWER",
   "reviewer",
   "assigned_reviewer",
@@ -116,7 +114,9 @@ function normalizeRegulatoryFlag(
   designation: RegulatoryDesignation | null | undefined,
   claimedFlag: boolean
 ): boolean {
-  if (role === "applicant") return false;
+  if (role === "applicant" || role === "admin" || designation === "SYSTEM_ADMIN") {
+    return false;
+  }
   if (designation !== undefined) {
     return (
       role !== "applicant" &&
@@ -505,6 +505,29 @@ export async function resolveAuthorizedCommandCenterScope(
 
   const trimmedInstId = requestedInstitutionId?.trim() || undefined;
 
+  if (identity.role === "admin" || identity.designation === "SYSTEM_ADMIN") {
+    await recordSecurityAuditEvent({
+      eventType: "SOD_VIOLATION",
+      severity: "WARNING",
+      userId: auth.userId,
+      actorRole: auth.userRole,
+      targetResource,
+      details: {
+        designation: identity.designation,
+        requestedInstitutionId: trimmedInstId ?? null,
+        reason: "SYSTEM_ADMIN_FINANCIAL_PORTFOLIO_SCOPE_ISOLATED",
+      },
+    });
+    return {
+      allowed: false,
+      status: 403,
+      error: "Forbidden",
+      code: "SOD_VIOLATION",
+      message:
+        "Separation of Duties violation: SYSTEM_ADMIN is limited to account, membership, jurisdiction, and security administration and cannot query institutional financial portfolios, releases, or exports.",
+    };
+  }
+
   if (identity.role === "applicant") {
     const { activeInstitutionIds, legacyFallbackIds } =
       resolveActiveMembershipsForPrincipal(auth);
@@ -772,6 +795,8 @@ export async function authorizeRegulatoryPrivilege(
   const roleValid =
     Boolean(actor?.userId && actor?.userRole) &&
     actor.userRole !== "applicant" &&
+    actor.userRole !== "admin" &&
+    actor.regulatoryDesignation !== "SYSTEM_ADMIN" &&
     (actor.accountStatus === undefined || actor.accountStatus === "ACTIVE") &&
     validateRoleDesignationConsistency(
       actor.userRole,

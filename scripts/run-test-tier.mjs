@@ -50,6 +50,7 @@ const MOCKED_SERVICE_TESTS = [
   "src/lib/fdr/__tests__/ocrStageE2Remediation.test.ts",
   "src/lib/fdr/__tests__/phase23Remediation.test.ts",
   "src/lib/fdr/__tests__/pipelineValidation.test.ts",
+  "src/lib/fdr/__tests__/privilegeAndCommitteeAssurance.test.ts",
   "src/lib/fdr/__tests__/reactiveSync.test.ts",
   "src/lib/fdr/__tests__/realDataContainment.test.ts",
   "src/lib/fdr/__tests__/riskEngine.test.ts",

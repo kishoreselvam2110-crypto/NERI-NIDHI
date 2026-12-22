@@ -189,6 +189,8 @@ export function hydrateSessionClaimsFromDbUser(
   );
   const isRegulatoryOfficer =
     dbUser.role !== "applicant" &&
+    dbUser.role !== "admin" &&
+    dbUser.regulatoryDesignation !== "SYSTEM_ADMIN" &&
     rolePair.valid &&
     Boolean(dbUser.regulatoryDesignation);
 

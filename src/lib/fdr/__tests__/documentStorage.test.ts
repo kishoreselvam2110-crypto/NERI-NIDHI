@@ -221,6 +221,24 @@ describe("FDR Authorization - Institutional Scoping & Regulatory Roles", () => {
       };
       assert.strictEqual(verifyFdrAccess(unscopedOfficer, "inst-apex-01").allowed, false);
     }
+
+    const sysAdminWithGlobal = {
+      userId: "usr-admin-isolated",
+      userName: "System Admin",
+      userRole: "admin",
+      regulatoryDesignation: "SYSTEM_ADMIN" as const,
+      jurisdictionScopes: [
+        {
+          scopeType: "GLOBAL" as const,
+          status: "ACTIVE" as const,
+          effectiveFrom: new Date(Date.now() - 60_000).toISOString(),
+        },
+      ],
+      isRegulatoryOfficer: false,
+    };
+    const deniedAdmin = verifyFdrAccess(sysAdminWithGlobal, "inst-apex-01");
+    assert.strictEqual(deniedAdmin.allowed, false);
+    assert.strictEqual(deniedAdmin.code, "SOD_VIOLATION");
   });
 
   it("should permit an institution nodal officer to access their own FDRs", () => {

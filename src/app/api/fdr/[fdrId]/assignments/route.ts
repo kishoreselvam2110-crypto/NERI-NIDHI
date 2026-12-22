@@ -68,8 +68,13 @@ export async function GET(
     );
     if (!access.allowed) {
       await recordSecurityAuditEvent({
-        eventType: access.code === "JURISDICTION_DENIED" ? "JURISDICTION_DENIED" : "CROSS_TENANT_DENIED",
-        severity: "WARNING",
+        eventType:
+          access.code === "SOD_VIOLATION"
+            ? "SOD_VIOLATION"
+            : access.code === "JURISDICTION_DENIED"
+            ? "JURISDICTION_DENIED"
+            : "CROSS_TENANT_DENIED",
+        severity: access.code === "SOD_VIOLATION" ? "CRITICAL" : "WARNING",
         userId: auth.userId,
         actorRole: auth.userRole,
         targetResource: `fdr:${fdrId}:assignments`,
@@ -120,29 +125,34 @@ export async function POST(
     !actorIdentity.valid ||
     actorIdentity.role === "applicant" ||
     (actorIdentity.designation !== "SCRUTINY_OFFICER" &&
-      actorIdentity.designation !== "REGIONAL_DIRECTOR" &&
-      actorIdentity.designation !== "SYSTEM_ADMIN")
+      actorIdentity.designation !== "REGIONAL_DIRECTOR")
   ) {
+    const isSysAdmin = actorIdentity.designation === "SYSTEM_ADMIN";
+    const denialCode = isSysAdmin
+      ? "SOD_VIOLATION"
+      : actorIdentity.code ?? "CAPABILITY_DENIED";
     await recordSecurityAuditEvent({
-      eventType: "PRIVILEGE_ESCALATION_DENIED",
+      eventType: isSysAdmin ? "SOD_VIOLATION" : "PRIVILEGE_ESCALATION_DENIED",
       severity: "CRITICAL",
       userId: auth.userId,
       actorRole: auth.userRole,
       targetResource: `fdr:${fdrId}:assignments`,
       details: {
-        denialCode: actorIdentity.code ?? "CAPABILITY_DENIED",
-        reason:
-          actorIdentity.reason ||
-          `Role '${auth.userRole}' (${actorIdentity.designation || "NO_DESIGNATION"}) cannot assign FDR reviewers.`,
+        denialCode,
+        reason: isSysAdmin
+          ? "Separation of Duties violation: SYSTEM_ADMIN cannot assign reviewers to FDR instruments."
+          : actorIdentity.reason ||
+            `Role '${auth.userRole}' (${actorIdentity.designation || "NO_DESIGNATION"}) cannot assign FDR reviewers.`,
       },
     });
     return NextResponse.json(
       {
         error: "Forbidden",
-        code: actorIdentity.code ?? "CAPABILITY_DENIED",
-        message:
-          actorIdentity.reason ||
-          "Only active SCRUTINY_OFFICER, REGIONAL_DIRECTOR, or SYSTEM_ADMIN accounts may assign reviewers.",
+        code: denialCode,
+        message: isSysAdmin
+          ? "Separation of Duties violation: SYSTEM_ADMIN cannot access or assign reviewers to FDR instruments."
+          : actorIdentity.reason ||
+            "Only active SCRUTINY_OFFICER or REGIONAL_DIRECTOR accounts may assign reviewers.",
       },
       { status: 403 }
     );
@@ -219,7 +229,9 @@ export async function POST(
     if (!assignDecision.allowed) {
       await recordSecurityAuditEvent({
         eventType:
-          assignDecision.code === "JURISDICTION_DENIED"
+          assignDecision.code === "SOD_VIOLATION"
+            ? "SOD_VIOLATION"
+            : assignDecision.code === "JURISDICTION_DENIED"
             ? "JURISDICTION_DENIED"
             : "PRIVILEGE_ESCALATION_DENIED",
         severity: "CRITICAL",

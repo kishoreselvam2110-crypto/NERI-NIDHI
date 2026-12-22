@@ -46,7 +46,6 @@ export {
 } from "./types.ts";
 import type { AuthContext } from "./auth.ts";
 import { isAuthDatabaseConnectivityError } from "../auth/dbConnectivityError.ts";
-import { recordSecurityAuditEvent } from "../auth/securityAudit.ts";
 import {
   authorizeFdrAccess,
   authorizeReleaseAction,
@@ -124,11 +123,12 @@ export async function assignReviewerToInstrument(params: {
     !actorIdentity.valid ||
     actorIdentity.role === "applicant" ||
     (actorIdentity.designation !== "SCRUTINY_OFFICER" &&
-      actorIdentity.designation !== "REGIONAL_DIRECTOR" &&
-      actorIdentity.designation !== "SYSTEM_ADMIN")
+      actorIdentity.designation !== "REGIONAL_DIRECTOR")
   ) {
     throw new Error(
-      `Unauthorized: Only regulatory scrutiny officers and administrators may assign review tasks (${actorIdentity.reason || actorIdentity.designation || "INVALID_IDENTITY"}).`
+      actorIdentity.designation === "SYSTEM_ADMIN"
+        ? "Separation of Duties violation: SYSTEM_ADMIN is isolated from FDR instruments and cannot assign scrutiny reviewers."
+        : `Unauthorized: Only regulatory scrutiny officers (SCRUTINY_OFFICER or REGIONAL_DIRECTOR) may assign review tasks (${actorIdentity.reason || actorIdentity.designation || "INVALID_IDENTITY"}).`
     );
   }
 
@@ -1508,7 +1508,6 @@ export async function transitionReleaseRequest(params: {
   };
 
   const correlationId = `rel_${updatedReq.id}_${Date.now()}`;
-  let committeeExceptionApplied = Boolean(preAuthz.committeeExceptionApplied);
 
   if (!isDatabaseExpectedOnline()) {
     throw new DatabaseUnavailableError(
@@ -1622,14 +1621,38 @@ export async function transitionReleaseRequest(params: {
         throw new GovernanceAuthorizationError(txAuthz);
       }
 
-      committeeExceptionApplied = Boolean(txAuthz.committeeExceptionApplied);
+      // Defense-in-depth inside transaction: committee exception path is strictly disabled pending quorum governance specification
+      const txHasCommitteeAttempt =
+        params.committeeException === true ||
+        (typeof params.committeeReference === "string" &&
+          params.committeeReference.trim().length > 0) ||
+        (Array.isArray(params.committeeQuorumIds) &&
+          params.committeeQuorumIds.some(
+            (q) => typeof q === "string" && q.trim().length > 0
+          ));
+      if (txHasCommitteeAttempt) {
+        const err = new Error(
+          "Committee governance exception override is disabled because no committee quorum threshold or participant verification policy is defined in the approved governance specification."
+        ) as Error & { code?: string; statusCode?: number };
+        err.code = "COMMITTEE_EXCEPTION_INVALID";
+        err.statusCode = 403;
+        throw err;
+      }
 
       // Verify required prior-stage v2 provenance columns inside transaction
       const govVer = dbCurrent.governanceVersion ?? 2;
-      if (params.newStatus === "APPROVED" && govVer >= 2) {
-        if (!dbCurrent.scrutinizedByUserId || !dbCurrent.scrutinizedAt) {
+      if (params.newStatus === "APPROVED") {
+        if (govVer >= 2 && (!dbCurrent.scrutinizedByUserId || !dbCurrent.scrutinizedAt)) {
           const err = new Error(
             "Permission Denied: Release approval under governance v2 requires recorded scrutiny provenance (scrutinizedByUserId and scrutinizedAt)."
+          ) as Error & { code?: string; statusCode?: number };
+          err.code = "SOD_VIOLATION";
+          err.statusCode = 403;
+          throw err;
+        }
+        if (dbCurrent.scrutinizedByUserId && dbCurrent.scrutinizedByUserId === params.actor.userId) {
+          const err = new Error(
+            "Separation of Duties violation: Release scrutinizer cannot approve the same release petition (committee governance exception override is disabled pending approved quorum specification)."
           ) as Error & { code?: string; statusCode?: number };
           err.code = "SOD_VIOLATION";
           err.statusCode = 403;
@@ -1736,40 +1759,6 @@ export async function transitionReleaseRequest(params: {
         }
       }
 
-      if (committeeExceptionApplied) {
-        await recordFdrAuditLogTx(tx, {
-          fdrId: updatedReq.fdrId,
-          institutionId: updatedReq.institutionId,
-          actorId: params.actor.userId,
-          actorName: params.actor.userName,
-          actorRole: params.actor.userRole,
-          action: "RELEASE_COMMITTEE_EXCEPTION_APPROVED",
-          entityType: "RELEASE_REQUEST",
-          entityId: updatedReq.id,
-          correlationId,
-          reason:
-            params.committeeExceptionJustification?.trim() ||
-            "Formal regulatory committee exception approved scrutinizer-approver overlap.",
-          beforeState: {
-            releaseStatus: dbCurrent.status,
-            scrutinizedByUserId: dbCurrent.scrutinizedByUserId,
-          },
-          afterState: {
-            releaseStatus: "APPROVED",
-            approvedByUserId: params.actor.userId,
-            committeeException: true,
-          },
-          details: {
-            committeeReference: params.committeeReference?.trim() || null,
-            committeeQuorumIds: params.committeeQuorumIds || [],
-            committeeExceptionJustification: params.committeeExceptionJustification?.trim() || null,
-            scrutinizedByUserId: dbCurrent.scrutinizedByUserId,
-            approvedByUserId: params.actor.userId,
-            evaluatedAt: nowIso,
-          },
-        });
-      }
-
       await recordFdrAuditLogTx(tx, {
         fdrId: updatedReq.fdrId,
         institutionId: updatedReq.institutionId,
@@ -1793,15 +1782,14 @@ export async function transitionReleaseRequest(params: {
           approvedByUserId: updatedReq.approvedByUserId ?? dbCurrent.approvedByUserId ?? null,
           rejectedByUserId: updatedReq.rejectedByUserId ?? dbCurrent.rejectedByUserId ?? null,
           disbursedByUserId: updatedReq.disbursedByUserId ?? dbCurrent.disbursedByUserId ?? null,
-          committeeExceptionApplied,
+          committeeExceptionApplied: false,
         },
         details: {
           previousStatus: dbCurrent.status,
           newStatus: params.newStatus,
           remarks: params.remarks,
           readinessState: readiness.readinessState,
-          committeeExceptionApplied,
-          committeeReference: params.committeeReference?.trim() || null,
+          committeeExceptionApplied: false,
           transitionedAt: nowIso,
         },
       });
@@ -1821,7 +1809,8 @@ export async function transitionReleaseRequest(params: {
       errObj.code === "P0001" ||
       errObj.code === "23514" ||
       errObj.message?.includes("Separation of Duties") ||
-      errObj.message?.includes("Permission Denied")
+      errObj.message?.includes("Permission Denied") ||
+      errObj.message?.includes("Committee governance exception")
     ) {
       throw err;
     }
@@ -1830,23 +1819,6 @@ export async function transitionReleaseRequest(params: {
       `Database persistence failed during release status transition: ${err instanceof Error ? err.message : String(err)}`,
       { cause: err }
     );
-  }
-
-  if (committeeExceptionApplied) {
-    await recordSecurityAuditEvent({
-      eventType: "COMMITTEE_EXCEPTION_APPROVED",
-      severity: "WARNING",
-      userId: params.actor.userId,
-      actorRole: params.actor.userRole,
-      targetResource: `release_request:${updatedReq.id}`,
-      details: {
-        fdrId: updatedReq.fdrId,
-        institutionId: updatedReq.institutionId,
-        committeeReference: params.committeeReference?.trim() || null,
-        committeeQuorumIds: params.committeeQuorumIds || [],
-        justification: params.committeeExceptionJustification?.trim() || null,
-      },
-    });
   }
 
   invalidateSyncCache();

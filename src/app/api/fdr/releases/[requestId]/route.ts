@@ -86,12 +86,14 @@ export async function GET(
   if (!readAuthz.allowed) {
     await recordSecurityAuditEvent({
       eventType:
-        readAuthz.code === "JURISDICTION_DENIED"
+        readAuthz.code === "SOD_VIOLATION"
+          ? "SOD_VIOLATION"
+          : readAuthz.code === "JURISDICTION_DENIED"
           ? "JURISDICTION_DENIED"
           : readAuthz.code === "ASSIGNMENT_SCOPE_DENIED"
           ? "ASSIGNMENT_SCOPE_DENIED"
           : "CROSS_TENANT_DENIED",
-      severity: "WARNING",
+      severity: readAuthz.code === "SOD_VIOLATION" ? "CRITICAL" : "WARNING",
       userId: auth.userId,
       actorRole: auth.userRole,
       targetResource: `release_request:${requestId}`,
@@ -320,6 +322,7 @@ export async function POST(
       error.message.includes("Separation of Duties") ||
       error.message.includes("Jurisdiction Denied") ||
       error.message.includes("Committee Exception") ||
+      error.message.includes("Committee governance exception") ||
       error.message.includes("lacks statutory authority") ||
       error.message.includes("lacks authority");
 
