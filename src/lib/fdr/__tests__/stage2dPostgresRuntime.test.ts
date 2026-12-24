@@ -78,6 +78,9 @@ const prisma = new PrismaClient({
 
 describe('FDR Guardian AI - Phase 2.6 Stage 2D: PostgreSQL Runtime Behavior Tests', () => {
   const TEST_USER_ID = 'test-infra-user-26d';
+  const TEST_ASSIGNER_ID = 'test-infra-assigner-26d';
+  const TEST_REVIEWER_1_ID = 'test-infra-reviewer1-26d';
+  const TEST_REVIEWER_2_ID = 'test-infra-reviewer2-26d';
   const TEST_INST_ID = 'test-infra-inst-26d';
   const TEST_FDR_ID = 'test-infra-fdr-26d';
   const TEST_FDR_NUMBER = 'INFRA-FIXTURE-FDR-26D-001';
@@ -87,7 +90,11 @@ describe('FDR Guardian AI - Phase 2.6 Stage 2D: PostgreSQL Runtime Behavior Test
     await prisma.fdrAuditLog.deleteMany({ where: { fdrId: TEST_FDR_ID } }).catch(() => {});
     await prisma.fdrInstrument.deleteMany({ where: { id: TEST_FDR_ID } }).catch(() => {});
     await prisma.institution.deleteMany({ where: { id: TEST_INST_ID } }).catch(() => {});
-    await prisma.user.deleteMany({ where: { id: TEST_USER_ID } }).catch(() => {});
+    await prisma.user.deleteMany({
+      where: {
+        id: { in: [TEST_USER_ID, TEST_ASSIGNER_ID, TEST_REVIEWER_1_ID, TEST_REVIEWER_2_ID] },
+      },
+    }).catch(() => {});
     await prisma.fdrStorageCleanupJob.deleteMany({
       where: { storageKey: { startsWith: 'test-infra-vault/' } },
     }).catch(() => {});
@@ -119,7 +126,8 @@ describe('FDR Guardian AI - Phase 2.6 Stage 2D: PostgreSQL Runtime Behavior Test
         id: TEST_USER_ID,
         email: 'infra-fixture-26d@test.local',
         password_hash: 'test_hash_infra_fixture',
-        role: 'admin',
+        role: 'applicant',
+        accountStatus: 'ACTIVE',
       },
     });
     assert.strictEqual(user.id, TEST_USER_ID);
@@ -173,9 +181,9 @@ describe('FDR Guardian AI - Phase 2.6 Stage 2D: PostgreSQL Runtime Behavior Test
         data: {
           fdrId: TEST_FDR_ID,
           institutionId: TEST_INST_ID,
-          actorId: 'admin-infra-test',
-          actorName: 'Infrastructure Admin',
-          actorRole: 'admin',
+          actorId: TEST_ASSIGNER_ID,
+          actorName: 'Infrastructure Scrutiny Officer',
+          actorRole: 'scrutiny_officer',
           action: 'REVIEWER_ASSIGNED',
           entityType: 'FDR_INSTRUMENT',
           entityId: TEST_FDR_ID,
@@ -390,56 +398,114 @@ describe('FDR Guardian AI - Phase 2.6 Stage 2D: PostgreSQL Runtime Behavior Test
       },
     });
 
+    // Seed valid, distinct regulatory actors satisfying Phase 06 role/designation consistency & FK constraints
+    await prisma.user.createMany({
+      data: [
+        {
+          id: TEST_ASSIGNER_ID,
+          email: 'infra-assigner-26d@test.local',
+          password_hash: 'test_hash_infra_assigner',
+          role: 'scrutiny_officer',
+          regulatoryDesignation: 'SCRUTINY_OFFICER',
+          accountStatus: 'ACTIVE',
+        },
+        {
+          id: TEST_REVIEWER_1_ID,
+          email: 'infra-reviewer1-26d@test.local',
+          password_hash: 'test_hash_infra_reviewer1',
+          role: 'scrutiny_officer',
+          regulatoryDesignation: 'SCRUTINY_OFFICER',
+          accountStatus: 'ACTIVE',
+        },
+        {
+          id: TEST_REVIEWER_2_ID,
+          email: 'infra-reviewer2-26d@test.local',
+          password_hash: 'test_hash_infra_reviewer2',
+          role: 'scrutiny_officer',
+          regulatoryDesignation: 'SCRUTINY_OFFICER',
+          accountStatus: 'ACTIVE',
+        },
+      ],
+    });
+
     const { assignReviewerToInstrument, getAssignmentsForInstrument } = await import('../lifecycleService.ts');
 
-    // Assign via lifecycleService
+    const assignerActor = {
+      userId: TEST_ASSIGNER_ID,
+      userName: 'Scrutiny Assigner Infra User',
+      userRole: 'scrutiny_officer',
+      regulatoryDesignation: 'SCRUTINY_OFFICER' as const,
+      accountStatus: 'ACTIVE' as const,
+      isRegulatoryOfficer: true,
+      jurisdictionScopes: [
+        {
+          scopeType: 'INSTITUTION' as const,
+          institutionId: TEST_INST_ID,
+          status: 'ACTIVE' as const,
+          effectiveFrom: new Date('2025-01-01T00:00:00Z'),
+        },
+      ],
+    };
+
+    // SYSTEM_ADMIN remains strictly isolated from reviewer assignment operations
+    await assert.rejects(
+      () =>
+        assignReviewerToInstrument({
+          fdrId: TEST_FDR_ID,
+          officerId: TEST_REVIEWER_1_ID,
+          officerName: 'Lifecycle Officer One',
+          officerRole: 'scrutiny_officer',
+          notes: 'Unauthorized SYSTEM_ADMIN assignment attempt',
+          actor: {
+            userId: 'sysadmin-isolation-check',
+            userName: 'System Admin',
+            userRole: 'admin',
+            regulatoryDesignation: 'SYSTEM_ADMIN',
+            accountStatus: 'ACTIVE',
+            isRegulatoryOfficer: false,
+          },
+        }),
+      /SYSTEM_ADMIN/
+    );
+
+    // Assign via lifecycleService using authorized SCRUTINY_OFFICER with scoped jurisdiction
     const result = await assignReviewerToInstrument({
       fdrId: TEST_FDR_ID,
-      officerId: 'officer-lifecycle-001',
+      officerId: TEST_REVIEWER_1_ID,
       officerName: 'Lifecycle Officer One',
       officerRole: 'scrutiny_officer',
       notes: 'Assigned via lifecycle service integration',
-      actor: {
-        userId: 'admin-actor-infra',
-        userName: 'Admin Infra User',
-        userRole: 'admin',
-        isRegulatoryOfficer: true,
-      },
+      actor: assignerActor,
     });
 
     assert.strictEqual(result.success, true);
-    assert.strictEqual(result.assignment.reviewerId, 'officer-lifecycle-001');
+    assert.strictEqual(result.assignment.reviewerId, TEST_REVIEWER_1_ID);
     assert.strictEqual(result.assignment.status, 'ACTIVE');
 
     // Query back using getAssignmentsForInstrument
     const fetched = await getAssignmentsForInstrument(TEST_FDR_ID);
     assert.ok(fetched.currentAssignment);
-    assert.strictEqual(fetched.currentAssignment?.reviewerId, 'officer-lifecycle-001');
+    assert.strictEqual(fetched.currentAssignment?.reviewerId, TEST_REVIEWER_1_ID);
     assert.strictEqual(fetched.currentAssignment?.status, 'ACTIVE');
     assert.strictEqual(fetched.history.length, 1);
 
     // Assign second officer via lifecycleService (which supersedes the first)
     const secondResult = await assignReviewerToInstrument({
       fdrId: TEST_FDR_ID,
-      officerId: 'officer-lifecycle-002',
+      officerId: TEST_REVIEWER_2_ID,
       officerName: 'Lifecycle Officer Two',
       officerRole: 'scrutiny_officer',
       notes: 'Second assignment superseding first',
-      actor: {
-        userId: 'admin-actor-infra',
-        userName: 'Admin Infra User',
-        userRole: 'admin',
-        isRegulatoryOfficer: true,
-      },
+      actor: assignerActor,
     });
 
     assert.strictEqual(secondResult.success, true);
-    assert.strictEqual(secondResult.assignment.reviewerId, 'officer-lifecycle-002');
+    assert.strictEqual(secondResult.assignment.reviewerId, TEST_REVIEWER_2_ID);
     assert.strictEqual(secondResult.assignment.status, 'ACTIVE');
 
     // Verify history now has 2 assignments (1 SUPERSEDED, 1 ACTIVE)
     const updatedHistory = await getAssignmentsForInstrument(TEST_FDR_ID);
-    assert.strictEqual(updatedHistory.currentAssignment?.reviewerId, 'officer-lifecycle-002');
+    assert.strictEqual(updatedHistory.currentAssignment?.reviewerId, TEST_REVIEWER_2_ID);
     assert.strictEqual(updatedHistory.history.length, 2);
     assert.strictEqual(updatedHistory.history[0].status, 'ACTIVE');
     assert.strictEqual(updatedHistory.history[1].status, 'SUPERSEDED');

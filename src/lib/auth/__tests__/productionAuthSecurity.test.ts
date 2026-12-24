@@ -391,6 +391,8 @@ describe("Phase 03 — Production Authentication & Authorization Security Suite"
         email: `phase03_sec_${uniqueSuffix}@test.gov.in`,
         password_hash: hash,
         role: "scrutiny_officer",
+        regulatoryDesignation: "SCRUTINY_OFFICER",
+        accountStatus: "ACTIVE",
       },
     });
     createdUserIds.push(user.id);
@@ -400,6 +402,7 @@ describe("Phase 03 — Production Authentication & Authorization Security Suite"
       userId: user.id,
       email: user.email,
       role: user.role,
+      regulatoryDesignation: "SCRUTINY_OFFICER",
       isRegulatoryOfficer: true,
       sessionVersion: user.sessionVersion,
     });
@@ -407,6 +410,7 @@ describe("Phase 03 — Production Authentication & Authorization Security Suite"
       userId: user.id,
       email: user.email,
       role: user.role,
+      regulatoryDesignation: "SCRUTINY_OFFICER",
       isRegulatoryOfficer: true,
       sessionVersion: user.sessionVersion,
     });
@@ -469,6 +473,7 @@ describe("Phase 03 — Production Authentication & Authorization Security Suite"
       userId: user.id,
       email: user.email,
       role: "applicant",
+      regulatoryDesignation: null,
       isRegulatoryOfficer: false,
       sessionVersion: roleUpdate.newSessionVersion,
     });

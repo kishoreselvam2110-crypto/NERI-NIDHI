@@ -28,11 +28,13 @@ const hasDisposableDb = Boolean(disposableDbUrl);
 const TEST_IDS = {
   instAlpha: "inst-pw-alpha-01",
   instBeta: "inst-pw-beta-02",
+  userAdmin: "usr-pw-admin-01",
   userOfficer: "usr-pw-officer-01",
   userAlpha: "usr-pw-alpha-01",
   userBeta: "usr-pw-beta-02",
   fdrAlpha: "fdr-pw-alpha-01",
   fdrBeta: "fdr-pw-beta-02",
+  adminEmail: "pw-admin@test.local",
   officerEmail: "pw-officer@test.local",
   alphaEmail: "pw-alpha@test.local",
   betaEmail: "pw-beta@test.local",
@@ -60,7 +62,12 @@ let pool: Pool | null = null;
 async function cleanupFixtures() {
   if (!prisma) return;
   const fdrIds = [TEST_IDS.fdrAlpha, TEST_IDS.fdrBeta];
-  const userIds = [TEST_IDS.userOfficer, TEST_IDS.userAlpha, TEST_IDS.userBeta];
+  const userIds = [
+    TEST_IDS.userAdmin,
+    TEST_IDS.userOfficer,
+    TEST_IDS.userAlpha,
+    TEST_IDS.userBeta,
+  ];
   const instIds = [TEST_IDS.instAlpha, TEST_IDS.instBeta];
 
   const docs = await prisma.fdrDocument
@@ -80,7 +87,11 @@ async function cleanupFixtures() {
   await prisma.authSession.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
   await prisma.revokedSession.deleteMany({ where: { userId: { in: userIds } } }).catch(() => {});
   await prisma.regulatoryJurisdictionScope
-    .deleteMany({ where: { userId: { in: userIds } } })
+    .deleteMany({
+      where: {
+        OR: [{ userId: { in: userIds } }, { grantedByUserId: { in: userIds } }],
+      },
+    })
     .catch(() => {});
   await prisma.userInstitutionMembership
     .deleteMany({ where: { userId: { in: userIds } } })
@@ -99,6 +110,14 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
     const passwordHash = await hashPassword(TEST_IDS.password);
     await prisma.user.createMany({
       data: [
+        {
+          id: TEST_IDS.userAdmin,
+          email: TEST_IDS.adminEmail,
+          password_hash: passwordHash,
+          role: "admin",
+          regulatoryDesignation: "SYSTEM_ADMIN",
+          accountStatus: "ACTIVE",
+        },
         {
           id: TEST_IDS.userOfficer,
           email: TEST_IDS.officerEmail,
@@ -130,7 +149,7 @@ test.describe("FDR Guardian AI — Phase 09C Browser E2E Regression Suite", () =
         scopeType: "GLOBAL",
         status: "ACTIVE",
         effectiveFrom: new Date("2025-01-01T00:00:00Z"),
-        grantedByUserId: TEST_IDS.userOfficer,
+        grantedByUserId: TEST_IDS.userAdmin,
         grantReason: "Playwright E2E officer scope",
       },
     });

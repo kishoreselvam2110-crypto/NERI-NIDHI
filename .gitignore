@@ -71,3 +71,6 @@ ml-prototype/runs/
 ml-prototype/logs/
 ml-prototype/ocr/data/
 ml-prototype/ocr/evaluation/
+
+# Local database backup dumps (never commit snapshots containing auth/session data)
+backups/*.dump

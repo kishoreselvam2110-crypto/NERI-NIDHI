@@ -53,6 +53,10 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
   after(async () => {
     for (const fdrId of createdFdrIds) {
       await prisma.fdrAuditLog.deleteMany({ where: { fdrId } }).catch(() => {});
+      await prisma.fdrReleaseRequest.deleteMany({ where: { fdrId } }).catch(() => {});
+      await prisma.fdrRenewalRequest.deleteMany({ where: { fdrId } }).catch(() => {});
+    }
+    for (const fdrId of createdFdrIds) {
       await prisma.fdrInstrument.deleteMany({ where: { id: fdrId } }).catch(() => {});
     }
     for (const instId of createdInstIds) {
@@ -389,18 +393,30 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
     }
 
     const uniq = `${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
-    const user = await prisma.user.create({
+    const applicantUser = await prisma.user.create({
       data: {
-        email: `phase04_test_${uniq}@aicte.gov.in`,
+        email: `phase04_app_${uniq}@test.edu`,
         password_hash: "scrypt$v2$32768$8$1$salt$hash",
-        role: "admin",
+        role: "applicant",
+        accountStatus: "ACTIVE",
       },
     });
-    createdUserIds.push(user.id);
+    createdUserIds.push(applicantUser.id);
+
+    const officerUser = await prisma.user.create({
+      data: {
+        email: `phase04_officer_${uniq}@aicte.gov.in`,
+        password_hash: "scrypt$v2$32768$8$1$salt$hash",
+        role: "scrutiny_officer",
+        regulatoryDesignation: "REGIONAL_DIRECTOR",
+        accountStatus: "ACTIVE",
+      },
+    });
+    createdUserIds.push(officerUser.id);
 
     const inst = await prisma.institution.create({
       data: {
-        userId: user.id,
+        userId: applicantUser.id,
         name: `Phase 04 Test Institute ${uniq}`,
         trustName: "Test Educational Trust",
         landAreaAcres: 5.5,
@@ -408,11 +424,41 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
     });
     createdInstIds.push(inst.id);
 
-    const actor = {
-      userId: user.id,
-      userName: "Director Admin",
-      userRole: "admin",
+    const applicantActor = {
+      userId: applicantUser.id,
+      userName: "Institution Applicant",
+      userRole: "applicant",
+      regulatoryDesignation: null,
+      accountStatus: "ACTIVE" as const,
+      institutionId: inst.id,
+      institutionIds: [inst.id],
+      isRegulatoryOfficer: false,
+    };
+
+    const officerActor = {
+      userId: officerUser.id,
+      userName: "Regional Director",
+      userRole: "scrutiny_officer",
+      regulatoryDesignation: "REGIONAL_DIRECTOR" as const,
+      accountStatus: "ACTIVE" as const,
       isRegulatoryOfficer: true,
+      jurisdictionScopes: [
+        {
+          scopeType: "INSTITUTION" as const,
+          institutionId: inst.id,
+          status: "ACTIVE" as const,
+          effectiveFrom: new Date("2025-01-01T00:00:00Z"),
+        },
+      ],
+    };
+
+    const sysAdminActor = {
+      userId: `sysadmin-p04-${uniq}`,
+      userName: "System Admin",
+      userRole: "admin",
+      regulatoryDesignation: "SYSTEM_ADMIN" as const,
+      accountStatus: "ACTIVE" as const,
+      isRegulatoryOfficer: false,
     };
 
     const fdrOrig = await prisma.fdrInstrument.create({
@@ -461,13 +507,25 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
       });
     });
 
-    // B. Verified-register gate blocks VERIFIED while docs / genuine external bank missing
+    // B. SYSTEM_ADMIN remains isolated from verification transitions; Verified-register gate blocks VERIFIED while docs / genuine external bank missing
     await assert.rejects(
       async () => {
         await executeVerificationTransition({
           fdrId: fdrOrig.id,
           targetState: "VERIFIED",
-          actor,
+          actor: sysAdminActor,
+          reason: "Unauthorized SYSTEM_ADMIN verification attempt",
+        });
+      },
+      /SYSTEM_ADMIN/
+    );
+
+    await assert.rejects(
+      async () => {
+        await executeVerificationTransition({
+          fdrId: fdrOrig.id,
+          targetState: "VERIFIED",
+          actor: officerActor,
           reason: "Attempting premature approval",
         });
       },
@@ -480,7 +538,7 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
         await executeAdministrativeTransition({
           fdrId: fdrOrig.id,
           targetState: "RELEASED",
-          actor,
+          actor: officerActor,
           reason: "Skipping committee workflow",
         });
       },
@@ -498,7 +556,7 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
         mimeType: "application/pdf",
         storageKey: `fdr_doc_p04_${uniq}`,
         sha256Checksum: "b".repeat(64),
-        uploadedByUserId: user.id,
+        uploadedByUserId: applicantUser.id,
         uploadedByRole: "applicant",
       },
     });
@@ -516,8 +574,8 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
         responseOutcome: "EXTERNAL_VERIFIED",
         isLienConfirmed: true,
         disclaimer: "Live confirmation",
-        requestedByUserId: user.id,
-        requestedByUserRole: "admin",
+        requestedByUserId: officerUser.id,
+        requestedByUserRole: "scrutiny_officer",
       },
     });
 
@@ -538,18 +596,24 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
         fdrId: fdrOrig.id,
         decision: "BANK_CONFIRMED",
         justification: "Confirmed authentic via official SFMS branch verification.",
-        officerId: user.id,
+        officerId: officerUser.id,
         officerName: "Reviewer 1",
-        officerRole: "admin",
+        officerRole: "scrutiny_officer",
+        actor: officerActor,
+        institutionId: inst.id,
+        institution: { id: inst.id },
       }),
       resolveRiskFinding({
         findingId: finding.id,
         fdrId: fdrOrig.id,
         decision: "FALSE_POSITIVE",
         justification: "Competing decision from Reviewer 2 on same finding.",
-        officerId: user.id,
+        officerId: officerUser.id,
         officerName: "Reviewer 2",
-        officerRole: "admin",
+        officerRole: "scrutiny_officer",
+        actor: officerActor,
+        institutionId: inst.id,
+        institution: { id: inst.id },
       }),
     ]);
     const wins = [race1, race2].filter((r) => r.success).length;
@@ -561,7 +625,7 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
     const verifyRes = await executeVerificationTransition({
       fdrId: fdrOrig.id,
       targetState: "VERIFIED",
-      actor,
+      actor: officerActor,
       reason: "All prerequisites met: private doc, resolved findings, external bank confirmation.",
       idempotencyKey: `idem_ver_${uniq}`,
     });
@@ -571,7 +635,7 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
     const verifyReplay = await executeVerificationTransition({
       fdrId: fdrOrig.id,
       targetState: "VERIFIED",
-      actor,
+      actor: officerActor,
       reason: "Retry idempotent call",
       idempotencyKey: `idem_ver_${uniq}`,
     });
@@ -591,7 +655,7 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
       tenureMonths: 60,
       interestRate: "7.50",
       jointHolderName: "AICTE",
-      actor,
+      actor: officerActor,
       reason: "Statutory 5-year renewal",
       idempotencyKey: renewIdem,
     });
@@ -616,7 +680,7 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
       tenureMonths: 60,
       interestRate: "7.50",
       jointHolderName: "AICTE",
-      actor,
+      actor: officerActor,
       reason: "Retry renewal",
       idempotencyKey: renewIdem,
     });
@@ -638,20 +702,20 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
           tenureMonths: 60,
           interestRate: "7.50",
           jointHolderName: "AICTE",
-          actor,
+          actor: officerActor,
           reason: "Duplicate replacement attempt",
         });
       },
       LineageIntegrityError
     );
 
-    // E. Idempotent release creation + concurrent transition race guard + terminal lock
+    // E. Idempotent release creation (by applicant) + concurrent scrutiny transition race (by distinct officer)
     const relCreate = await createReleaseRequestAtomic({
       fdrId: replacementRes.replacement.id,
       requestedAmount: "2500000.50",
       statutoryTenureCompleted: true,
       nocIssued: true,
-      actor,
+      actor: applicantActor,
       idempotencyKey: `idem_rel_${uniq}`,
     });
     assert.strictEqual(relCreate.idempotentReplay, false);
@@ -660,7 +724,7 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
       requestedAmount: "2500000.50",
       statutoryTenureCompleted: true,
       nocIssued: true,
-      actor,
+      actor: applicantActor,
       idempotencyKey: `idem_rel_${uniq}`,
     });
     assert.strictEqual(relReplay.idempotentReplay, true);
@@ -669,13 +733,13 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
       transitionReleaseRequest({
         requestId: relCreate.releaseRequest.id,
         newStatus: "UNDER_SCRUTINY",
-        actor,
+        actor: officerActor,
         remarks: "Reviewer A starts scrutiny",
       }),
       transitionReleaseRequest({
         requestId: relCreate.releaseRequest.id,
         newStatus: "UNDER_SCRUTINY",
-        actor,
+        actor: officerActor,
         remarks: "Reviewer B races on same release petition",
       }),
     ]);
@@ -697,7 +761,7 @@ describe("Phase 04 — FDR Lifecycle, Transaction Safety & Data Integrity Suite"
       previousHash: "GENESIS",
       fdrId: fdrOrig.id,
       institutionId: fdrOrig.institutionId,
-      actorId: actor.userId,
+      actorId: officerActor.userId,
       action: "TEST_SHA256_PARITY",
       entityType: "FDR_INSTRUMENT",
       entityId: fdrOrig.id,

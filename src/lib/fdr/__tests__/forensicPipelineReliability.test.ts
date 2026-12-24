@@ -326,6 +326,8 @@ describe("Phase 05 — Production-Grade Forensic Processing Pipeline", () => {
         email: `rev_${uniq}@test.local`,
         password_hash: "hash",
         role: "scrutiny_officer",
+        regulatoryDesignation: "SCRUTINY_OFFICER",
+        accountStatus: "ACTIVE",
       },
     });
     cleanupUserIds.push(reviewer.id);

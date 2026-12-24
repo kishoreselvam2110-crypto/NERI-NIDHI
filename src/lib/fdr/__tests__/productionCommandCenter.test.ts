@@ -72,6 +72,11 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
         await prisma.institution.deleteMany({ where: { id: { in: createdInstitutionIds } } }).catch(() => {});
       }
       if (createdUserIds.length > 0) {
+        await prisma.regulatoryJurisdictionScope.deleteMany({
+          where: {
+            OR: [{ userId: { in: createdUserIds } }, { grantedByUserId: { in: createdUserIds } }],
+          },
+        }).catch(() => {});
         await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } }).catch(() => {});
       }
     }
@@ -285,9 +290,18 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
     const nowMs = Date.now();
     const regToken = createSignedSessionToken({
       sessionId: `sess-outage-${crypto.randomUUID()}`,
-      userId: "usr-outage-admin",
-      email: "outage.admin@test.local",
-      role: "admin",
+      userId: "usr-outage-director",
+      email: "outage.director@test.local",
+      role: "scrutiny_officer",
+      accountStatus: "ACTIVE",
+      regulatoryDesignation: "REGIONAL_DIRECTOR",
+      jurisdictionScopes: [
+        {
+          scopeType: "GLOBAL",
+          status: "ACTIVE",
+          effectiveFrom: new Date("2025-01-01T00:00:00.000Z"),
+        },
+      ],
       isRegulatoryOfficer: true,
       createdAt: nowMs,
       expiresAt: nowMs + 3600_000,
@@ -326,6 +340,7 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
     const userOfficerId = `usr-p7-off-${suffix}`;
     const userBetaId = `usr-p7-bet-${suffix}`;
     const userAdminId = `usr-p7-adm-${suffix}`;
+    const userRegDirectorId = `usr-p7-dir-${suffix}`;
 
     await prisma.user.create({
       data: {
@@ -333,6 +348,7 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
         email: `p7.officer.${suffix}@test.local`,
         password_hash: "scrypt$dummyhash",
         role: "applicant",
+        accountStatus: "ACTIVE",
         sessionVersion: 1,
       },
     });
@@ -344,6 +360,7 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
         email: `p7.beta.${suffix}@test.local`,
         password_hash: "scrypt$dummyhash",
         role: "applicant",
+        accountStatus: "ACTIVE",
         sessionVersion: 1,
       },
     });
@@ -355,10 +372,36 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
         email: `p7.admin.${suffix}@test.local`,
         password_hash: "scrypt$dummyhash",
         role: "admin",
+        regulatoryDesignation: "SYSTEM_ADMIN",
+        accountStatus: "ACTIVE",
         sessionVersion: 1,
       },
     });
     createdUserIds.push(userAdminId);
+
+    await prisma.user.create({
+      data: {
+        id: userRegDirectorId,
+        email: `p7.director.${suffix}@test.local`,
+        password_hash: "scrypt$dummyhash",
+        role: "scrutiny_officer",
+        regulatoryDesignation: "REGIONAL_DIRECTOR",
+        accountStatus: "ACTIVE",
+        sessionVersion: 1,
+      },
+    });
+    createdUserIds.push(userRegDirectorId);
+
+    const directorScope = await prisma.regulatoryJurisdictionScope.create({
+      data: {
+        userId: userRegDirectorId,
+        scopeType: "GLOBAL",
+        status: "ACTIVE",
+        effectiveFrom: new Date("2025-01-01T00:00:00.000Z"),
+        grantedByUserId: userAdminId,
+        grantReason: "Phase 07 command center integration test scope",
+      },
+    });
 
     await prisma.institution.create({
       data: {
@@ -503,6 +546,8 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
       userId: userOfficerId,
       email: `p7.officer.${suffix}@test.local`,
       role: "applicant",
+      accountStatus: "ACTIVE",
+      regulatoryDesignation: null,
       institutionId: instAId,
       institutionIds: [instAId],
       isRegulatoryOfficer: false,
@@ -511,11 +556,34 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
       revoked: false,
       sessionVersion: 1,
     });
-    const adminToken = createSignedSessionToken({
+    const sysAdminToken = createSignedSessionToken({
       sessionId: `sess-adm-${suffix}`,
       userId: userAdminId,
       email: `p7.admin.${suffix}@test.local`,
       role: "admin",
+      accountStatus: "ACTIVE",
+      regulatoryDesignation: "SYSTEM_ADMIN",
+      isRegulatoryOfficer: false,
+      createdAt: tokNow,
+      expiresAt: tokNow + 3600_000,
+      revoked: false,
+      sessionVersion: 1,
+    });
+    const regDirectorToken = createSignedSessionToken({
+      sessionId: `sess-dir-${suffix}`,
+      userId: userRegDirectorId,
+      email: `p7.director.${suffix}@test.local`,
+      role: "scrutiny_officer",
+      accountStatus: "ACTIVE",
+      regulatoryDesignation: "REGIONAL_DIRECTOR",
+      jurisdictionScopes: [
+        {
+          id: directorScope.id,
+          scopeType: "GLOBAL",
+          status: "ACTIVE",
+          effectiveFrom: directorScope.effectiveFrom,
+        },
+      ],
       isRegulatoryOfficer: true,
       createdAt: tokNow,
       expiresAt: tokNow + 3600_000,
@@ -571,10 +639,27 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
     assert.strictEqual(csvText.includes(`CNB-P7-B1-${suffix}`), false);
     assert.strictEqual(csvText.includes(`SBI-P7-SUP-${suffix}`), false);
 
-    // F) PDF Export authorized for central admin scoped to Inst B
+    // F) SYSTEM_ADMIN remains strictly isolated from financial sync & report exports (403 SOD_VIOLATION),
+    //    while authorized REGIONAL_DIRECTOR with GLOBAL scope exports PDF scoped to Inst B
+    const sysAdminSync = await getSyncHandler(
+      new Request(`http://127.0.0.1:3000/api/fdr/sync?institutionId=${instBId}`, {
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${sysAdminToken}` },
+      })
+    );
+    assert.strictEqual(sysAdminSync.status, 403);
+    assert.strictEqual((await sysAdminSync.json()).code, "SOD_VIOLATION");
+
+    const sysAdminExport = await getReportExportHandler(
+      new Request(`http://127.0.0.1:3000/api/fdr/reports/export?type=portfolio_digest&format=pdf&institutionId=${instBId}`, {
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${sysAdminToken}` },
+      })
+    );
+    assert.strictEqual(sysAdminExport.status, 403);
+    assert.strictEqual((await sysAdminExport.json()).code, "SOD_VIOLATION");
+
     const pdfResp = await getReportExportHandler(
       new Request(`http://127.0.0.1:3000/api/fdr/reports/export?type=portfolio_digest&format=pdf&institutionId=${instBId}`, {
-        headers: { cookie: `${SESSION_COOKIE_NAME}=${adminToken}` },
+        headers: { cookie: `${SESSION_COOKIE_NAME}=${regDirectorToken}` },
       })
     );
     assert.strictEqual(pdfResp.status, 200);
@@ -584,13 +669,29 @@ describe("Phase 07 — Production Command Center & Operational Dashboard", () =>
     assert.ok(pdfBuf.includes(`CNB-P7-B1-${suffix}`));
     assert.strictEqual(pdfBuf.includes(`SBI-P7-A1-${suffix}`), false);
 
-    // G) Persistent ISSUE_ALERT_NOTICE logs immutable audit entry in PostgreSQL
-    const noticeRes = await postSyncHandler(
+    // G) Applicant cannot issue statutory notices (403); authorized REGIONAL_DIRECTOR persists ISSUE_ALERT_NOTICE audit entry
+    const applicantNoticeRes = await postSyncHandler(
       new Request("http://127.0.0.1:3000/api/fdr/sync", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           cookie: `${SESSION_COOKIE_NAME}=${officerToken}`,
+        },
+        body: JSON.stringify({
+          action: "ISSUE_ALERT_NOTICE",
+          alertId,
+          note: "Unauthorized applicant notice attempt",
+        }),
+      })
+    );
+    assert.strictEqual(applicantNoticeRes.status, 403);
+
+    const noticeRes = await postSyncHandler(
+      new Request("http://127.0.0.1:3000/api/fdr/sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: `${SESSION_COOKIE_NAME}=${regDirectorToken}`,
         },
         body: JSON.stringify({
           action: "ISSUE_ALERT_NOTICE",

@@ -104,6 +104,8 @@ describe("Phase 01 — Live PostgreSQL / Supabase Integration & Persistence", ()
               email: `${ids.rollbackUserId}@verify.local`,
               password_hash: "scrypt$v2$32768$8$1$00$00",
               role: "scrutiny_officer",
+              regulatoryDesignation: "SCRUTINY_OFFICER",
+              accountStatus: "ACTIVE",
             },
           });
           throw new Error("INTENTIONAL_TRANSACTION_ROLLBACK");
